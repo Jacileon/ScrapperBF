@@ -19,7 +19,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import get_current_user_optional, require_user
+from backend.deps import require_user, resolve_opaque_user_int
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/support", tags=["support"])
 
@@ -37,10 +38,14 @@ def _ensure_tables(conn) -> None:
             sujet TEXT NOT NULL,
             categorie TEXT DEFAULT 'Général',
             statut TEXT DEFAULT 'ouvert',
+            priorite TEXT DEFAULT 'normale',
             cree_le TEXT NOT NULL,
             maj_le TEXT NOT NULL
         )
     """)
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(support_tickets)").fetchall()}
+    if "priorite" not in cols:
+        conn.execute("ALTER TABLE support_tickets ADD COLUMN priorite TEXT DEFAULT 'normale'")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS support_messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -59,6 +64,7 @@ def _ensure_tables(conn) -> None:
 class TicketIn(BaseModel):
     sujet: str
     categorie: Optional[str] = "Général"
+    priorite: Optional[str] = "normale"
     message: str
 
 
@@ -87,8 +93,14 @@ def list_tickets(user: dict = Depends(require_user)):
             ).fetchall()
 
         tickets = []
+        counts = {"total": 0, "ouvert": 0, "repondu": 0, "ferme": 0}
         for r in rows:
             t = dict(r)
+            t["tok"] = encode_opaque_id("tk", t["id"])
+            st = t.get("statut") or "ouvert"
+            counts["total"] += 1
+            if st in counts:
+                counts[st] += 1
             msgs = conn.execute(
                 "SELECT id, sender_id, sender_nom, sender_role, message, cree_le "
                 "FROM support_messages WHERE ticket_id = ? ORDER BY id ASC",
@@ -97,7 +109,7 @@ def list_tickets(user: dict = Depends(require_user)):
             t["messages"] = [dict(m) for m in msgs]
             tickets.append(t)
 
-        return {"is_admin": is_admin, "results": tickets}
+        return {"is_admin": is_admin, "counts": counts, "results": tickets}
     finally:
         conn.close()
 
@@ -107,6 +119,9 @@ def create_ticket(body: TicketIn, user: dict = Depends(require_user)):
     sujet = (body.sujet or "").strip()
     message = (body.message or "").strip()
     categorie = (body.categorie or "Général").strip()
+    priorite = (body.priorite or "normale").strip().lower()
+    if priorite not in ("normale", "haute", "urgente"):
+        priorite = "normale"
     if len(sujet) < 3 or len(message) < 5:
         raise HTTPException(status_code=400, detail="Sujet (min 3 car.) et message (min 5 car.) requis.")
 
@@ -115,9 +130,9 @@ def create_ticket(body: TicketIn, user: dict = Depends(require_user)):
     try:
         _ensure_tables(conn)
         cur = conn.execute(
-            """INSERT INTO support_tickets (user_id, user_email, user_nom, sujet, categorie, statut, cree_le, maj_le)
-               VALUES (?, ?, ?, ?, ?, 'ouvert', ?, ?) RETURNING id""",
-            (user["id"], user.get("email"), user.get("nom") or user.get("email"), sujet, categorie, now, now),
+            """INSERT INTO support_tickets (user_id, user_email, user_nom, sujet, categorie, statut, priorite, cree_le, maj_le)
+               VALUES (?, ?, ?, ?, ?, 'ouvert', ?, ?, ?) RETURNING id""",
+            (user["id"], user.get("email"), user.get("nom") or user.get("email"), sujet, categorie, priorite, now, now),
         )
         ticket_id = cur.fetchone()[0]
         conn.execute(
@@ -126,13 +141,14 @@ def create_ticket(body: TicketIn, user: dict = Depends(require_user)):
             (ticket_id, user["id"], user.get("nom") or user.get("email"), user.get("role") or "user", message, now),
         )
         conn.commit()
-        return {"ok": True, "ticket_id": ticket_id}
+        return {"ok": True, "tok": encode_opaque_id("tk", ticket_id)}
     finally:
         conn.close()
 
 
-@router.post("/tickets/{ticket_id}/reply")
-def reply_ticket(ticket_id: int, body: ReplyIn, user: dict = Depends(require_user)):
+@router.post("/tickets/{ticket_ref}/reply")
+def reply_ticket(ticket_ref: str, body: ReplyIn, user: dict = Depends(require_user)):
+    ticket_id = resolve_opaque_user_int(ticket_ref, "tk", None, "Ticket introuvable.")
     msg = (body.message or "").strip()
     if len(msg) < 2:
         raise HTTPException(status_code=400, detail="Le message ne peut pas être vide.")
@@ -167,8 +183,9 @@ def reply_ticket(ticket_id: int, body: ReplyIn, user: dict = Depends(require_use
         conn.close()
 
 
-@router.patch("/tickets/{ticket_id}/status")
-def update_ticket_status(ticket_id: int, body: StatusIn, user: dict = Depends(require_user)):
+@router.patch("/tickets/{ticket_ref}/status")
+def update_ticket_status(ticket_ref: str, body: StatusIn, user: dict = Depends(require_user)):
+    ticket_id = resolve_opaque_user_int(ticket_ref, "tk", None, "Ticket introuvable.")
     st = (body.statut or "").strip().lower()
     if st not in ("ouvert", "repondu", "ferme"):
         raise HTTPException(status_code=400, detail="Statut invalide (ouvert, repondu, ferme).")
@@ -200,15 +217,14 @@ class ReportIn(BaseModel):
 
 
 @router.post("/report")
-def create_report(body: ReportIn, request: Request):
+def create_report(body: ReportIn, user: dict = Depends(require_user)):
     msg = (body.message or "").strip()
     if len(msg) < 4:
         raise HTTPException(status_code=400, detail="Veuillez décrire le problème constaté (min 4 caractères).")
 
-    user = get_current_user_optional(request)
-    uid = user["id"] if user else None
-    uemail = (user.get("email") if user else None) or (body.contact or "Visiteur anonyme")
-    unom = (user.get("nom") or user.get("email")) if user else (body.contact or "Visiteur")
+    uid = user["id"]
+    uemail = user.get("email")
+    unom = user.get("nom") or user.get("email")
 
     kind_lbl = "Résultat" if (body.type_cible or "").lower().startswith("res") else "Avis"
     sujet = f"[Signalement {kind_lbl}] {(body.cible_titre or body.cible_id)[:110]}"
@@ -227,9 +243,9 @@ def create_report(body: ReportIn, request: Request):
         conn.execute(
             """INSERT INTO support_messages (ticket_id, sender_id, sender_nom, sender_role, message, cree_le)
                VALUES (?, ?, ?, 'user', ?, ?)""",
-            (ticket_id, uid or 0, unom, full_msg, now),
+            (ticket_id, uid, unom, full_msg, now),
         )
         conn.commit()
-        return {"ok": True, "ticket_id": ticket_id}
+        return {"ok": True, "tok": encode_opaque_id("tk", ticket_id)}
     finally:
         conn.close()

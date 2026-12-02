@@ -1,0 +1,88 @@
+{
+  "marches_total": 275,
+  "marches_valides": 265,
+  "marches_corriges": 1,
+  "marches_anomalies": 9,
+  "lots_total": 661,
+  "lots_valides": 659,
+  "lots_corriges": 2,
+  "lots_infructueux": 34,
+  "soumissionnaires_total": 9402,
+  "soumissionnaires_attributaires": 529,
+  "soumissionnaires_conformes": 5286,
+  "contacts_corriges": 0,
+  "details_anomalies": [
+    {
+      "id": "Quotidien_N_4536_res_MINISTÈRE_DE_L_ENSEI_003_01",
+      "bulletin": "Quotidien N°4536",
+      "autorite": "MINISTÈRE DE L’ENSEIGNEMENT SUPERIEUR DE LA RECHERCHE ET DE L’INNOVATION",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4515_res_MINISTERE_DE_L_ECONO_005_02",
+      "bulletin": "Quotidien N°4515",
+      "autorite": "MINISTERE DE L’ECONOMIE ET DES FINANCES",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4515_res_CONSEIL_BURKINABÈ_DE_003_01",
+      "bulletin": "Quotidien N°4515",
+      "autorite": "CONSEIL BURKINABÈ DES FILIERES AGROPASTORALES ET HALIEUTIQUES",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4306_res_ONEA_003_02",
+      "bulletin": "Quotidien N°4306",
+      "autorite": "ONEA",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4310_res_PROGRAMME_DE_RESILIE_009",
+      "bulletin": "Quotidien N°4310",
+      "autorite": "PROGRAMME DE RESILIENCE DU SYSTEME ALIMENTAIRE EN AFRIQUE DE L’OUEST, COMPOSANTE BURKINA FASO (PRSA-BF)",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4311_res_PROGRAMME_DE_RESILIE_004",
+      "bulletin": "Quotidien N°4311",
+      "autorite": "PROGRAMME DE RESILIENCE DU SYSTEME ALIMENTAIRE EN AFRIQUE DE L’OUEST, COMPOSANTE BURKINA FASO (PRSA-BF)",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4313_res_AGENCE_NATIONALE_POU_001",
+      "bulletin": "Quotidien N°4313",
+      "autorite": "AGENCE NATIONALE POUR LA SECURITE SANITAIRE DE L’ENVIRONNEMENT, DE L’ALIMENTATION, DU",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4314_res_CENTRALE_D_ACHAT_DES_004",
+      "bulletin": "Quotidien N°4314",
+      "autorite": "CENTRALE D’ACHAT DES MEDICAMENTS ESSENTIELS GENERIQUES ET DE CONSOMMABLES MEDICAUX",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    },
+    {
+      "id": "Quotidien_N_4142_res_PROGRAMME_DE_RESILIE_001",
+      "bulletin": "Quotidien N°4142",
+      "autorite": "PROGRAMME DE RESILIENCE DU SYSTÈME ALIMENTAIRE EN AFRIQUE DE L’OUEST, COMPOSANTE BURKINA FASO (PRSA-BF)",
+      "erreurs": [
+        "Aucun lot rattaché au marché"
+      ]
+    }
+  ]
+}

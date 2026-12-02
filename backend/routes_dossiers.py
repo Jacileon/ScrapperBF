@@ -17,7 +17,8 @@ from pydantic import BaseModel
 
 from backend import pdfgen
 from backend.db import get_db
-from backend.deps import require_user
+from backend.deps import require_user, resolve_opaque_str, resolve_opaque_user_int
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api", tags=["dossiers"])
 
@@ -39,7 +40,8 @@ PIECES_DEFAUT = [
 
 
 class DossierIn(BaseModel):
-    avis_id: str
+    tok: Optional[str] = None
+    avis_id: Optional[str] = None
 
 
 class DossierPatch(BaseModel):
@@ -77,10 +79,16 @@ def list_dossiers(user: dict = Depends(require_user)):
         out = []
         for r in rows:
             d = dict(r)
-            pieces = [dict(p) for p in conn.execute(
+            d["tok"] = encode_opaque_id("dos", d["id"], owner_id=user["id"])
+            d["avis_tok"] = encode_opaque_id("mkt", d["avis_id"]) if d.get("avis_id") else None
+            pieces = []
+            for p in conn.execute(
                 "SELECT id, libelle, coche, ordre FROM dossier_pieces WHERE dossier_id = ? ORDER BY ordre, id",
                 (d["id"],),
-            ).fetchall()]
+            ).fetchall():
+                pd = dict(p)
+                pd["tok"] = encode_opaque_id("pc", pd["id"], owner_id=user["id"])
+                pieces.append(pd)
             d["pieces"] = pieces
             d["pieces_total"] = len(pieces)
             d["pieces_cochees"] = sum(1 for p in pieces if p["coche"])
@@ -92,16 +100,17 @@ def list_dossiers(user: dict = Depends(require_user)):
 
 @router.post("/dossiers")
 def create_dossier(body: DossierIn, user: dict = Depends(require_user)):
+    avis_id = resolve_opaque_str(body.tok, "mkt", "Marché introuvable.") if body.tok else resolve_opaque_str(body.avis_id or "", "mkt", "Marché introuvable.")
     conn = get_db()
     try:
-        if not conn.execute("SELECT 1 FROM annonces_avis WHERE id = ?", (body.avis_id,)).fetchone():
+        if not conn.execute("SELECT 1 FROM annonces_avis WHERE id = ?", (avis_id,)).fetchone():
             raise HTTPException(status_code=404, detail="Marché introuvable.")
-        existing = _dossier_id(conn, user["id"], body.avis_id)
+        existing = _dossier_id(conn, user["id"], avis_id)
         if existing:
-            return {"ok": True, "id": existing, "deja": True}
+            return {"ok": True, "tok": encode_opaque_id("dos", existing, owner_id=user["id"]), "deja": True}
         cur = conn.execute(
             "INSERT INTO dossiers (user_id, avis_id, statut) VALUES (?, ?, 'a_etudier') RETURNING id",
-            (user["id"], body.avis_id),
+            (user["id"], avis_id),
         )
         did = cur.fetchone()[0]
         for i, lib in enumerate(PIECES_DEFAUT):
@@ -110,13 +119,14 @@ def create_dossier(body: DossierIn, user: dict = Depends(require_user)):
                 (did, lib, i),
             )
         conn.commit()
-        return {"ok": True, "id": did}
+        return {"ok": True, "tok": encode_opaque_id("dos", did, owner_id=user["id"])}
     finally:
         conn.close()
 
 
-@router.patch("/dossiers/{avis_id}")
-def update_dossier(avis_id: str, body: DossierPatch, user: dict = Depends(require_user)):
+@router.patch("/dossiers/{avis_ref}")
+def update_dossier(avis_ref: str, body: DossierPatch, user: dict = Depends(require_user)):
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Dossier introuvable.")
     if body.statut not in _STATUTS:
         raise HTTPException(status_code=400, detail="Statut invalide.")
     conn = get_db()
@@ -133,8 +143,9 @@ def update_dossier(avis_id: str, body: DossierPatch, user: dict = Depends(requir
         conn.close()
 
 
-@router.delete("/dossiers/{avis_id}")
-def delete_dossier(avis_id: str, user: dict = Depends(require_user)):
+@router.delete("/dossiers/{avis_ref}")
+def delete_dossier(avis_ref: str, user: dict = Depends(require_user)):
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Dossier introuvable.")
     conn = get_db()
     try:
         conn.execute("DELETE FROM dossiers WHERE user_id = ? AND avis_id = ?", (user["id"], avis_id))
@@ -144,8 +155,9 @@ def delete_dossier(avis_id: str, user: dict = Depends(require_user)):
         conn.close()
 
 
-@router.post("/dossiers/{avis_id}/pieces")
-def add_piece(avis_id: str, body: PieceIn, user: dict = Depends(require_user)):
+@router.post("/dossiers/{avis_ref}/pieces")
+def add_piece(avis_ref: str, body: PieceIn, user: dict = Depends(require_user)):
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Dossier introuvable.")
     conn = get_db()
     try:
         did = _dossier_id(conn, user["id"], avis_id)
@@ -158,16 +170,16 @@ def add_piece(avis_id: str, body: PieceIn, user: dict = Depends(require_user)):
         )
         new_id = cur.fetchone()[0]
         conn.commit()
-        return {"ok": True, "id": new_id}
+        return {"ok": True, "tok": encode_opaque_id("pc", new_id, owner_id=user["id"])}
     finally:
         conn.close()
 
 
-@router.patch("/dossiers/pieces/{piece_id}")
-def update_piece(piece_id: int, body: PiecePatch, user: dict = Depends(require_user)):
+@router.patch("/dossiers/pieces/{piece_ref}")
+def update_piece(piece_ref: str, body: PiecePatch, user: dict = Depends(require_user)):
+    piece_id = resolve_opaque_user_int(piece_ref, "pc", user["id"], "Pièce introuvable.")
     conn = get_db()
     try:
-        # vérifier appartenance
         own = conn.execute(
             """SELECT 1 FROM dossier_pieces p JOIN dossiers d ON d.id = p.dossier_id
                WHERE p.id = ? AND d.user_id = ?""", (piece_id, user["id"]),
@@ -184,8 +196,9 @@ def update_piece(piece_id: int, body: PiecePatch, user: dict = Depends(require_u
         conn.close()
 
 
-@router.delete("/dossiers/pieces/{piece_id}")
-def delete_piece(piece_id: int, user: dict = Depends(require_user)):
+@router.delete("/dossiers/pieces/{piece_ref}")
+def delete_piece(piece_ref: str, user: dict = Depends(require_user)):
+    piece_id = resolve_opaque_user_int(piece_ref, "pc", user["id"], "Pièce introuvable.")
     conn = get_db()
     try:
         conn.execute(
@@ -198,9 +211,10 @@ def delete_piece(piece_id: int, user: dict = Depends(require_user)):
         conn.close()
 
 
-@router.get("/dossiers/{avis_id}/pdf")
-def dossier_pdf(avis_id: str, user: dict = Depends(require_user)):
+@router.get("/dossiers/{avis_ref}/pdf")
+def dossier_pdf(avis_ref: str, user: dict = Depends(require_user)):
     """Génère une fiche de soumission PDF (récap marché + checklist)."""
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Marché introuvable.")
     conn = get_db()
     try:
         a = conn.execute(

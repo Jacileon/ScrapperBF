@@ -1,0 +1,24 @@
+{
+  "statut": "EN_COURS",
+  "annee_cible": "2026",
+  "progression": {
+    "quotidiens_traites": 1,
+    "total_quotidiens": 209,
+    "pourcentage": 0.5
+  },
+  "dernier_bulletin": "Quotidien N°4306",
+  "statistiques_cumulees": {
+    "marches": 90,
+    "lots": 146,
+    "soumissionnaires": 877,
+    "alertes": 26,
+    "anomalies": 5
+  },
+  "performance": {
+    "temps_ecoule_sec": 1543.3,
+    "vitesse_quotidiens_par_minute": 0.04,
+    "eta_estime_minutes": 5200.0
+  },
+  "alertes_recentes": [],
+  "derniere_mise_a_jour": "2026-11-23T10:20:30.169666"
+}

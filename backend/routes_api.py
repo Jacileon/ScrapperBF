@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from backend.db import get_db
 from backend.deps import require_feature
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/v1", tags=["api-publique"])
 
@@ -42,7 +43,13 @@ def v1_marches(
                 FROM annonces_avis {where} ORDER BY rowid DESC LIMIT ? OFFSET ?""",
             params + [limit, offset],
         ).fetchall()
-        return {"total": total, "limit": limit, "offset": offset, "results": [dict(r) for r in rows]}
+        out = []
+        for r in rows:
+            d = dict(r)
+            rid = d.pop("id", None)
+            d["tok"] = encode_opaque_id("mkt", rid) if rid is not None else None
+            out.append(d)
+        return {"total": total, "limit": limit, "offset": offset, "results": out}
     finally:
         conn.close()
 
@@ -68,7 +75,13 @@ def v1_resultats(
                 ORDER BY rowid DESC LIMIT ? OFFSET ?""",
             params + [limit, offset],
         ).fetchall()
-        return {"total": total, "limit": limit, "offset": offset, "results": [dict(r) for r in rows]}
+        out = []
+        for r in rows:
+            d = dict(r)
+            rid = d.pop("id", None)
+            d["tok"] = encode_opaque_id("res", rid) if rid is not None else None
+            out.append(d)
+        return {"total": total, "limit": limit, "offset": offset, "results": out}
     finally:
         conn.close()
 
@@ -93,6 +106,11 @@ def v1_entreprises(
                 GROUP BY nom_canonique ORDER BY marches_gagnes DESC LIMIT ?""",
             params + [limit],
         ).fetchall()
-        return {"results": [dict(r) for r in rows], "total": len(rows)}
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tok"] = encode_opaque_id("ent", d["nom"]) if d.get("nom") else None
+            out.append(d)
+        return {"results": out, "total": len(out)}
     finally:
         conn.close()

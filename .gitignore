@@ -82,3 +82,6 @@ manifeste_*.json
 
 # Coffre documentaire (fichiers uploadés par les utilisateurs)
 /data/
+
+.vbf_secret.key
+archive/

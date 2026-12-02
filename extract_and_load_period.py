@@ -154,6 +154,21 @@ def sauvegarder_en_base(annonce_id: str, source_path: Path, data: dict):
             )
         data["secteur_activite"] = sector_val
 
+        # Fallback automatique et déterministe pour budget, caution et coût DAO si omis par le LLM
+        if not data.get("budget_previsionnel_fcfa") or not data.get("garantie_soumission_fcfa"):
+            try:
+                from scripts.patch_and_verify_bulletins import extract_avis_financials
+                if source_path and Path(source_path).exists():
+                    f_bg, f_caut, f_dao = extract_avis_financials(Path(source_path).read_text(encoding="utf-8"))
+                    if not data.get("budget_previsionnel_fcfa") and f_bg:
+                        data["budget_previsionnel_fcfa"] = f_bg
+                    if not data.get("garantie_soumission_fcfa") and f_caut:
+                        data["garantie_soumission_fcfa"] = f_caut
+                    if not data.get("cout_acquisition_dossier_fcfa") and f_dao:
+                        data["cout_acquisition_dossier_fcfa"] = f_dao
+            except Exception:
+                pass
+
         # Insertion annonce principale
         c.execute("""
         INSERT OR REPLACE INTO annonces_avis (

@@ -1,225 +1,1303 @@
 <!doctype html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mon espace · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
-<style>
-.esp-grid{display:grid;grid-template-columns:1.3fr 1fr;gap:16px;align-items:start}
-@media (max-width:900px){.esp-grid{grid-template-columns:1fr}}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
-.card h2{font-size:15px;display:flex;align-items:center;gap:8px;margin:0 0 4px}
-.card .sub{font-size:12.5px;color:var(--muted);margin:0 0 14px}
-.fld{margin-bottom:12px}
-.fld label{display:block;font-size:12px;font-weight:700;margin-bottom:5px}
-.fld input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:13.5px}
-.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.sec-chips{display:flex;flex-wrap:wrap;gap:7px}
-.sec-chip{font-size:12px;padding:6px 11px;border-radius:999px;border:1px solid var(--line);cursor:pointer;user-select:none}
-.sec-chip.on{background:var(--primary);color:#fff;border-color:var(--primary)}
-.stat-mini{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.stat-mini > div{background:var(--bg-alt);border-radius:10px;padding:12px}
-.stat-mini .v{font-size:22px;font-weight:800}
-.stat-mini .l{font-size:11.5px;color:var(--muted)}
-.al-item{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
-.al-item button{background:none;border:none;color:var(--muted);cursor:pointer}
-.al-item button:hover{color:var(--danger)}
-.al-add{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;margin-top:10px}
-.al-add select,.al-add input{padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);font-size:13px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mon espace &amp; Profil · VEILLE BF</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/app.css?v=20261202">
+  <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+  <link rel="stylesheet" href="/assets/saas.css?v=20261202">
+  <script>
+    try {
+      var t = localStorage.getItem('veillebf-theme');
+      if (t === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.documentElement.classList.add('dark');
+      }
+    } catch (e) { }
+  </script>
+  <style>
+    .prof-hero {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .prof-id {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .prof-avatar {
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, var(--primary) 0%, #0d5c46 100%);
+      color: #fff;
+      font-size: 22px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 6px 16px rgba(13, 92, 70, 0.22);
+    }
+
+    .prof-name {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ink);
+      margin: 0 0 4px;
+    }
+
+    .prof-meta {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .plan-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--primary-light);
+      color: var(--primary);
+    }
+
+    .prof-score-box {
+      min-width: 220px;
+      flex: 0 1 280px;
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .prof-score-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .prof-bar-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--line);
+      overflow: hidden;
+    }
+
+    .prof-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--primary) 0%, #10b981 100%);
+      transition: width 0.25s ease;
+    }
+
+    .esp-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .esp-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .card h2 {
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 4px;
+    }
+
+    .card .sub {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0;
+    }
+
+    .fld {
+      margin-bottom: 14px;
+    }
+
+    .fld label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 6px;
+    }
+
+    .fld input,
+    .fld select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13.5px;
+      transition: border-color 0.15s;
+    }
+
+    .fld input:focus,
+    .fld select:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    .row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 560px) {
+      .row2 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sec-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .sec-chip {
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.15s;
+    }
+
+    .sec-chip:hover {
+      border-color: var(--primary);
+    }
+
+    .sec-chip.on {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+
+    .stat-mini {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .stat-mini>div {
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 14px;
+    }
+
+    .stat-mini .v {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .stat-mini .l {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .al-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .al-item:last-child {
+      border-bottom: none;
+    }
+
+    .al-item button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 4px;
+      border-radius: 6px;
+    }
+
+    .al-item button:hover {
+      color: var(--danger);
+      background: var(--bg-alt);
+    }
+
+    .al-add {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .al-add {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .al-add select,
+    .al-add input {
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .canal-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-right: 6px;
+    }
+
+    .canal-email {
+      background: var(--blue-light);
+      color: var(--blue);
+    }
+
+    .canal-whatsapp {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .quick-links {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quick-links a {
+      width: 100%;
+      justify-content: flex-start;
+      gap: 10px;
+    }
+
+    .switch-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 12px;
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      margin-bottom: 14px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .tk-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    .prof-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 0 0 18px;
+      padding: 6px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+
+    .prof-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 14px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .15s ease;
+    }
+
+    .prof-tab:hover {
+      color: var(--ink);
+      background: var(--bg-alt);
+    }
+
+    .prof-tab.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(22, 163, 74, .22);
+    }
+
+    .prof-panel {
+      display: none;
+    }
+
+    .prof-panel.active {
+      display: block;
+    }
+
+    .prof-panel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 640px) {
+      .stat-mini { grid-template-columns: 1fr !important; }
+      .al-add { grid-template-columns: 1fr !important; }
+      .prof-tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+    }
+
+    .tk-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .tk-status {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+
+    .tk-ouvert {
+      background: #fef3c7;
+      color: #b45309;
+    }
+
+    .tk-repondu {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
+    .tk-ferme {
+      background: var(--line);
+      color: var(--muted);
+    }
+
+    .tk-msgs {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tk-msg {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+
+    .tk-msg.is-admin {
+      border-left: 3px solid var(--primary);
+      background: var(--primary-light);
+    }
+
+    .tk-reply-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .tk-reply-row input {
+      flex: 1;
+      padding: 8px 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+    }
+
+    .conseil-box {
+      background: var(--primary-light);
+      border: 1px solid var(--primary);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      color: var(--primary);
+      margin-bottom: 14px;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .ent-ac-wrap {
+      position: relative;
+      margin-bottom: 14px;
+    }
+
+    .ent-ac-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+      max-height: 240px;
+      overflow-y: auto;
+      display: none;
+    }
+
+    .ent-ac-item {
+      padding: 9px 12px;
+      border-bottom: 1px solid var(--line);
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+
+    .ent-ac-item:last-child {
+      border-bottom: none;
+    }
+
+    .ent-ac-item:hover {
+      background: var(--bg-alt);
+    }
+
+    .ro-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 12px 0 14px;
+    }
+
+    @media (max-width: 600px) {
+      .ro-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .ro-pill {
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 9px 12px;
+    }
+
+    .ro-pill span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .ro-pill b {
+      font-size: 13px;
+      color: var(--ink);
+    }
+  </style>
 </head>
+
 <body>
-<div id="app" data-page="profil"></div>
-<main class="main" id="main-content">
-  <section class="markets-hero" style="margin-bottom:16px">
-    <p class="eyebrow">Votre espace</p>
-    <h1>Mon profil & mon espace</h1>
-    <p class="hero-copy">Renseignez votre entreprise pour des scores et un fil personnalisés, suivez vos statistiques et gérez vos alertes.</p>
-  </section>
-  <div id="esp-body"><p class="muted" style="text-align:center;padding:30px">Chargement…</p></div>
-  <div class="app-footer"><span>Vos informations ne servent qu'à personnaliser votre veille.</span><span>© 2026 Veille BF</span></div>
-</main>
+  <div id="app" data-page="profil"></div>
+  <main class="main" id="main-content">
+    <div class="page-title" style="margin-bottom:18px">
+      <div>
+        <h1>Mon profil &amp; mon espace</h1>
+        <p>Configurez votre profil entreprise pour personnaliser le scoring PME, vos alertes et votre équipe.</p>
+      </div>
+    </div>
 
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
-<script>
-(function(){
-  var V=window.VBF, body=document.getElementById('esp-body');
-  var SECTEURS=[], sel=[];
-  function esc(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+    <div id="esp-body">
+      <p class="muted" style="text-align:center;padding:40px">Chargement de votre espace…</p>
+    </div>
+    <div class="app-footer"><span>Vos informations ne servent qu'à personnaliser votre veille.</span><span>© 2026 Veille
+        BF</span></div>
+  </main>
 
-  function layout(){
-    body.innerHTML =
-      '<div class="esp-grid"><div>'
-      + '<div class="card"><h2><i data-icon="user" data-size="16"></i> Profil de candidature</h2><p class="sub">Sert au scoring et au fil « fait pour moi ».</p>'
-      +   '<div class="fld"><label>Vos secteurs d\'activité</label><div class="sec-chips" id="secchips"></div></div>'
-      +   '<div class="row2"><div class="fld"><label>Budget min (FCFA)</label><input id="bmin" type="number" inputmode="numeric"></div>'
-      +   '<div class="fld"><label>Budget max (FCFA)</label><input id="bmax" type="number" inputmode="numeric"></div></div>'
-      +   '<div class="fld"><label>Agréments détenus</label><input id="agr" placeholder="ex. B1, T2…"></div>'
-      +   '<div class="row2"><div class="fld"><label>Ancienneté (années)</label><input id="anc" type="number" inputmode="numeric"></div>'
-      +   '<div class="fld"><label>Marchés déjà gagnés</label><input id="gag" type="number" inputmode="numeric"></div></div>'
-      +   '<button class="button" id="save-profil"><i data-icon="check" data-size="15"></i> Enregistrer mon profil</button>'
-      + '</div>'
-      + '<div class="card"><h2><i data-icon="bell" data-size="16"></i> Mes alertes</h2><p class="sub">Recevez les nouveaux marchés d\'un secteur.</p><div id="alertes"></div>'
-      +   '<div class="al-add"><select id="al-sec"><option value="">Secteur…</option></select><input id="al-cible" placeholder="Email ou numéro"><button class="button" id="al-add-btn">Ajouter</button></div>'
-      + '</div>'
-      + '<div class="card"><h2><i data-icon="users" data-size="16"></i> Groupements</h2><p class="sub">Rendez-vous visible pour répondre en groupement (vos secteurs du profil).</p>'
-      +   '<label class="al-item" style="border:none;cursor:pointer"><span>Je suis ouvert aux groupements</span><input type="checkbox" id="gp-actif"></label>'
-      +   '<div class="fld"><label>Contact affiché aux partenaires</label><input id="gp-contact" placeholder="Email ou téléphone"></div>'
-      +   '<div class="fld"><label>Présentation courte</label><input id="gp-msg" placeholder="Ex. BTP, agréée T2, basée à Ouaga"></div>'
-      +   '<button class="button secondary-button" id="gp-save"><i data-icon="check" data-size="14"></i> Enregistrer</button></div>'
-      + '<div class="card"><h2><i data-icon="upload" data-size="16"></i> Coffre documentaire</h2><p class="sub">Vos pièces administratives, prêtes à joindre (max 5 Mo).</p>'
-      +   '<input type="file" id="cf-file" style="font-size:13px;margin-bottom:10px"><button class="button secondary-button" id="cf-up"><i data-icon="upload" data-size="14"></i> Téléverser</button>'
-      +   '<div id="cf-list" style="margin-top:12px"></div></div>'
-      + '</div><div>'
-      + '<div class="card"><h2><i data-icon="chart-column" data-size="16"></i> Mon tableau de bord</h2><div class="stat-mini" id="mystats"></div>'
-      +   '<a class="button secondary-button" style="width:100%;margin-top:12px;justify-content:center" href="/api/agenda.ics"><i data-icon="calendar-days" data-size="15"></i> Télécharger mon agenda (.ics)</a></div>'
-      + '<div class="card"><h2><i data-icon="bookmark" data-size="16"></i> Accès rapides</h2>'
-      +   '<a class="button secondary-button" style="width:100%;margin-bottom:8px;justify-content:center" href="suivis.html">Mes marchés suivis</a>'
-      +   '<a class="button secondary-button" style="width:100%;margin-bottom:8px;justify-content:center" href="radar.html">Radar concurrent</a>'
-      +   '<a class="button secondary-button" style="width:100%;justify-content:center" href="intelligence.html">Intelligence marché</a></div>'
-      + '<div class="card"><h2><i data-icon="users" data-size="16"></i> Mon équipe</h2><p class="sub">Invitez vos collaborateurs (offre Entreprise).</p><div id="eq-body"></div></div>'
-      + '</div></div>';
-    window.renderIcons(body);
-  }
+  <script src="/assets/icons.js?v=20261202"></script>
+  <script src="/assets/session.js?v=20261202"></script>
+  <script src="/assets/live-data.js?v=20261202"></script>
+  <script>
+    (function () {
+      var V = window.VBF, body = document.getElementById('esp-body');
+      var SECTEURS = [], sel = [], currentUser = null;
+      var ONBOARDING = /[?&]onboarding=1/.test(location.search);
+      function esc(s) { return (s == null ? '' : ('' + s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  function paintSecteurs(){
-    document.getElementById('secchips').innerHTML = SECTEURS.map(function(s){
-      return '<span class="sec-chip'+(sel.indexOf(s)>-1?' on':'')+'" data-s="'+esc(s)+'">'+esc(s)+'</span>';
-    }).join('');
-    var al=document.getElementById('al-sec');
-    al.innerHTML='<option value="">Secteur…</option>'+SECTEURS.map(function(s){return '<option value="'+esc(s)+'">'+esc(s)+'</option>';}).join('');
-    document.querySelectorAll('.sec-chip').forEach(function(c){ c.addEventListener('click',function(){
-      var s=c.getAttribute('data-s'), i=sel.indexOf(s);
-      if(i>-1) sel.splice(i,1); else sel.push(s);
-      c.classList.toggle('on');
-    }); });
-  }
+      function updateCompleteness() {
+        var score = 0;
+        if (sel.length > 0) score += 25;
+        if (document.getElementById('bmin') && document.getElementById('bmin').value) score += 15;
+        if (document.getElementById('bmax') && document.getElementById('bmax').value) score += 15;
+        if (document.getElementById('agr') && document.getElementById('agr').value.trim()) score += 20;
+        if (document.getElementById('anc') && document.getElementById('anc').value) score += 15;
+        if (document.getElementById('gag') && document.getElementById('gag').value) score += 10;
+        var pctEl = document.getElementById('prof-pct');
+        var barEl = document.getElementById('prof-bar');
+        if (pctEl) pctEl.textContent = score + '%';
+        if (barEl) barEl.style.width = score + '%';
+      }
 
-  function loadProfil(){
-    V.api('/api/profil').then(function(d){
-      var p=d.profil||{};
-      sel=(p.secteurs||[]).slice();
-      document.getElementById('bmin').value=p.budget_min||'';
-      document.getElementById('bmax').value=p.budget_max||'';
-      document.getElementById('agr').value=p.agrements||'';
-      document.getElementById('anc').value=p.anciennete_annees||'';
-      document.getElementById('gag').value=p.marches_gagnes||'';
-      paintSecteurs();
-    });
-  }
-  function saveProfil(){
-    var val=function(id){ var v=document.getElementById(id).value; return v===''?null:parseInt(v,10); };
-    V.api('/api/profil',{method:'PUT',body:{
-      secteurs:sel, budget_min:val('bmin'), budget_max:val('bmax'),
-      agrements:document.getElementById('agr').value||null,
-      anciennete_annees:val('anc'), marches_gagnes:val('gag')
-    }}).then(function(){ if(window.toast)window.toast('Profil enregistré ✓'); });
-  }
+      function layout(u) {
+        var name = u.nom || u.name || u.email || 'Membre Veille BF';
+        var initials = name.split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || 'BF';
+        var plan = (u.plan && typeof u.plan === 'object' ? (u.plan.nom || u.plan.id) : (u.plan || u.plan_id || u.offre)) || 'Gratuit';
+        var avaHtml = u.avatar_url
+          ? '<img src="' + esc(u.avatar_url) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:16px">'
+          : esc(initials);
+        var onboardingBanner = ONBOARDING
+          ? '<div style="margin-bottom:16px;padding:16px 20px;border-radius:16px;background:linear-gradient(120deg,var(--primary),#047857);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;box-shadow:0 10px 28px -12px rgba(21,96,61,.45)">'
+            + '<div style="max-width:620px"><div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;opacity:.85">Étape 2 / 3 · Finalisez votre compte</div>'
+            + '<strong style="font-size:16px;display:block;margin-top:2px">Bienvenue sur Veille BF, ' + esc(name) + ' !</strong>'
+            + '<span style="font-size:13px;opacity:.9">Configurez votre entreprise et vos secteurs ci-dessous pour recevoir des recommandations scorées, ou passez directement au tableau de bord.</span></div>'
+            + '<a href="/tableau-de-bord" class="button" style="background:#fff;color:var(--primary);font-weight:800;border-radius:999px;padding:10px 18px">Accéder à mon Tableau de bord →</a>'
+            + '</div>'
+          : '';
 
-  function loadStats(){
-    V.api('/api/moi/stats').then(function(s){
-      document.getElementById('mystats').innerHTML=[
-        ['Marchés suivis',s.suivis],['Concurrents surveillés',s.radar],
-        ['Soumissions',s.soumissions],['Taux de réussite',s.taux_reussite!=null?s.taux_reussite+' %':'—']
-      ].map(function(x){return '<div><div class="v">'+x[1]+'</div><div class="l">'+x[0]+'</div></div>';}).join('');
-    });
-  }
-  function loadAlertes(){
-    V.api('/api/alertes').then(function(d){
-      var box=document.getElementById('alertes');
-      box.innerHTML=(d.results||[]).length?(d.results.map(function(a){
-        return '<div class="al-item"><span>'+esc(a.secteur||'Tous secteurs')+' · '+esc(a.canal)+' → '+esc(a.cible)+'</span><button data-al="'+a.id+'"><i data-icon="x" data-size="15"></i></button></div>';
-      }).join('')):'<p class="muted" style="font-size:12.5px">Aucune alerte pour l\'instant.</p>';
-      window.renderIcons(box);
-      box.querySelectorAll('[data-al]').forEach(function(b){ b.addEventListener('click',function(){
-        V.api('/api/alertes/'+b.getAttribute('data-al'),{method:'DELETE'}).then(loadAlertes);
-      }); });
-    });
-  }
+        body.innerHTML =
+          onboardingBanner
+          + '<div class="prof-hero">'
+          + '<div class="prof-id">'
+          + '<div class="prof-avatar">' + avaHtml + '</div>'
+          + '<div>'
+          + '<h2 class="prof-name">' + esc(name) + '</h2>'
+          + '<div class="prof-meta">'
+          + '<span>' + esc(u.email || '') + '</span>'
+          + '<span class="plan-pill"><i data-icon="sparkles" data-size="12"></i> Plan ' + esc(plan) + '</span>'
+          + '<a href="/tarifs" style="font-size:12px;color:var(--primary);font-weight:600;text-decoration:none">Gérer mon offre →</a>'
+          + '<a href="/tableau-de-bord" class="button" style="padding:5px 12px;font-size:12px;border-radius:999px">Tableau de bord →</a>'
+          + '</div>'
+          + '</div>'
+          + '</div>'
+          + '<div class="prof-score-box">'
+          + '<div class="prof-score-top"><span>Complétude du profil PME</span><span id="prof-pct" style="color:var(--primary)">0%</span></div>'
+          + '<div class="prof-bar-track"><div class="prof-bar-fill" id="prof-bar" style="width:0%"></div></div>'
+          + '</div>'
+          + '</div>'
 
-  function loadGroupement(){
-    V.api('/api/groupements/moi').then(function(d){
-      document.getElementById('gp-actif').checked = d.inscrit ? !!d.actif : false;
-      document.getElementById('gp-contact').value = d.contact||'';
-      document.getElementById('gp-msg').value = d.message||'';
-    }).catch(function(){});
-  }
-  function saveGroupement(){
-    V.api('/api/groupements/moi',{method:'PUT',body:{
-      secteurs: sel, contact: document.getElementById('gp-contact').value||null,
-      message: document.getElementById('gp-msg').value||null, actif: document.getElementById('gp-actif').checked
-    }}).then(function(){ if(window.toast)window.toast('Visibilité groupement enregistrée ✓'); });
-  }
-  function fmtSize(n){ n=Number(n)||0; return n>1048576?(n/1048576).toFixed(1)+' Mo':Math.round(n/1024)+' Ko'; }
-  function loadCoffre(){
-    V.api('/api/coffre').then(function(d){
-      var box=document.getElementById('cf-list');
-      box.innerHTML=(d.results||[]).length?d.results.map(function(f){
-        return '<div class="al-item"><a href="/api/coffre/'+f.id+'/download">'+esc(f.nom)+'</a><span>'+fmtSize(f.taille)+' <button data-cf="'+f.id+'"><i data-icon="x" data-size="14"></i></button></span></div>';
-      }).join(''):'<p class="muted" style="font-size:12.5px">Aucun document.</p>';
-      window.renderIcons(box);
-      box.querySelectorAll('[data-cf]').forEach(function(b){ b.addEventListener('click',function(){
-        V.api('/api/coffre/'+b.getAttribute('data-cf'),{method:'DELETE'}).then(loadCoffre);
-      }); });
-    });
-  }
-  function uploadCoffre(){
-    var f=document.getElementById('cf-file').files[0]; if(!f){ if(window.toast)window.toast('Choisissez un fichier'); return; }
-    if(f.size>5*1048576){ if(window.toast)window.toast('Fichier trop volumineux (max 5 Mo)'); return; }
-    var rd=new FileReader();
-    rd.onload=function(){
-      var b64=(''+rd.result).split(',')[1];
-      V.api('/api/coffre',{body:{nom:f.name, type:f.type||'application/octet-stream', contenu_base64:b64}})
-        .then(function(){ document.getElementById('cf-file').value=''; if(window.toast)window.toast('Document ajouté ✓'); loadCoffre(); })
-        .catch(function(){ if(window.toast)window.toast('Échec du téléversement'); });
-    };
-    rd.readAsDataURL(f);
-  }
-  function loadEquipe(){
-    var box=document.getElementById('eq-body');
-    V.api('/api/equipe').then(function(d){
-      var list=(d.results||[]).map(function(m){ return '<div class="al-item"><span>'+esc(m.nom||m.email)+' · '+esc(m.role)+'</span><button data-eq="'+m.member_user_id+'"><i data-icon="x" data-size="14"></i></button></div>'; }).join('');
-      box.innerHTML=(list||'<p class="muted" style="font-size:12.5px">Aucun membre.</p>')
-        +'<div class="al-add" style="grid-template-columns:1fr auto"><input id="eq-email" placeholder="Email du collaborateur"><button class="button" id="eq-invite">Inviter</button></div>'
-        +'<p class="muted" style="font-size:11px;margin-top:6px">'+(d.total||0)+'/'+(d.max||5)+' membres</p>';
-      window.renderIcons(box);
-      document.getElementById('eq-invite').addEventListener('click', function(){
-        var em=document.getElementById('eq-email').value.trim(); if(em.indexOf('@')<0) return;
-        V.api('/api/equipe',{body:{email:em}}).then(function(){ if(window.toast)window.toast('Membre ajouté ✓'); loadEquipe(); })
-          .catch(function(e){ if(window.toast)window.toast((e.data&&e.data.detail)||'Invitation impossible'); });
+          + '<div class="prof-tabs" id="prof-tabs" role="tablist">'
+          + '<button type="button" class="prof-tab active" data-tab="identite"><i data-icon="building2" data-size="15"></i> Entreprise &amp; Profil</button>'
+          + '<button type="button" class="prof-tab" data-tab="activite"><i data-icon="chart-column" data-size="15"></i> Activité &amp; Équipe</button>'
+          + '<button type="button" class="prof-tab" data-tab="support"><i data-icon="life-buoy" data-size="15"></i> Support &amp; Tickets</button>'
+          + '</div>'
+
+          + '<div class="prof-panel active" data-panel="identite">'
+          + '<div class="prof-panel-grid">'
+          + '<div class="card">'
+          + '<div class="card-head"><div><h2><i data-icon="building2" data-size="16"></i> Informations générales</h2><p class="sub">Renseignez les informations d’identification de votre entreprise.</p></div></div>'
+          + '<div class="conseil-box"><i data-icon="sparkles" data-size="16" style="flex-shrink:0;margin-top:2px"></i><div><strong>Conseil :</strong> Ces informations nous permettent de mieux analyser les marchés adaptés à votre entreprise.</div></div>'
+          + '<div class="ent-ac-wrap">'
+          + '<div class="fld" style="margin-bottom:0"><label>Pré-remplir depuis notre base d’entreprises répertoriées</label><input id="ent-lookup" placeholder="Tapez le nom, IFU ou RCCM de votre entreprise pour pré-remplir…"></div>'
+          + '<div class="ent-ac-list" id="ent-ac-list"></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Nom de l’entreprise *</label><input id="ent-nom" placeholder="Ex : Entreprise Générale du Faso SARL"></div>'
+          + '<div class="fld"><label>Forme juridique *</label><select id="ent-forme"><option value="">Sélectionner…</option><option value="SARL">SARL</option><option value="SUARL">SUARL</option><option value="SA">SA</option><option value="SAS">SAS</option><option value="Entreprise Individuelle">Entreprise Individuelle</option><option value="GIE">GIE</option><option value="Autre">Autre</option></select></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld ent-ac-wrap" style="margin-bottom:14px"><label>Secteur principal *</label><input id="ent-sec-main" placeholder="Cliquez ou tapez pour choisir (séparés par virgules)" autocomplete="off"><div class="ent-ac-list" id="sec-main-ac"></div></div>'
+          + '<div class="fld"><label>Année de création *</label><input id="ent-annee" type="number" inputmode="numeric" placeholder="Ex : 2018"></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Ville *</label><input id="ent-ville" placeholder="Ex : Ouagadougou"></div>'
+          + '<div class="fld"><label>IFU *</label><input id="ent-ifu" placeholder="Ex : 00012345A"></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>RCCM *</label><input id="ent-rccm" placeholder="Ex : BF OUA 2018 B 1234"></div>'
+          + '<div class="fld ent-ac-wrap" style="margin-bottom:14px"><label>Secteurs secondaires</label><input id="ent-sec-sub" placeholder="Cliquez ou tapez pour choisir (séparés par virgules)" autocomplete="off"><div class="ent-ac-list" id="sec-sub-ac"></div></div>'
+          + '</div>'
+          + '<button class="button" id="save-identite-ent"><i data-icon="check" data-size="15"></i> Enregistrer l’entreprise</button>'
+          + '</div>'
+
+          + '<div class="card">'
+          + '<div class="card-head"><div><h2><i data-icon="user" data-size="16"></i> Mon profil</h2><p class="sub">Vos informations personnelles et professionnelles.</p></div></div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Nom complet *</label><input id="me-nom" placeholder="Ex : Ayedji Jaciel"></div>'
+          + '<div class="fld"><label>Adresse e-mail</label><input id="me-email" disabled style="opacity:.75;cursor:not-allowed"><div class="muted" style="font-size:11px;margin-top:3px">L\'e-mail ne peut pas être modifié.</div></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Entreprise / Organisation</label><input id="me-org" placeholder="Ex : BTP Burkina SARL"></div>'
+          + '<div class="fld"><label>Fonction / Poste</label><input id="me-poste" placeholder="Ex : Directeur Achats"></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Téléphone</label><input id="me-tel" placeholder="+226 70 XX XX XX"></div>'
+          + '<div class="fld"><label>Ville</label><input id="me-ville" placeholder="Ex : Ouagadougou"></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Pays</label><input id="me-pays" value="🇧🇫 Burkina Faso"></div>'
+          + '<div class="fld"><label>Rôle VIGIS</label><input id="me-role" disabled style="opacity:.8"></div>'
+          + '</div>'
+          + '<div class="ro-grid">'
+          + '<div class="ro-pill"><span>Date de création</span><b id="me-created">—</b></div>'
+          + '<div class="ro-pill"><span>Dernière connexion</span><b>À l\'instant</b></div>'
+          + '<div class="ro-pill"><span>Statut du compte</span><b style="color:#16a34a">● Actif</b></div>'
+          + '</div>'
+          + '<button class="button secondary-button" id="save-identite-perso"><i data-icon="check" data-size="15"></i> Mettre à jour mes informations</button>'
+          + '</div>'
+          + '</div>'
+          + '</div>'
+
+          + '<div class="prof-panel" data-panel="activite">'
+          + '<div class="prof-panel-grid">'
+          + '<div class="card">'
+          + '<div class="card-head"><div><h2><i data-icon="chart-column" data-size="16"></i> Mon activité</h2><p class="sub">Pilotage de vos marchés suivis, dossiers et échéances urgentes.</p></div></div>'
+          + '<div class="stat-mini" id="mystats" style="grid-template-columns:repeat(3,1fr)"></div>'
+          + '<div id="my-echeances" style="margin-top:14px"></div>'
+          + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">'
+          + '<a class="button secondary-button" style="flex:1;justify-content:center" href="/mes-marches"><i data-icon="bookmark" data-size="15"></i> Mes suivis</a>'
+          + '<a class="button secondary-button" style="flex:1;justify-content:center" href="/radar"><i data-icon="radar" data-size="15"></i> Mon radar</a>'
+          + '<a class="button secondary-button" style="flex:1;justify-content:center" href="/api/agenda.ics"><i data-icon="calendar-days" data-size="15"></i> Agenda (.ics)</a>'
+          + '</div>'
+          + '</div>'
+
+          + '<div class="card">'
+          + '<div class="card-head"><div><h2><i data-icon="user-plus" data-size="16"></i> Mon équipe</h2><p class="sub">Invitez vos collaborateurs par email (1 entreprise max par utilisateur).</p></div></div>'
+          + '<div id="eq-body"></div>'
+          + '</div>'
+          + '</div>'
+          + '</div>'
+
+          + '<div class="prof-panel" data-panel="support">'
+          + '<div class="card" id="support">'
+          + '<div class="card-head"><div><h2><i data-icon="life-buoy" data-size="16"></i> Contact Support &amp; Tickets</h2><p class="sub" id="tk-sub">Besoin d\'aide ? Créez un ticket, notre équipe vous répond ici.</p></div><button class="button" id="tk-toggle-new" style="font-size:12px;padding:7px 12px"><i data-icon="plus" data-size="14"></i> Nouveau ticket</button></div>'
+          + '<div id="tk-new-box" style="display:none;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--bg-alt);margin-bottom:14px">'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Sujet *</label><input id="tk-sujet" placeholder="Ex. Problème de téléchargement PDF"></div>'
+          + '<div class="fld"><label>Catégorie</label><select id="tk-cat"><option value="Général">Général</option><option value="Technique">Technique</option><option value="Abonnement & Facturation">Abonnement &amp; Facturation</option><option value="Données & Marchés">Données &amp; Marchés</option></select></div>'
+          + '</div>'
+          + '<div class="row2">'
+          + '<div class="fld"><label>Priorité</label><select id="tk-prio"><option value="normale">Normale</option><option value="haute">Haute</option><option value="urgente">Urgente</option></select></div>'
+          + '<div class="fld"></div>'
+          + '</div>'
+          + '<div class="fld"><label>Description détaillée *</label><textarea id="tk-msg" rows="3" placeholder="Expliquez votre demande en détail…" style="width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:13px;font-family:inherit;resize:vertical"></textarea></div>'
+          + '<div style="display:flex;gap:8px"><button class="button" id="tk-submit"><i data-icon="send" data-size="14"></i> Envoyer le ticket</button><button class="button secondary-button" id="tk-cancel" type="button">Annuler</button></div>'
+          + '</div>'
+          + '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">'
+          + '<div id="tk-filters" style="display:flex;gap:6px;flex-wrap:wrap">'
+          + '<button type="button" class="prof-tab active" data-tk-st="all" style="padding:5px 11px;font-size:12px">Tous</button>'
+          + '<button type="button" class="prof-tab" data-tk-st="ouvert" style="padding:5px 11px;font-size:12px">Ouverts</button>'
+          + '<button type="button" class="prof-tab" data-tk-st="repondu" style="padding:5px 11px;font-size:12px">Répondus</button>'
+          + '<button type="button" class="prof-tab" data-tk-st="ferme" style="padding:5px 11px;font-size:12px">Fermés</button>'
+          + '</div>'
+          + '<input id="tk-search" placeholder="Rechercher un ticket…" style="padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:12.5px;min-width:210px">'
+          + '</div>'
+          + '<div id="tk-list"><p class="muted" style="font-size:12.5px">Chargement des tickets…</p></div>'
+          + '</div>'
+          + '</div>';
+        window.renderIcons(body);
+        (function setupTabs() {
+          var tabsEl = document.getElementById('prof-tabs');
+          if (!tabsEl) return;
+          function activate(tabName) {
+            tabsEl.querySelectorAll('.prof-tab').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-tab') === tabName); });
+            body.querySelectorAll('.prof-panel').forEach(function (p) { p.classList.toggle('active', p.getAttribute('data-panel') === tabName); });
+          }
+          tabsEl.addEventListener('click', function (e) {
+            var b = e.target.closest('.prof-tab');
+            if (b) activate(b.getAttribute('data-tab'));
+          });
+          var h = (location.hash || '').replace('#', '');
+          if (h && tabsEl.querySelector('.prof-tab[data-tab="' + h + '"]')) activate(h);
+        })();
+
+        // Box de suggestions multi-sélection pour Secteur principal & Secteurs secondaires
+        function bindSectorAutocomplete(inputId, listId) {
+          var inp = document.getElementById(inputId);
+          var box = document.getElementById(listId);
+          if (!inp || !box) return;
+
+          function currentSelected() {
+            return (inp.value || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+          }
+
+          function renderSuggestions() {
+            var parts = (inp.value || '').split(',');
+            var query = (parts[parts.length - 1] || '').trim().toLowerCase();
+            var already = currentSelected().map(function (x) { return x.toLowerCase(); });
+            var matches = SECTEURS.filter(function (s) {
+              return already.indexOf(s.toLowerCase()) < 0 && (!query || s.toLowerCase().indexOf(query) > -1);
+            });
+            if (!matches.length) {
+              box.style.display = 'none';
+              return;
+            }
+            box.innerHTML = matches.map(function (s) {
+              return '<div class="ent-ac-item" data-sec="' + esc(s) + '"><strong>' + esc(s) + '</strong><span>Cliquer pour ajouter</span></div>';
+            }).join('');
+            box.style.display = 'block';
+            box.querySelectorAll('.ent-ac-item').forEach(function (item) {
+              item.addEventListener('mousedown', function (ev) {
+                ev.preventDefault();
+                var chosen = item.getAttribute('data-sec');
+                var existing = currentSelected();
+                if (parts.length > 1 && query && existing.length && existing[existing.length - 1].toLowerCase() === query) {
+                  existing.pop();
+                } else if (parts.length === 1 && query && chosen.toLowerCase().indexOf(query) > -1) {
+                  existing = [];
+                }
+                if (existing.indexOf(chosen) < 0) existing.push(chosen);
+                inp.value = existing.join(', ');
+                renderSuggestions();
+              });
+            });
+          }
+
+          inp.addEventListener('focus', renderSuggestions);
+          inp.addEventListener('input', renderSuggestions);
+          inp.addEventListener('blur', function () { setTimeout(function () { box.style.display = 'none'; }, 150); });
+        }
+
+        bindSectorAutocomplete('ent-sec-main', 'sec-main-ac');
+        bindSectorAutocomplete('ent-sec-sub', 'sec-sub-ac');
+      }
+
+      function paintSecteurs() {
+        updateCompleteness();
+      }
+
+      function loadProfil() {
+        V.api('/api/profil').then(function (d) {
+          var p = d.profil || {};
+          var u = d.user || currentUser || {};
+          var det = d.details || {};
+          sel = (p.secteurs || []).slice();
+
+          paintSecteurs();
+
+          // Informations générales (Entreprise)
+          document.getElementById('ent-nom').value = det.nom_entreprise || u.organisation || '';
+          document.getElementById('ent-forme').value = det.forme_juridique || '';
+          document.getElementById('ent-sec-main').value = det.secteur_principal || '';
+          document.getElementById('ent-annee').value = det.annee_creation || '';
+          document.getElementById('ent-ville').value = det.ville || '';
+          document.getElementById('ent-ifu').value = det.ifu || '';
+          document.getElementById('ent-rccm').value = det.rccm || '';
+          document.getElementById('ent-sec-sub').value = det.secteurs_secondaires || '';
+
+          // Mon profil (Infos perso & pro)
+          document.getElementById('me-nom').value = u.nom || '';
+          document.getElementById('me-email').value = u.email || '';
+          document.getElementById('me-org').value = u.organisation || det.nom_entreprise || '';
+          document.getElementById('me-poste').value = det.fonction_poste || '';
+          document.getElementById('me-tel').value = u.telephone || '';
+          document.getElementById('me-ville').value = det.ville || '';
+          document.getElementById('me-pays').value = det.pays || '🇧🇫 Burkina Faso';
+          document.getElementById('me-role').value = (u.role === 'admin') ? 'Administrateur' : 'Utilisateur';
+          var cr = (u.cree_le || '').split(' ')[0];
+          if (cr && cr.indexOf('-') > -1) {
+            var cp = cr.split('-');
+            cr = cp[2] + '/' + cp[1] + '/' + cp[0];
+          }
+          document.getElementById('me-created').textContent = cr || '15/11/2026';
+          updateCompleteness();
+        });
+      }
+
+      function saveIdentite() {
+        var yr = document.getElementById('ent-annee').value;
+        V.api('/api/profil/identite', {
+          method: 'PUT', body: {
+            nom_entreprise: document.getElementById('ent-nom').value.trim() || null,
+            forme_juridique: document.getElementById('ent-forme').value || null,
+            secteur_principal: document.getElementById('ent-sec-main').value.trim() || null,
+            secteurs_secondaires: document.getElementById('ent-sec-sub').value.trim() || null,
+            annee_creation: yr ? parseInt(yr, 10) : null,
+            ville: (document.getElementById('ent-ville').value || document.getElementById('me-ville').value).trim() || null,
+            pays: document.getElementById('me-pays').value.trim() || 'Burkina Faso',
+            ifu: document.getElementById('ent-ifu').value.trim() || null,
+            rccm: document.getElementById('ent-rccm').value.trim() || null,
+            nom_complet: document.getElementById('me-nom').value.trim() || null,
+            organisation: (document.getElementById('me-org').value || document.getElementById('ent-nom').value).trim() || null,
+            fonction_poste: document.getElementById('me-poste').value.trim() || null,
+            telephone: document.getElementById('me-tel').value.trim() || null
+          }
+        }).then(function () {
+          if (window.toast) window.toast('Informations enregistrées ✓');
+        }).catch(function (e) {
+          if (window.toast) window.toast((e && e.data && e.data.detail) || 'Erreur lors de l’enregistrement');
+        });
+      }
+
+      function saveProfil() {
+        var val = function (id) { var v = document.getElementById(id).value; return v === '' ? null : parseInt(v, 10); };
+        V.api('/api/profil', {
+          method: 'PUT', body: {
+            secteurs: sel,
+            budget_min: val('bmin'),
+            budget_max: val('bmax'),
+            agrements: document.getElementById('agr').value || null,
+            anciennete_annees: val('anc'),
+            marches_gagnes: val('gag')
+          }
+        }).then(function () {
+          updateCompleteness();
+          if (window.toast) window.toast('Profil enregistré ✓');
+        }).catch(function (e) {
+          if (window.toast) window.toast((e && e.data && e.data.detail) || 'Erreur lors de l’enregistrement du profil');
+        });
+      }
+
+      function loadStats() {
+        V.api('/api/moi/stats').then(function (s) {
+          document.getElementById('mystats').innerHTML = [
+            ['Marchés suivis', s.suivis || 0],
+            ['Dossiers en cours', s.dossiers_en_cours || 0],
+            ['Soumissions', s.soumissions || 0],
+            ['Gagnés', s.gagnes || 0],
+            ['Taux réussite', s.taux_reussite != null ? s.taux_reussite + ' %' : '—'],
+            ['Concurrents', s.radar || 0]
+          ].map(function (x) { return '<div><div class="v">' + x[1] + '</div><div class="l">' + x[0] + '</div></div>'; }).join('');
+
+          var echEl = document.getElementById('my-echeances');
+          if (echEl) {
+            var echs = s.prochaines_echeances || [];
+            if (!echs.length) {
+              echEl.innerHTML = '<div class="muted" style="font-size:12px;padding:10px;background:var(--bg-alt);border:1px solid var(--line);border-radius:10px">Aucune échéance urgente sur vos marchés suivis.</div>';
+            } else {
+              echEl.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-bottom:6px">Prochaines échéances suivies</div>'
+                + echs.map(function (e) {
+                  var j = e.jours_restants;
+                  var jTxt = j === 0 ? 'Aujourd’hui !' : ('J-' + j);
+                  var jCol = j <= 3 ? '#dc2626' : '#15803d';
+                  return '<a class="al-item" href="' + (e.tok ? '/fiche?t=' + encodeURIComponent(e.tok) : '/marches') + '" style="text-decoration:none;color:inherit;margin-bottom:5px">'
+                    + '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;padding-right:8px">' + esc(e.objet || 'Marché suivi') + '</span>'
+                    + '<strong style="color:' + jCol + ';white-space:nowrap;font-size:12px">' + jTxt + '</strong>'
+                    + '</a>';
+                }).join('');
+            }
+          }
+        }).catch(function () { });
+      }
+
+      function loadAlertes() {
+        V.api('/api/alertes').then(function (d) {
+          var box = document.getElementById('alertes');
+          box.innerHTML = (d.results || []).length ? (d.results.map(function (a) {
+            var cCls = (a.canal || '').toLowerCase() === 'whatsapp' ? 'canal-whatsapp' : 'canal-email';
+            return '<div class="al-item"><span><span class="canal-badge ' + cCls + '">' + esc(a.canal) + '</span>' + esc(a.secteur || 'Tous secteurs') + ' → <strong>' + esc(a.cible) + '</strong></span><button data-al="' + esc(a.tok || '') + '" title="Supprimer"><i data-icon="x" data-size="15"></i></button></div>';
+          }).join('')) : '<p class="muted" style="font-size:12.5px;margin:0 0 8px">Aucune alerte configurée pour l\'instant.</p>';
+          window.renderIcons(box);
+          box.querySelectorAll('[data-al]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              V.api('/api/alertes/' + encodeURIComponent(b.getAttribute('data-al')), { method: 'DELETE' }).then(loadAlertes);
+            });
+          });
+        }).catch(function () { });
+      }
+
+      function loadGroupement() {
+        V.api('/api/groupements/moi').then(function (d) {
+          document.getElementById('gp-actif').checked = d.inscrit ? !!d.actif : false;
+          document.getElementById('gp-contact').value = d.contact || '';
+          document.getElementById('gp-msg').value = d.message || '';
+        }).catch(function () { });
+      }
+
+      function saveGroupement() {
+        V.api('/api/groupements/moi', {
+          method: 'PUT', body: {
+            secteurs: sel,
+            contact: document.getElementById('gp-contact').value || null,
+            message: document.getElementById('gp-msg').value || null,
+            actif: document.getElementById('gp-actif').checked
+          }
+        }).then(function () {
+          if (window.toast) window.toast('Visibilité groupement enregistrée ✓');
+        });
+      }
+
+      function loadEquipe() {
+        var box = document.getElementById('eq-body');
+        V.api('/api/equipe').then(function (d) {
+          var total = d.total || 0, maxM = d.max || 5;
+          var pct = Math.min(100, Math.round((total / maxM) * 100));
+          var entLbl = (d.entreprise ? '<p class="muted" style="font-size:12px;margin:0 0 8px">Entreprise assignée : <strong>' + esc(d.entreprise) + '</strong></p>' : '')
+            + '<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:600;margin-bottom:4px"><span>Membres actifs</span><span>' + total + ' / ' + maxM + '</span></div>'
+            + '<div class="prof-bar-track"><div class="prof-bar-fill" style="width:' + pct + '%"></div></div></div>';
+          var list = (d.results || []).map(function (m) {
+            return '<div class="al-item" style="gap:8px;flex-wrap:wrap">'
+              + '<div style="flex:1;min-width:160px"><strong>' + esc(m.nom || m.email) + '</strong><div class="muted" style="font-size:11.5px">' + esc(m.email) + '</div></div>'
+              + '<div style="display:flex;align-items:center;gap:6px">'
+              + '<select data-eq-role="' + esc(m.tok || '') + '" style="padding:4px 8px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font-size:11.5px">'
+              + '<option value="membre"' + (m.role === 'membre' ? ' selected' : '') + '>Membre</option>'
+              + '<option value="admin"' + (m.role === 'admin' ? ' selected' : '') + '>Admin</option>'
+              + '</select>'
+              + '<button type="button" data-eq-resend="' + esc(m.tok || '') + '" title="Renvoyer l\'invitation par email" style="font-size:11.5px;padding:4px 7px"><i data-icon="mail" data-size="14"></i></button>'
+              + '<button type="button" data-eq="' + esc(m.tok || '') + '" title="Retirer de l\'entreprise"><i data-icon="x" data-size="14"></i></button>'
+              + '</div></div>';
+          }).join('');
+          box.innerHTML = entLbl + (list || '<p class="muted" style="font-size:12.5px;margin:0 0 10px">Aucun collaborateur invité.</p>')
+            + '<div class="al-add" style="grid-template-columns:1fr auto auto"><input id="eq-email" placeholder="Email du collaborateur"><select id="eq-role"><option value="membre">Membre</option><option value="admin">Admin</option></select><button class="button" id="eq-invite">Inviter</button></div>'
+            + '<p class="muted" style="font-size:11.5px;margin:8px 0 0">Invitation envoyée automatiquement par email · Règle : 1 entreprise par utilisateur.</p>';
+          window.renderIcons(box);
+          document.getElementById('eq-invite').addEventListener('click', function () {
+            var em = document.getElementById('eq-email').value.trim();
+            var rl = document.getElementById('eq-role').value;
+            if (em.indexOf('@') < 0) {
+              if (window.toast) window.toast('Veuillez saisir un email valide.');
+              return;
+            }
+            V.api('/api/equipe', { body: { email: em, role: rl } }).then(function (res) {
+              if (window.toast) {
+                var msg = res && res.created_account
+                  ? 'Compte créé, rattaché à l\'entreprise et invité par email ✓'
+                  : 'Collaborateur rattaché à l\'entreprise et notifié par email ✓';
+                window.toast(msg);
+              }
+              loadEquipe();
+            }).catch(function (e) {
+              if (window.toast) window.toast((e.data && e.data.detail) || 'Invitation impossible');
+            });
+          });
+          box.querySelectorAll('[data-eq-role]').forEach(function (selEl) {
+            selEl.addEventListener('change', function () {
+              V.api('/api/equipe/' + encodeURIComponent(selEl.getAttribute('data-eq-role')), { method: 'PATCH', body: { role: selEl.value } }).then(function () {
+                if (window.toast) window.toast('Rôle mis à jour ✓');
+              });
+            });
+          });
+          box.querySelectorAll('[data-eq-resend]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+              V.api('/api/equipe/' + encodeURIComponent(btn.getAttribute('data-eq-resend')) + '/renvoyer', { method: 'POST' }).then(function () {
+                if (window.toast) window.toast('Invitation renvoyée par email ✓');
+              });
+            });
+          });
+          box.querySelectorAll('[data-eq]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              V.api('/api/equipe/' + encodeURIComponent(b.getAttribute('data-eq')), { method: 'DELETE' }).then(function () {
+                if (window.toast) window.toast('Collaborateur retiré de l\'entreprise.');
+                loadEquipe();
+              });
+            });
+          });
+        }).catch(function (e) {
+          box.innerHTML = (e.status === 402)
+            ? '<p class="muted" style="font-size:12.5px;margin:0">Réservé à l\'offre Entreprise. <a href="/tarifs" style="color:var(--primary);font-weight:600">Voir les offres</a></p>'
+            : '<p class="muted" style="font-size:12.5px;margin:0">Indisponible pour le moment.</p>';
+        });
+      }
+
+      var _allTickets = [], _tkFilter = 'all', _tkSearch = '';
+      function renderTicketsList() {
+        var box = document.getElementById('tk-list');
+        if (!box) return;
+        var isAdmin = currentUser && currentUser.role === 'admin';
+        var q = _tkSearch.toLowerCase();
+        var filtered = _allTickets.filter(function (t) {
+          if (_tkFilter !== 'all' && (t.statut || 'ouvert') !== _tkFilter) return false;
+          if (q) {
+            var hay = ((t.sujet || '') + ' ' + (t.categorie || '') + ' ' + (t.user_nom || '') + ' ' + (t.messages || []).map(function (m) { return m.message; }).join(' ')).toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+        if (!filtered.length) {
+          box.innerHTML = '<p class="muted" style="font-size:12.5px;margin:0">Aucun ticket ne correspond à ce filtre.</p>';
+          return;
+        }
+        box.innerHTML = filtered.map(function (t) {
+          var stCls = 'tk-' + (t.statut || 'ouvert');
+          var stLbl = t.statut === 'ferme' ? 'Fermé' : (t.statut === 'repondu' ? 'Répondu' : 'Ouvert');
+          var prio = (t.priorite || 'normale').toLowerCase();
+          var prioBadge = prio === 'urgente'
+            ? '<span class="tk-badge" style="background:#fee2e2;color:#b91c1c">Urgente</span>'
+            : (prio === 'haute' ? '<span class="tk-badge" style="background:#fef3c7;color:#b45309">Haute</span>' : '');
+          var msgsHtml = (t.messages || []).map(function (m) {
+            var adm = m.sender_role === 'admin';
+            return '<div class="tk-msg' + (adm ? ' is-admin' : '') + '">'
+              + '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px">'
+              + '<strong>' + esc(m.sender_nom || 'Utilisateur') + (adm ? ' (Support Admin)' : '') + '</strong>'
+              + '<span class="muted">' + esc(m.cree_le || '') + '</span></div>'
+              + '<div>' + esc(m.message) + '</div></div>';
+          }).join('');
+          var replyBox = t.statut !== 'ferme'
+            ? '<div style="display:flex;gap:8px;margin-top:8px"><input class="tk-reply-inp" data-tk-inp="' + esc(t.tok || '') + '" placeholder="Répondre à ce ticket… (Entrée pour envoyer)" style="flex:1;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px">'
+            + '<button class="button secondary-button" type="button" data-tk-reply="' + esc(t.tok || '') + '" style="padding:6px 12px;font-size:12px">Envoyer</button></div>'
+            : '';
+          var statusBtn = t.statut === 'ferme'
+            ? '<button class="button ghost" type="button" data-tk-reopen="' + esc(t.tok || '') + '" style="padding:4px 10px;font-size:11.5px">Réouvrir</button>'
+            : '<button class="button ghost" type="button" data-tk-close="' + esc(t.tok || '') + '" style="padding:4px 10px;font-size:11.5px">Clôturer</button>';
+          var tkShort = (t.tok || '').slice(0, 10);
+          return '<div class="tk-item">'
+            + '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px;flex-wrap:wrap">'
+            + '<div><strong style="font-size:13.5px"><span class="muted" style="font-weight:600;margin-right:6px">#' + esc(tkShort) + '</span>' + esc(t.sujet) + '</strong>'
+            + '<div class="muted" style="font-size:11.5px">' + esc(t.categorie || 'Général') + (isAdmin && t.user_nom ? ' · Par ' + esc(t.user_nom) : '') + ' · ' + esc(t.maj_le || t.cree_le || '') + '</div></div>'
+            + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' + prioBadge + '<span class="tk-badge ' + stCls + '">' + stLbl + '</span>' + statusBtn + '</div>'
+            + '</div>'
+            + msgsHtml + replyBox + '</div>';
+        }).join('');
+        box.querySelectorAll('[data-tk-reply]').forEach(function (btn) {
+          function sendReply() {
+            var tkTok = btn.getAttribute('data-tk-reply');
+            var inp = box.querySelector('[data-tk-inp="' + tkTok + '"]');
+            var msg = inp ? inp.value.trim() : '';
+            if (msg.length < 2) { if (window.toast) window.toast('Message trop court'); return; }
+            V.api('/api/support/tickets/' + encodeURIComponent(tkTok) + '/reply', { body: { message: msg } }).then(function () {
+              if (window.toast) window.toast('Réponse envoyée ✓');
+              loadTickets();
+            });
+          }
+          btn.addEventListener('click', sendReply);
+          var inp = box.querySelector('[data-tk-inp="' + btn.getAttribute('data-tk-reply') + '"]');
+          if (inp) inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); sendReply(); } });
+        });
+        box.querySelectorAll('[data-tk-close]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            V.api('/api/support/tickets/' + encodeURIComponent(btn.getAttribute('data-tk-close')) + '/status', { method: 'PATCH', body: { statut: 'ferme' } }).then(loadTickets);
+          });
+        });
+        box.querySelectorAll('[data-tk-reopen]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            V.api('/api/support/tickets/' + encodeURIComponent(btn.getAttribute('data-tk-reopen')) + '/status', { method: 'PATCH', body: { statut: 'ouvert' } }).then(loadTickets);
+          });
+        });
+      }
+
+      function loadTickets() {
+        var box = document.getElementById('tk-list');
+        var subEl = document.getElementById('tk-sub');
+        V.api('/api/support/tickets').then(function (d) {
+          var isAdmin = !!d.is_admin;
+          if (subEl && isAdmin) {
+            subEl.innerHTML = '<strong>Mode Administrateur</strong> : visualisez et répondez aux tickets de tous les utilisateurs.';
+          }
+          _allTickets = d.results || [];
+          var cnt = d.counts || { total: _allTickets.length, ouvert: 0, repondu: 0, ferme: 0 };
+          var fBox = document.getElementById('tk-filters');
+          if (fBox) {
+            var lbls = { all: 'Tous (' + cnt.total + ')', ouvert: 'Ouverts (' + (cnt.ouvert || 0) + ')', repondu: 'Répondus (' + (cnt.repondu || 0) + ')', ferme: 'Fermés (' + (cnt.ferme || 0) + ')' };
+            fBox.querySelectorAll('[data-tk-st]').forEach(function (b) {
+              var k = b.getAttribute('data-tk-st');
+              if (lbls[k]) b.textContent = lbls[k];
+            });
+          }
+          renderTicketsList();
+        }).catch(function () {
+          if (box) box.innerHTML = '<p class="muted" style="font-size:12.5px">Impossible de charger les tickets.</p>';
+        });
+      }
+
+      V.me().then(function (u) {
+        if (!u) {
+          body.innerHTML = '<div class="card" style="text-align:center;padding:50px"><h2 style="justify-content:center">Connectez-vous</h2><p class="sub" style="margin-bottom:20px">Votre espace personnel est réservé aux membres Veille BF.</p><div style="display:flex;gap:10px;justify-content:center"><a class="button" href="/connexion">Se connecter</a><a class="button ghost" href="/inscription">Créer un compte</a></div></div>';
+          return;
+        }
+        currentUser = u;
+        layout(u);
+        var FALLBACK_SECTEURS = [
+          'BTP, Génie Civil & Construction', 'Services Généraux & Divers', 'Agréments & Répertoires Fournisseurs',
+          'Santé, Médical & Pharmacie', 'Études, Audit & Conseil', 'Eau, Forages & Assainissement',
+          'Informatique & Télécoms', 'Mobilier & Fournitures de Bureau', 'Énergie & Électricité',
+          'Restauration & Événementiel', 'Agriculture, Élevage & Forêt',
+          'Véhicules, Transports & Hydrocarbures', 'Gardiennage & Sécurité'
+        ];
+        V.api('/api/stats').then(function (s) {
+          SECTEURS = (s && s.sectors && s.sectors.length) ? s.sectors.map(function (x) { return x.sector; }) : FALLBACK_SECTEURS;
+          loadProfil();
+        }).catch(function () {
+          SECTEURS = FALLBACK_SECTEURS;
+          loadProfil();
+        });
+        loadStats(); loadEquipe(); loadTickets();
+        if (location.hash === '#support') {
+          var nb = document.getElementById('tk-new-box');
+          if (nb) nb.style.display = 'block';
+        }
+        document.getElementById('tk-toggle-new').addEventListener('click', function () {
+          var nb = document.getElementById('tk-new-box');
+          nb.style.display = nb.style.display === 'none' ? 'block' : 'none';
+        });
+        document.getElementById('tk-cancel').addEventListener('click', function () {
+          document.getElementById('tk-new-box').style.display = 'none';
+        });
+        document.getElementById('tk-submit').addEventListener('click', function () {
+          var sujet = document.getElementById('tk-sujet').value.trim();
+          var cat = document.getElementById('tk-cat').value;
+          var prio = document.getElementById('tk-prio') ? document.getElementById('tk-prio').value : 'normale';
+          var msg = document.getElementById('tk-msg').value.trim();
+          if (sujet.length < 3 || msg.length < 5) {
+            if (window.toast) window.toast('Sujet (min 3 car.) et message (min 5 car.) requis');
+            return;
+          }
+          V.api('/api/support/tickets', { body: { sujet: sujet, categorie: cat, priorite: prio, message: msg } }).then(function () {
+            document.getElementById('tk-sujet').value = '';
+            document.getElementById('tk-msg').value = '';
+            document.getElementById('tk-new-box').style.display = 'none';
+            if (window.toast) window.toast('Ticket créé ✓');
+            loadTickets();
+          });
+        });
+        var tkFilters = document.getElementById('tk-filters');
+        if (tkFilters) {
+          tkFilters.addEventListener('click', function (ev) {
+            var b = ev.target.closest('[data-tk-st]');
+            if (!b) return;
+            _tkFilter = b.getAttribute('data-tk-st');
+            tkFilters.querySelectorAll('[data-tk-st]').forEach(function (x) { x.classList.toggle('active', x === b); });
+            renderTicketsList();
+          });
+        }
+        var tkSearch = document.getElementById('tk-search');
+        if (tkSearch) {
+          tkSearch.addEventListener('input', function () {
+            _tkSearch = this.value.trim();
+            renderTicketsList();
+          });
+        }
+        ['bmin', 'bmax', 'agr', 'anc', 'gag'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.addEventListener('input', updateCompleteness);
+        });
+        var savePBtn = document.getElementById('save-profil');
+        if (savePBtn) savePBtn.addEventListener('click', saveProfil);
+        document.getElementById('save-identite-ent').addEventListener('click', saveIdentite);
+        document.getElementById('save-identite-perso').addEventListener('click', saveIdentite);
+        var gpSaveBtn = document.getElementById('gp-save');
+        if (gpSaveBtn) gpSaveBtn.addEventListener('click', saveGroupement);
+
+        // Autocomplétion entreprise depuis le répertoire (28 762 entreprises)
+        var entInput = document.getElementById('ent-lookup');
+        var acList = document.getElementById('ent-ac-list');
+        var acTimer = null;
+        if (entInput && acList) {
+          entInput.addEventListener('input', function () {
+            clearTimeout(acTimer);
+            var q = entInput.value.trim();
+            if (q.length < 2) { acList.style.display = 'none'; return; }
+            acTimer = setTimeout(function () {
+              V.api('/api/entreprises/search?q=' + encodeURIComponent(q)).then(function (d) {
+                var res = d.results || [];
+                if (!res.length) { acList.style.display = 'none'; return; }
+                acList.innerHTML = res.map(function (e, i) {
+                  return '<div class="ent-ac-item" data-idx="' + i + '">'
+                    + '<strong>' + esc(e.nom) + '</strong>'
+                    + '<div class="muted" style="font-size:11px">'
+                    + (e.ifu ? 'IFU: ' + esc(e.ifu) + ' · ' : '')
+                    + (e.rccm ? 'RCCM: ' + esc(e.rccm) + ' · ' : '')
+                    + (e.ville ? esc(e.ville) + ' · ' : '')
+                    + e.nb_gagnes + ' marché(s) gagné(s)'
+                    + '</div></div>';
+                }).join('');
+                acList.style.display = 'block';
+                acList.querySelectorAll('.ent-ac-item').forEach(function (item) {
+                  item.addEventListener('click', function () {
+                    var e = res[parseInt(item.getAttribute('data-idx'), 10)];
+                    document.getElementById('ent-nom').value = e.nom || '';
+                    document.getElementById('me-org').value = e.nom || '';
+                    if (e.ifu) document.getElementById('ent-ifu').value = e.ifu;
+                    if (e.rccm) document.getElementById('ent-rccm').value = e.rccm;
+                    if (e.ville) {
+                      document.getElementById('ent-ville').value = e.ville;
+                      document.getElementById('me-ville').value = e.ville;
+                    }
+                    if (e.telephone && !document.getElementById('me-tel').value) {
+                      document.getElementById('me-tel').value = e.telephone;
+                    }
+                    if (e.forme_juridique) document.getElementById('ent-forme').value = e.forme_juridique;
+                    if (e.secteurs && e.secteurs.length) {
+                      document.getElementById('ent-sec-main').value = e.secteurs[0];
+                      if (e.secteurs.length > 1) {
+                        document.getElementById('ent-sec-sub').value = e.secteurs.slice(1).join(', ');
+                      }
+                    }
+                    entInput.value = e.nom;
+                    acList.style.display = 'none';
+                    if (window.toast) window.toast('Entreprise pré-remplie depuis la base ✓');
+                  });
+                });
+              }).catch(function () { acList.style.display = 'none'; });
+            }, 220);
+          });
+          document.addEventListener('click', function (ev) {
+            if (!entInput.contains(ev.target) && !acList.contains(ev.target)) acList.style.display = 'none';
+          });
+        }
+        var alAddBtn = document.getElementById('al-add-btn');
+        if (alAddBtn) alAddBtn.addEventListener('click', function () {
+          var sec = document.getElementById('al-sec').value, cible = document.getElementById('al-cible').value.trim();
+          if (cible.length < 4) { if (window.toast) window.toast('Email ou numéro requis'); return; }
+          var canal = cible.indexOf('@') > -1 ? 'email' : 'whatsapp';
+          V.api('/api/alertes', { body: { secteur: sec || null, canal: canal, cible: cible } }).then(function () {
+            document.getElementById('al-cible').value = '';
+            if (window.toast) window.toast('Alerte créée ✓');
+            loadAlertes();
+          });
+        });
       });
-      box.querySelectorAll('[data-eq]').forEach(function(b){ b.addEventListener('click',function(){
-        V.api('/api/equipe/'+b.getAttribute('data-eq'),{method:'DELETE'}).then(loadEquipe);
-      }); });
-    }).catch(function(e){
-      box.innerHTML = (e.status===402)
-        ? '<p class="muted" style="font-size:12.5px">Réservé à l\'offre Entreprise. <a href="pricing.html">Voir les offres</a></p>'
-        : '<p class="muted" style="font-size:12.5px">Indisponible.</p>';
-    });
-  }
-
-  V.me().then(function(u){
-    if(!u){ body.innerHTML='<div style="text-align:center;padding:50px;color:var(--muted)"><h2>Connectez-vous</h2><p>Votre espace est réservé aux membres.</p><div class="vbf-gate-actions" style="justify-content:center"><a class="button" href="login.html">Se connecter</a><a class="button ghost" href="register.html">Créer un compte</a></div></div>'; return; }
-    layout();
-    V.api('/api/stats').then(function(s){ SECTEURS=(s.sectors||[]).map(function(x){return x.sector;}); loadProfil(); });
-    loadStats(); loadAlertes(); loadGroupement(); loadCoffre(); loadEquipe();
-    document.getElementById('save-profil').addEventListener('click', saveProfil);
-    document.getElementById('gp-save').addEventListener('click', saveGroupement);
-    document.getElementById('cf-up').addEventListener('click', uploadCoffre);
-    document.getElementById('al-add-btn').addEventListener('click', function(){
-      var sec=document.getElementById('al-sec').value, cible=document.getElementById('al-cible').value.trim();
-      if(cible.length<4){ if(window.toast)window.toast('Email ou numéro requis'); return; }
-      var canal=cible.indexOf('@')>-1?'email':'whatsapp';
-      V.api('/api/alertes',{body:{secteur:sec||null, canal:canal, cible:cible}}).then(function(){ document.getElementById('al-cible').value=''; if(window.toast)window.toast('Alerte créée ✓'); loadAlertes(); });
-    });
-  });
-})();
-</script>
-<script src="assets/shell.js"></script>
+    })();
+  </script>
+  <script src="/assets/shell.js?v=20261202"></script>
 </body>
+
 </html>

@@ -1,0 +1,221 @@
+{
+  "mode": "COGNITIF",
+  "modele_llm": "nvidia/nemotron-3.5-lightning:free",
+  "analyse_corpus": "Corpus varié couvrant les types: additif, annulation, communiqué, rectificatif, report de date, décision ARCOP. Enjeux: suivi des délais (prorogation), annulation de procédures, évaluation des offres, identification des lots. Formats: avis, décision, synthèse de résultats.",
+  "total_communiques_explores": 679,
+  "echantillon_soumis_llm": 10,
+  "repartition_types_bruts": {
+    "DECISION_ARCOP": 205,
+    "RECTIFICATIF": 202,
+    "COMMUNIQUE": 217,
+    "ANNULATION": 22,
+    "ADDITIF": 7,
+    "REPORT_DE_DATE": 26
+  },
+  "variables": [
+    {
+      "nom": "type_communique",
+      "description": "Catégorisation du document",
+      "type_donnee": "enum",
+      "priorite_alerte": "MOYENNE",
+      "declencheur_alerte": "",
+      "regex": "(?i)(avis|communiqué|rectificatif|additif|annulation|report|décision|synthèse).+?(?:n°|numéro)\\s*[\\d/-]+",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 463,
+      "taux_presence_pct": 68.2,
+      "exemples_corpus": [
+        "avis",
+        "Communiqué",
+        "RECTIFICATIF"
+      ]
+    },
+    {
+      "nom": "titre_original",
+      "description": "Intitulé de l'avis ou de la décision",
+      "type_donnee": "string",
+      "priorite_alerte": "CRITIQUE",
+      "declencheur_alerte": "",
+      "regex": ".{10,200}",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 679,
+      "taux_presence_pct": 100.0,
+      "exemples_corpus": [
+        "MINISTÈRE DE L’ENSEIGNEMENT SUPERIEUR DE LA RECHERCHE ET DE L’INNOVATION",
+        "DEMANDE DE PRIX N°2026-011/MS/SG/SAMU/DG/PRCP DU 27 OCTOBRE 2026 POUR LA CONSTRUCTION D’UN CONTENEUR POUR LA",
+        "SOBARA SARL 11 587 052 12 433 721 communiqué rectificatif paru dans la revue des marchés"
+      ]
+    },
+    {
+      "nom": "institution_emetteur",
+      "description": "Ministère ou autorité émettrice",
+      "type_donnee": "string",
+      "priorite_alerte": "CRITIQUE",
+      "declencheur_alerte": "",
+      "regex": "(?:MINISTÈRE|ARCEP|CONSEIL|FOSER|SAMU|MESRI|MTDPCE|MICA|RBMH|MEBAPLN).+",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 138,
+      "taux_presence_pct": 20.3,
+      "exemples_corpus": [
+        "MINISTÈRE DE L’ENSEIGNEMENT SUPERIEUR DE LA RECHERCHE ET DE L’INNOVATION",
+        "SAMU/DG/PRCP DU 27 OCTOBRE 2026 POUR LA CONSTRUCTION D’UN CONTENEUR POUR LA",
+        "SAMU/DG/PRCP DU 28 NOVEMBRE 2026 POUR L’ACQUISITION DE MOBILIER DE BUREAU AU"
+      ]
+    },
+    {
+      "nom": "numero_reference",
+      "description": "Numéro officiel de l'avis/décision",
+      "type_donnee": "string",
+      "priorite_alerte": "CRITIQUE",
+      "declencheur_alerte": "",
+      "regex": "n[°o]?\\s*[\\d/-]+|[A-Z]{2,10}[\\s-]?N?°?\\s*[\\d/-]+",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 678,
+      "taux_presence_pct": 99.9,
+      "exemples_corpus": [
+        "DECISION N°2026-",
+        "PRIX N°2026-011/",
+        "SARL 11"
+      ]
+    },
+    {
+      "nom": "date_parution",
+      "description": "Date de publication du communiqué",
+      "type_donnee": "date",
+      "priorite_alerte": "HAUTE",
+      "declencheur_alerte": "",
+      "regex": "\\d{2}[/-]\\d{2}[/-]\\d{4}",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 373,
+      "taux_presence_pct": 54.9,
+      "exemples_corpus": [
+        "11/09/2026",
+        "10/11/2026",
+        "20/10/2023"
+      ]
+    },
+    {
+      "nom": "date_echeance",
+      "description": "Date limite de dépôt des offres",
+      "type_donnee": "date",
+      "priorite_alerte": "CRITIQUE",
+      "declencheur_alerte": "",
+      "regex": "(?:date|échéance|dépôt).+?(\\d{2}[/-]\\d{2}[/-]\\d{4})|à\\s+(\\d{2}[/-]\\d{2}[/-]\\d{4})",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 132,
+      "taux_presence_pct": 19.4,
+      "exemples_corpus": [
+        "25/09/2026",
+        "02/11/2026",
+        "04/08/2026"
+      ]
+    },
+    {
+      "nom": "montant_estime",
+      "description": "Montant prévisionnel en FCFA",
+      "type_donnee": "montant_fcfa",
+      "priorite_alerte": "MOYENNE",
+      "declencheur_alerte": "",
+      "regex": "montant.+?(\\d{1,3}(?:\\s\\d{3}){1,3}\\sFCFA)|FCFA\\s+\\d{1,3}(?:\\s\\d{3}){1,3}",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 37,
+      "taux_presence_pct": 5.4,
+      "exemples_corpus": [
+        "FCFA 4 469 000",
+        "10 416 300 FCFA",
+        "18 485 558 FCFA"
+      ]
+    },
+    {
+      "nom": "montant_gagne",
+      "description": "Montant attribué au vainqueur",
+      "type_donnee": "montant_fcfa",
+      "priorite_alerte": "HAUTE",
+      "declencheur_alerte": "",
+      "regex": "(?:montant|lus|corrigé).+?(\\d{1,3}(?:\\s\\d{3}){1,3}\\sFCFA)|(?<=en FCFA)\\s*\\d{1,3}(?:\\s\\d{3}){1,3}",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 33,
+      "taux_presence_pct": 4.9,
+      "exemples_corpus": [
+        "10 416 300 FCFA",
+        "18 485 558 FCFA",
+        "17 108 574 FCFA"
+      ]
+    },
+    {
+      "nom": "numero_lot",
+      "description": "Identifiant du lot concerné",
+      "type_donnee": "string",
+      "priorite_alerte": "MOYENNE",
+      "declencheur_alerte": "",
+      "regex": "lot\\s*[\\d]+|N?°?\\s*lot\\s*[\\d]+",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 237,
+      "taux_presence_pct": 34.9,
+      "exemples_corpus": [
+        "Lot 1",
+        "LOT 5",
+        "LOT 1"
+      ]
+    },
+    {
+      "nom": "statut_procedure",
+      "description": "État actuel (ouvert, annulé, report)",
+      "type_donnee": "enum",
+      "priorite_alerte": "CRITIQUE",
+      "declencheur_alerte": "",
+      "regex": "(?i)(annulation|report|prorogé|ouvert|clôturé|terminé)",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 320,
+      "taux_presence_pct": 47.1,
+      "exemples_corpus": [
+        "Ouvert",
+        "ouvert",
+        "report"
+      ]
+    },
+    {
+      "nom": "nombre_plis",
+      "description": "Nombre de soumissions reçues",
+      "type_donnee": "integer",
+      "priorite_alerte": "MOYENNE",
+      "declencheur_alerte": "",
+      "regex": "(?:reçus|ouvert).+?(\\d+)\\s*(?:plis|offres)",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 13,
+      "taux_presence_pct": 1.9,
+      "exemples_corpus": [
+        "09",
+        "02",
+        "03"
+      ]
+    },
+    {
+      "nom": "observations",
+      "description": "Notes libres sur la conformité",
+      "type_donnee": "string",
+      "priorite_alerte": "BASSE",
+      "declencheur_alerte": "",
+      "regex": ".{0,500}",
+      "regex_valide": true,
+      "valeurs_possibles": null,
+      "occurrences": 679,
+      "taux_presence_pct": 100.0,
+      "exemples_corpus": [
+        "MINISTÈRE DE L’ENSEIGNEMENT SUPERIEUR DE LA RECHERCHE ET DE L’INNOVATION",
+        "DEMANDE DE PRIX N°2026-011/MS/SG/SAMU/DG/PRCP DU 27 OCTOBRE 2026 POUR LA CONSTRUCTION D’UN CONTENEUR POUR LA",
+        "SOBARA SARL 11 587 052 12 433 721 communiqué rectificatif paru dans la revue des marchés"
+      ]
+    }
+  ]
+}

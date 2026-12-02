@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS resultats_marches (
     autorite_contractante TEXT,                -- Nom canonique de l'émetteur
     reference_dossier TEXT,                    -- Référence du dossier (ex: N°001/2026/PDP/DIS)
     reference_normalisee TEXT,                 -- Référence épurée pour matching automatique
+    reference_avis_publication TEXT,           -- Référence/N° bulletin de publication de l'avis d'origine
     annonce_avis_id TEXT,                      -- Clé étrangère vers annonces_avis(id) si matché
     objet TEXT,                                -- Objet du marché
     secteur_activite TEXT,                     -- Secteur métier (13 secteurs)
@@ -103,8 +104,10 @@ CREATE TABLE IF NOT EXISTS resultats_lots (
     nombre_plis_recus INTEGER,                 -- Nombre exact de plis reçus
     budget_lot_min_fcfa INTEGER,               -- Budget min du lot
     budget_lot_max_fcfa INTEGER,               -- Budget max du lot
-    moyenne_offres_fcfa INTEGER,               -- Moyenne arithmétique M des offres
-    borne_inf_basse_fcfa INTEGER,              -- Borne inférieure / anormalement basse
+    moyenne_offres_fcfa INTEGER,               -- Moyenne de référence affichée (M ou P)
+    moyenne_offres_p_fcfa INTEGER,             -- Moyenne arithmétique des offres P
+    moyenne_ponderee_m_fcfa INTEGER,           -- Moyenne pondérée M = 0,6*E + 0,4*P
+    borne_inf_basse_fcfa INTEGER,              -- Borne inférieure / anormalement basse (0,85*M)
     seuil_tolerance_5pct_fcfa INTEGER,         -- Seuil de tolérance (ex: -5% de borne basse)
     borne_sup_elevee_fcfa INTEGER,             -- Borne supérieure / anormalement élevée
     attributaire_nom TEXT,                     -- Entreprise gagnante
@@ -145,11 +148,45 @@ CREATE TABLE IF NOT EXISTS resultats_soumissionnaires (
     est_attributaire BOOLEAN DEFAULT 0,        -- 1 si retenu, 0 sinon
     categorie_rejet TEXT,                      -- OFFRE_ANORMALEMENT_BASSE | TECHNIQUE | ADMINISTRATIF | FINANCIER
     observations_motifs TEXT,                  -- Motif de rejet ou observation de conformité
+    criteres_evaluation TEXT,                  -- JSON des critères techniques/MI (exp_ans, nb_refs, domaine, qualif, justification)
     FOREIGN KEY(resultat_id) REFERENCES resultats_marches(id) ON DELETE CASCADE,
     FOREIGN KEY(lot_id) REFERENCES resultats_lots(id) ON DELETE CASCADE
 );
 
+-- 4. Table des communiqués, additifs, rectificatifs, reports et annulations
+CREATE TABLE IF NOT EXISTS communiques (
+    id TEXT PRIMARY KEY,                       -- ex: Quotidien_N4538_com_001
+    numero_bulletin TEXT,                      -- ex: Quotidien N°4538
+    bulletin_num INTEGER,                      -- ex: 4538
+    numero_ordre INTEGER,                      -- 1, 2, 3... dans le bulletin
+    date_parution TEXT,                        -- ex: Mardi 24 novembre 2026
+    page INTEGER,                              -- Numéro de page physique dans le PDF
+    methode_detection TEXT,                    -- ENCART_CREME | TITRE_COMMUNIQUE | REGEX_BLOC
+    bbox_json TEXT,                            -- Coordonnées [x0, top, x1, bottom] si encart
+    type_brut TEXT,                            -- Type détecté lors du scan initial
+    texte_integral TEXT NOT NULL,              -- Texte complet conservé pour le moteur d'alertes
+    source_file TEXT,                          -- Chemin du PDF source
+    -- Variables structurées extraites par l'Agent 3
+    type_communique TEXT,                      -- ANNULATION | REPORT_DELAI | ADDITIF | RECTIFICATIF | CONVOCATION | DECISION_ARCOP | INFORMATION
+    autorite_emetteur TEXT,                    -- Autorité ou institution émettrice
+    reference_marche_lie TEXT,                 -- Référence officielle du marché concerné
+    reference_normalisee TEXT,                 -- Référence normalisée pour matching avec annonces_avis
+    bulletin_origine TEXT,                     -- Bulletin où l'avis/résultat initial a paru
+    objet_marche TEXT,                         -- Objet du marché concerné
+    nouvelle_date_limite TEXT,                 -- Nouvelle date limite en cas de report/prorogation
+    nouvelle_heure_limite TEXT,                -- Nouvelle heure limite éventuelle
+    ancienne_date TEXT,                        -- Ancienne date mentionnée (Au lieu de...)
+    motif_action TEXT,                         -- Raison / justification (ex: réorientation institutionnelle, erreur matérielle)
+    signataire TEXT,                           -- Nom / fonction du signataire
+    variables_json TEXT,                       -- Toutes les variables extraites en JSON
+    statut_extraction TEXT DEFAULT 'BRUT',     -- BRUT | STRUCTURE
+    date_extraction TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Index pour accélérer les requêtes métiers
+CREATE INDEX IF NOT EXISTS idx_communiques_bulletin ON communiques(bulletin_num);
+CREATE INDEX IF NOT EXISTS idx_communiques_type ON communiques(type_communique);
+CREATE INDEX IF NOT EXISTS idx_communiques_ref ON communiques(reference_normalisee);
 CREATE INDEX IF NOT EXISTS idx_annonces_date_parution ON annonces_avis(date_parution);
 CREATE INDEX IF NOT EXISTS idx_annonces_date_limite ON annonces_avis(date_limite_depot);
 CREATE INDEX IF NOT EXISTS idx_annonces_autorite ON annonces_avis(autorite_contractante);
@@ -168,6 +205,16 @@ def init_database(db_path: Path = DB_PATH):
     conn = sqlite3.connect(db_path)
     c = conn.cursor()
     c.executescript(SCHEMA_SQL)
+    migrations = [
+        ("resultats_marches", "reference_avis_publication", "TEXT"),
+        ("resultats_lots", "moyenne_offres_p_fcfa", "INTEGER"),
+        ("resultats_lots", "moyenne_ponderee_m_fcfa", "INTEGER"),
+        ("resultats_soumissionnaires", "criteres_evaluation", "TEXT"),
+    ]
+    for tbl, col, col_type in migrations:
+        cols = {r[1] for r in c.execute(f"PRAGMA table_info({tbl})").fetchall()}
+        if col not in cols:
+            c.execute(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_type}")
     conn.commit()
     conn.close()
     print(f"[OK] Base de données initialisée avec succès : {db_path.resolve()}")

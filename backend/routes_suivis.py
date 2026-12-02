@@ -16,7 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import require_user
+from backend.deps import require_user, resolve_opaque_str
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/suivis", tags=["suivis"])
 
@@ -24,7 +25,8 @@ _STATUTS = {"suivi", "je_soumissionne", "abandonne"}
 
 
 class SuiviIn(BaseModel):
-    avis_id: str
+    tok: Optional[str] = None
+    avis_id: Optional[str] = None
     statut: Optional[str] = None
     note: Optional[str] = None
 
@@ -95,7 +97,14 @@ def list_suivis(user: dict = Depends(require_user)):
             """,
             (user["id"],),
         ).fetchall()
-        results = [dict(r) for r in rows]
+        results = []
+        for r in rows:
+            d = dict(r)
+            d["avis_tok"] = encode_opaque_id("mkt", d["avis_id"]) if d.get("avis_id") else None
+            d["resultat_tok"] = encode_opaque_id("res", d["resultat_id"]) if d.get("resultat_id") else None
+            if d.get("dossier_id"):
+                d["dossier_tok"] = encode_opaque_id("dos", d["dossier_id"], owner_id=user["id"])
+            results.append(d)
         cockpit_stats = {
             "total": len(results),
             "je_soumissionne": sum(1 for x in results if x.get("statut") == "je_soumissionne"),
@@ -109,13 +118,13 @@ def list_suivis(user: dict = Depends(require_user)):
 
 @router.get("/ids")
 def list_suivi_ids(user: dict = Depends(require_user)):
-    """Liste légère des avis_id suivis (pour griser/activer les boutons côté front)."""
+    """Liste légère des jetons opaques suivis (pour griser/activer les boutons côté front)."""
     conn = get_db()
     try:
         rows = conn.execute(
             "SELECT avis_id FROM suivis WHERE user_id = ?", (user["id"],)
         ).fetchall()
-        return [r[0] for r in rows]
+        return [encode_opaque_id("mkt", r[0]) for r in rows]
     finally:
         conn.close()
 
@@ -123,11 +132,17 @@ def list_suivi_ids(user: dict = Depends(require_user)):
 @router.post("")
 def add_suivi(body: SuiviIn, user: dict = Depends(require_user)):
     """Suivre un marché (idempotent : met à jour le statut si déjà suivi)."""
+    avis_id = resolve_opaque_str(body.tok, "mkt", "Marché introuvable.") if body.tok else (body.avis_id or "")
+    if body.avis_id and not body.tok:
+        if body.avis_id.startswith("mkt_"):
+            avis_id = resolve_opaque_str(body.avis_id, "mkt", "Marché introuvable.")
+        else:
+            raise HTTPException(status_code=404, detail="Jeton de marché invalide.")
     statut = body.statut if body.statut in _STATUTS else "suivi"
     conn = get_db()
     try:
         exists = conn.execute(
-            "SELECT 1 FROM annonces_avis WHERE id = ?", (body.avis_id,)
+            "SELECT 1 FROM annonces_avis WHERE id = ?", (avis_id,)
         ).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail="Marché introuvable.")
@@ -137,17 +152,18 @@ def add_suivi(body: SuiviIn, user: dict = Depends(require_user)):
                ON CONFLICT(user_id, avis_id)
                DO UPDATE SET statut = excluded.statut,
                              note = COALESCE(excluded.note, suivis.note)""",
-            (user["id"], body.avis_id, statut, body.note),
+            (user["id"], avis_id, statut, body.note),
         )
         conn.commit()
-        return {"ok": True, "avis_id": body.avis_id, "statut": statut}
+        return {"ok": True, "avis_tok": encode_opaque_id("mkt", avis_id), "statut": statut}
     finally:
         conn.close()
 
 
-@router.patch("/{avis_id}")
-def update_suivi(avis_id: str, body: SuiviPatch, user: dict = Depends(require_user)):
+@router.patch("/{avis_ref}")
+def update_suivi(avis_ref: str, body: SuiviPatch, user: dict = Depends(require_user)):
     """Changer le statut (ex. « je_soumissionne ») ou la note d'un marché suivi."""
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Suivi introuvable.")
     fields, params = [], []
     if body.statut is not None:
         if body.statut not in _STATUTS:
@@ -174,9 +190,10 @@ def update_suivi(avis_id: str, body: SuiviPatch, user: dict = Depends(require_us
         conn.close()
 
 
-@router.delete("/{avis_id}")
-def remove_suivi(avis_id: str, user: dict = Depends(require_user)):
+@router.delete("/{avis_ref}")
+def remove_suivi(avis_ref: str, user: dict = Depends(require_user)):
     """Retirer un marché des suivis."""
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Suivi introuvable.")
     conn = get_db()
     try:
         conn.execute(

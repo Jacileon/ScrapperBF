@@ -3,96 +3,884 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Accueil · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
+<title>Tableau de bord &amp; Calendrier · VEILLE BF</title>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+<script>
+  // Prévention du flash de thème clair
+  try{
+    var t=localStorage.getItem('veillebf-theme');
+    if(t==='dark'){
+      document.documentElement.setAttribute('data-theme','dark');
+      document.documentElement.classList.add('dark');
+    }
+  }catch(e){}
+</script>
+<style>
+/* --- Styles Calendrier DGCMEF pour Tableau de Bord --- */
+.cal-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  background: var(--bg-alt, #f8fafc);
+  border: 1px solid var(--line);
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+.cal-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.cal-btn:hover {
+  background: var(--surface-hover, #f1f5f9);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.cal-btn.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+.cal-select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cal-view-pills {
+  display: flex;
+  background: var(--bg, #f8fafc);
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  gap: 2px;
+}
+.cal-pill {
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-pill.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.cal-legend {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.legend-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+/* Grille Calendrier 7 colonnes */
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin-top: 12px;
+}
+.cal-header-day {
+  text-align: center;
+  font-weight: 700;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 8px 4px;
+  letter-spacing: 0.5px;
+}
+.cal-cell {
+  min-height: 104px;
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+
+/* Date blanche / vide (aucun bulletin) */
+.cal-cell.empty-day {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  opacity: 0.75;
+}
+.cal-cell.empty-day .day-num {
+  color: var(--muted);
+}
+.cal-cell.empty-day:hover {
+  background: var(--bg-alt);
+  opacity: 1;
+}
+
+/* Date colorée en vert (avec bulletin officiel DGCMEF) */
+.cal-cell.has-bulletin {
+  background: #f0fdf4;
+  border: 1.5px solid #16a34a;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(22, 163, 74, 0.08);
+}
+:root[data-theme="dark"] .cal-cell.has-bulletin, html.dark .cal-cell.has-bulletin {
+  background: #0f291e;
+  border-color: #22c55e;
+}
+.cal-cell.has-bulletin:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(22, 163, 74, 0.18);
+  border-color: #15803d;
+  background: #dcfce7;
+}
+:root[data-theme="dark"] .cal-cell.has-bulletin:hover, html.dark .cal-cell.has-bulletin:hover {
+  background: #143d2c;
+  border-color: #4ade80;
+}
+.cal-cell.has-bulletin.selected {
+  outline: 3px solid var(--primary);
+  border-color: var(--primary);
+  background: #bbf7d0;
+}
+:root[data-theme="dark"] .cal-cell.has-bulletin.selected, html.dark .cal-cell.has-bulletin.selected {
+  background: #1b4d37;
+}
+
+.day-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.day-num {
+  font-size: 14px;
+  font-weight: 700;
+}
+.cal-cell.has-bulletin .day-num {
+  color: #166534;
+}
+:root[data-theme="dark"] .cal-cell.has-bulletin .day-num, html.dark .cal-cell.has-bulletin .day-num {
+  color: #4ade80;
+}
+.bulletin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #166534;
+  color: #ffffff;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 4px;
+  text-decoration: none;
+  width: fit-content;
+}
+:root[data-theme="dark"] .bulletin-badge, html.dark .bulletin-badge {
+  background: #15803d;
+}
+.bulletin-num {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #166534;
+  margin-bottom: 2px;
+}
+:root[data-theme="dark"] .bulletin-num, html.dark .bulletin-num {
+  color: #86efac;
+}
+.bulletin-meta {
+  font-size: 11px;
+  color: #15803d;
+  font-weight: 600;
+  margin-top: auto;
+  line-height: 1.2;
+}
+:root[data-theme="dark"] .bulletin-meta, html.dark .bulletin-meta {
+  color: #a7f3d0;
+}
+
+/* Responsive Calendrier */
+@media (max-width: 768px) {
+  .cal-toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+  .cal-nav-group { justify-content: space-between; width: 100%; }
+  .cal-view-pills { width: 100%; }
+  .cal-pill { flex: 1; justify-content: center; }
+  .cal-legend { font-size: 11px; gap: 10px; }
+  .calendar-grid { gap: 4px; }
+  .cal-cell { min-height: 68px; padding: 4px 6px; border-radius: 7px; }
+  .cal-cell .bulletin-meta { display: none; }
+  .bulletin-badge { font-size: 9px; padding: 2px 4px; }
+}
+@media (max-width: 480px) {
+  .cal-header-day { font-size: 9px; padding: 4px 2px; }
+  .cal-cell { min-height: 52px; padding: 3px 4px; }
+  .cal-cell .day-num { font-size: 11.5px; }
+  .bulletin-badge { display: none; }
+  .cal-cell.has-bulletin:after {
+    content: "•";
+    color: #16a34a;
+    font-size: 18px;
+    position: absolute;
+    bottom: 2px;
+    right: 4px;
+    line-height: 1;
+  }
+}
+
+/* Modale de Détail de Date */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(3px);
+  z-index: 1000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-overlay.active { display: flex; }
+.modal-dialog {
+  background: var(--surface);
+  border-radius: 16px;
+  max-width: 620px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--line);
+  animation: modalIn 0.2s ease-out;
+}
+@keyframes modalIn {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-alt, #f8fafc);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+.modal-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal-close {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 6px;
+  border-radius: 8px;
+  font-size: 20px;
+  line-height: 1;
+}
+.modal-close:hover { background: var(--line); color: var(--ink); }
+.modal-body {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.bulletin-card-detail {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+}
+.bulletin-card-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.bulletin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+  background: var(--bg-alt, #f8fafc);
+  padding: 10px;
+  border-radius: 8px;
+}
+.b-stat { text-align: center; }
+.b-stat-val { font-size: 14px; font-weight: 700; color: var(--ink); }
+.b-stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+.bulletin-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.bulletin-sub-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 520px) { .bulletin-sub-actions { grid-template-columns: 1fr; } }
+.btn-pdf {
+  background: #16a34a;
+  color: #ffffff;
+  border: none;
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-pdf:hover { background: #15803d; color: #fff; }
+.btn-pdf-locked {
+  background: #fffbeb;
+  color: #92400e;
+  border: 1.5px dashed #f59e0b;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  width: 100%;
+}
+:root[data-theme="dark"] .btn-pdf-locked, html.dark .btn-pdf-locked {
+  background: #2a1c0d;
+  color: #fde68a;
+  border-color: #d97706;
+}
+.badge-lock {
+  background: #fef3c7;
+  color: #b45309;
+  border: 1px solid #fde68a;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+}
+:root[data-theme="dark"] .badge-lock, html.dark .badge-lock {
+  background: #3e2612;
+  color: #fbbf24;
+  border-color: #78350f;
+}
+.btn-link-sec {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-link-sec:hover { border-color: var(--primary); color: var(--primary); }
+</style>
 </head>
 <body>
 <div id="app" data-page="dashboard"></div>
 <main class="main" id="main-content">
 
-  <section class="welcome">
-    <span class="wl-eyebrow"><i data-icon="sparkles" data-size="14"></i> Veille des marchés publics · Burkina Faso</span>
-    <h1>Trouvez les marchés publics faits pour votre entreprise</h1>
-    <p class="wl-sub">Chaque appel d'offres et demande de prix du Burkina Faso, déjà trié par secteur et prêt à lire. Repérez les bonnes opportunités en quelques secondes — et gardez une longueur d'avance.</p>
-    <div class="welcome-actions">
-      <a class="button" href="markets.html"><i data-icon="briefcase-business" data-size="16"></i> Voir les marchés</a>
-      <a class="button ghost" href="#secteurs"><i data-icon="layout-dashboard" data-size="16"></i> Explorer par secteur</a>
+  <div class="page-title" style="margin-bottom:18px">
+    <div>
+      <h1>Tableau de bord</h1>
+      <p>Calendrier officiel des parutions DGCMEF et synthèse opérationnelle des marchés au Burkina Faso</p>
     </div>
-    <div class="welcome-fresh"><span class="pulse"></span><span id="wl-fresh">Mise à jour quotidienne</span></div>
-  </section>
+    <div class="welcome-fresh" style="margin-top:0"><span class="pulse"></span><span id="wl-fresh">Mise à jour quotidienne</span></div>
+  </div>
 
   <section class="stat-band" id="stats"></section>
-
-  <div class="section-head" id="soon-head" hidden>
-    <h2><i data-icon="clock" data-size="18"></i> À saisir rapidement</h2>
-    <a class="sh-link" href="markets.html?deadline=7">Toutes les échéances <i data-icon="arrow-right" data-size="14"></i></a>
-  </div>
-  <div class="mk-grid" id="soon"></div>
 
   <div class="section-head" id="secteurs">
     <div>
       <h2><i data-icon="layout-dashboard" data-size="18"></i> Explorez par secteur</h2>
       <p class="sh-sub">Choisissez votre domaine d'activité pour aller droit aux marchés qui vous concernent.</p>
     </div>
-    <a class="sh-link" href="markets.html">Tous les marchés <i data-icon="arrow-right" data-size="14"></i></a>
+    <a class="sh-link" href="/marches">Tous les marchés <i data-icon="arrow-right" data-size="14"></i></a>
   </div>
   <section class="sector-grid" id="sectors"></section>
 
-  <div class="section-head">
-    <h2><i data-icon="newspaper" data-size="18"></i> Derniers marchés publiés</h2>
-    <a class="sh-link" href="markets.html">Voir tout <i data-icon="arrow-right" data-size="14"></i></a>
-  </div>
-  <section class="mk-grid" id="recent"></section>
+  <!-- PANNEAU CALENDRIER OFFICIEL DGCMEF (IMAGE DE RÉFÉRENCE) -->
+  <section class="panel" style="padding:18px;margin:20px 0">
+    <div class="cal-toolbar">
+      <!-- Navigation Date (Mois / Année) -->
+      <div class="cal-nav-group">
+        <button class="cal-btn" id="btn-prev-month" title="Mois précédent"><i data-icon="chevron-left" data-size="16"></i></button>
+        <select class="cal-select" id="sel-month">
+          <option value="1">Janvier</option>
+          <option value="2">Février</option>
+          <option value="3">Mars</option>
+          <option value="4">Avril</option>
+          <option value="5">Mai</option>
+          <option value="6">Juin</option>
+          <option value="7">Juillet</option>
+          <option value="8">Août</option>
+          <option value="9">Septembre</option>
+          <option value="10">Octobre</option>
+          <option value="11">Novembre</option>
+          <option value="12">Décembre</option>
+        </select>
+        <select class="cal-select" id="sel-year">
+          <option value="2026">2026</option>
+          <option value="2025">2025</option>
+          <option value="2024">2024</option>
+        </select>
+        <button class="cal-btn" id="btn-next-month" title="Mois suivant"><i data-icon="chevron-right" data-size="16"></i></button>
+        <button class="cal-btn" id="btn-today" style="margin-left:4px"><i data-icon="calendar-check" data-size="14"></i> Mois en cours</button>
+      </div>
+
+      <!-- Légende visuelle -->
+      <div class="cal-legend">
+        <span><span class="legend-dot" style="background:#16a34a"></span> <strong>Coloré (Vert)</strong> : Bulletin officiel disponible</span>
+        <span><span class="legend-dot" style="background:#ffffff;border:1px dashed #94a3b8"></span> <strong>Blanc</strong> : Pas de parution</span>
+      </div>
+
+      <!-- Bascule de vue (Calendrier vs Liste) -->
+      <div class="cal-view-pills">
+        <button class="cal-pill active" id="tab-calendar"><i data-icon="calendar" data-size="14"></i> Vue Calendrier</button>
+        <button class="cal-pill" id="tab-table"><i data-icon="table-2" data-size="14"></i> Vue Liste</button>
+      </div>
+    </div>
+
+    <!-- VUE 1 : CALENDRIER INTERACTIF (7 COLONNES) -->
+    <div id="view-calendar-container">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px">
+        <h2 id="cal-current-title" style="font-size:18px;font-weight:700;margin:0;color:var(--ink)">—</h2>
+        <span class="muted" id="cal-month-stat" style="font-size:13px;font-weight:600">Chargement…</span>
+      </div>
+      <div class="calendar-grid" id="calendar-grid"></div>
+    </div>
+
+    <!-- VUE 2 : TABLEAU DÉTAILLÉ AVEC RECHERCHE -->
+    <div id="view-table-container" style="display:none">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+        <div class="search-box" style="flex:1"><i data-icon="search" data-size="16"></i><input id="q" placeholder="Rechercher un bulletin (ex : 4536, 4525) ou une date…"></div>
+        <select id="filter-year" class="cal-select"><option value="">Toutes les années</option><option value="2026">Année 2026</option><option value="2025">Année 2025</option><option value="2024">Année 2024</option></select>
+        <a href="/marches" class="button"><i data-icon="briefcase-business" data-size="15"></i> Voir tous les marchés</a>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Bulletin</th>
+              <th>Date de parution</th>
+              <th>Avis publiés</th>
+              <th>Résultats</th>
+              <th>Document PDF</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="table-pager"><span id="count">—</span><span class="muted" id="shown"></span></div>
+    </div>
+  </section>
 
   <div class="app-footer"><span>Données publiques issues des bulletins officiels de la DGCMEF (Burkina Faso).</span><span>© 2026 Veille BF</span></div>
 </main>
 
-<script src="assets/data.js"></script>
-<script src="assets/icons.js"></script>
-<script src="assets/ui.js"></script>
+<!-- Modal Détail d'une Date -->
+<div class="modal-overlay" id="date-modal">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <div class="modal-title"><i data-icon="calendar-days" data-size="18" style="color:var(--primary)"></i> <span id="modal-date-title">Date</span></div>
+      <button class="modal-close" id="modal-close-btn">&times;</button>
+    </div>
+    <div class="modal-body" id="modal-body-content"></div>
+  </div>
+</div>
+
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/live-data.js?v=20261202"></script>
+<script src="/assets/icons.js?v=20261202"></script>
+<script src="/assets/ui.js?v=20261202"></script>
 <script>
 (function(){
-  var D = window.DATA;
+window.VBF_LIVE.ready().then(function(D){
+  D = D || {};
+  var bulletins = D.bulletins || [];
 
   // Fraîcheur
   var fresh = document.getElementById('wl-fresh');
-  if (fresh) fresh.textContent = 'À jour le ' + (D.lastUpdate || '—') + ' · ' + (D.stats.total||0).toLocaleString('fr-FR') + ' marchés suivis';
+  if (fresh) fresh.textContent = 'À jour le ' + (D.lastUpdate || '—') + ' · ' + ((D.stats && D.stats.total)||0).toLocaleString('fr-FR') + ' marchés suivis';
 
   // 3 stats clés
   document.getElementById('stats').innerHTML = [
-    ['', 'briefcase-business', (D.stats.total||0).toLocaleString('fr-FR'), 'Marchés disponibles'],
-    ['amber', 'layout-dashboard', (D.sectors ? D.sectors.length : 13), "Secteurs d'activité"],
-    ['blue', 'coins', D.stats.amount || '—', 'Volume cumulé suivi']
+    ['', 'briefcase-business', (D.stats ? (D.stats.total||0).toLocaleString('fr-FR') : '—'), 'Marchés disponibles'],
+    ['amber', 'layout-dashboard', (D.sectors ? D.sectors.length : 0), "Secteurs d'activité"],
+    ['blue', 'coins', (D.stats ? D.stats.amount : '—') || '—', 'Volume cumulé suivi']
   ].map(function(s){
     return '<div class="stat-tile '+s[0]+'"><div class="st-ico"><i data-icon="'+s[1]+'" data-size="22"></i></div>'
       +'<div><div class="st-val">'+s[2]+'</div><div class="st-lbl">'+s[3]+'</div></div></div>';
   }).join('');
 
-  // Numéro de bulletin pour trier par fraîcheur
-  function bnum(m){ var x=((m.bulletin||'')+' '+(m.id||'')).match(/N[°o]?\s*(\d{3,5})/i); return x?parseInt(x[1],10):0; }
+  // Indexation par date 'YYYY-MM-DD'
+  var byDate = {};
+  var totalPDFs = 0;
+  bulletins.forEach(function(b){
+    if (b.date) {
+      if (!byDate[b.date]) byDate[b.date] = [];
+      byDate[b.date].push(b);
+    }
+    if (b.has_pdf || b.pdf_filename) totalPDFs++;
+  });
 
-  // À saisir rapidement : ouverts, échéance future, les plus proches
-  var soon = D.markets.filter(function(m){ return m.status!=='result' && m.deadline && window.daysLeft(m.deadline) >= 0; })
-    .sort(function(a,b){ return window.daysLeft(a.deadline) - window.daysLeft(b.deadline); })
-    .slice(0,3);
-  if (soon.length){
-    document.getElementById('soon-head').hidden = false;
-    document.getElementById('soon').innerHTML = soon.map(window.marketCard).join('');
+  // Gestion de l'état du Calendrier (dynamique sur le mois en cours)
+  var now = new Date();
+  var realCurrentYear = now.getFullYear();
+  var realCurrentMonth = now.getMonth() + 1;
+  var currentYear = realCurrentYear;
+  var currentMonth = realCurrentMonth;
+  var selectedDate = null;
+  var isUserPro = false;
+
+  if (window.VBF && window.VBF.me) {
+    window.VBF.me().then(function(u){
+      if (u && (u.plan_id === 'pro' || u.plan_id === 'entreprise' || (window.VBF.planAtLeast && window.VBF.planAtLeast(u, 'pro')))) {
+        isUserPro = true;
+        renderCalendar();
+      }
+    });
   }
+
+  var monthNames = ["", "Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+  var dayNames = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"];
+
+  var selYear = document.getElementById('sel-year');
+  var selMonth = document.getElementById('sel-month');
+  var btnPrev = document.getElementById('btn-prev-month');
+  var btnNext = document.getElementById('btn-next-month');
+  var btnToday = document.getElementById('btn-today');
+  var calTitle = document.getElementById('cal-current-title');
+  var calMonthStat = document.getElementById('cal-month-stat');
+  var calGrid = document.getElementById('calendar-grid');
+
+  var tabCalendar = document.getElementById('tab-calendar');
+  var tabTable = document.getElementById('tab-table');
+  var viewCalendar = document.getElementById('view-calendar-container');
+  var viewTable = document.getElementById('view-table-container');
+
+  var modal = document.getElementById('date-modal');
+  var modalClose = document.getElementById('modal-close-btn');
+  var modalTitle = document.getElementById('modal-date-title');
+  var modalBody = document.getElementById('modal-body-content');
+
+  function syncSelects() {
+    selYear.value = currentYear;
+    selMonth.value = currentMonth;
+    calTitle.textContent = monthNames[currentMonth] + " " + currentYear;
+  }
+
+  // Rendu du Calendrier DGCMEF
+  function renderCalendar() {
+    syncSelects();
+    calGrid.innerHTML = '';
+
+    dayNames.forEach(function(d){
+      var dh = document.createElement('div');
+      dh.className = 'cal-header-day';
+      dh.textContent = d;
+      calGrid.appendChild(dh);
+    });
+
+    var firstDate = new Date(currentYear, currentMonth - 1, 1);
+    var firstDayIdx = (firstDate.getDay() + 6) % 7; 
+    var daysInMonth = new Date(currentYear, currentMonth, 0).getDate();
+
+    for (var i = 0; i < firstDayIdx; i++) {
+      var blank = document.createElement('div');
+      blank.style.opacity = '0.2';
+      calGrid.appendChild(blank);
+    }
+
+    var monthBulletinsCount = 0;
+
+    for (var day = 1; day <= daysInMonth; day++) {
+      var dateKey = currentYear + '-' + String(currentMonth).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      var listAtDate = byDate[dateKey] || [];
+      var hasBulletins = listAtDate.length > 0;
+
+      if (hasBulletins) {
+        monthBulletinsCount += listAtDate.length;
+      }
+
+      var cell = document.createElement('div');
+      cell.className = 'cal-cell ' + (hasBulletins ? 'has-bulletin' : 'empty-day');
+      if (selectedDate === dateKey) cell.classList.add('selected');
+
+      var cellHtml = '<div class="day-header"><span class="day-num">' + day + '</span>';
+      if (hasBulletins) {
+        cellHtml += '<span class="bulletin-badge"><i data-icon="file-text" data-size="11"></i> ' + listAtDate.length + ' pub.</span>';
+      }
+      cellHtml += '</div>';
+
+      if (hasBulletins) {
+        listAtDate.forEach(function(b){
+          cellHtml += '<div class="bulletin-num">N°' + b.num + '</div>';
+        });
+        var totalActes = listAtDate.reduce(function(acc, x){ return acc + (x.total_actes || (x.avis + x.resultats) || 0); }, 0);
+        cellHtml += '<div class="bulletin-meta">' + (totalActes > 0 ? (totalActes + ' actes') : 'PDF officiel') + '</div>';
+      }
+
+      cell.innerHTML = cellHtml;
+
+      (function(dk, bList, hasB){
+        if (hasB) {
+          cell.addEventListener('click', function(){
+            openDateModal(dk, bList);
+          });
+        }
+      })(dateKey, listAtDate, hasBulletins);
+
+      calGrid.appendChild(cell);
+    }
+
+    calMonthStat.textContent = monthBulletinsCount + ' bulletin(s) officiel(s) en ' + monthNames[currentMonth] + ' ' + currentYear;
+    if (window.renderIcons) window.renderIcons(calGrid);
+  }
+
+  // Modale de détail d'un jour
+  function openDateModal(dateStr, bList) {
+    selectedDate = dateStr;
+    var parts = dateStr.split('-');
+    var dObj = new Date(parseInt(parts[0]), parseInt(parts[1])-1, parseInt(parts[2]));
+    var dateFormatted = dObj.toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    dateFormatted = dateFormatted.charAt(0).toUpperCase() + dateFormatted.slice(1);
+
+    modalTitle.textContent = dateFormatted;
+
+    var bodyHtml = '<div style="font-size:13px;color:var(--muted);margin-bottom:8px"><strong>' + bList.length + ' bulletin(s) officiel(s)</strong> paru(s) à cette date :</div>';
+
+    bList.forEach(function(b){
+      var pdfUrl = b.pdf_filename ? ('/bulletins_pdf/' + encodeURIComponent(b.pdf_filename)) : null;
+      var isCurrentMonthBulletin = (b.year === realCurrentYear && b.month === realCurrentMonth);
+      var canAccessPdf = isUserPro || isCurrentMonthBulletin;
+
+      bodyHtml += '<div class="bulletin-card-detail">'
+        + '<div class="bulletin-card-title">'
+        + '  <div style="display:flex;align-items:center;gap:8px">'
+        + '    <span style="background:var(--primary);color:#fff;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:700">DGCMEF</span>'
+        + '    <span>' + b.label + '</span>'
+        + '  </div>'
+        + '  ' + (b.pdf_size_mo ? '<span class="muted" style="font-size:12px"><i data-icon="paperclip" data-size="12"></i> ' + b.pdf_size_mo + ' Mo</span>' : '')
+        + '</div>'
+        + '<div class="bulletin-stats-grid">'
+        + '  <div class="b-stat"><div class="b-stat-val">' + (b.avis || 0) + '</div><div class="b-stat-lbl">Avis marchés</div></div>'
+        + '  <div class="b-stat"><div class="b-stat-val">' + (b.resultats || 0) + '</div><div class="b-stat-lbl">Résultats</div></div>'
+        + '  <div class="b-stat"><div class="b-stat-val">' + (b.budget_fcfa ? (window.fmtAmount ? window.fmtAmount(b.budget_fcfa) : (b.budget_fcfa.toLocaleString('fr-FR') + ' F')) : '<span title="Aucun montant chiffré dans ce bulletin" style="color:var(--muted);font-weight:600;font-size:13px">N.C.</span>') + '</div><div class="b-stat-lbl">Volume financier</div></div>'
+        + '</div>'
+        + '<div class="bulletin-actions">';
+
+      if (pdfUrl) {
+        if (canAccessPdf) {
+          bodyHtml += '<a class="btn-pdf" href="' + pdfUrl + '" target="_blank"><i data-icon="file-down" data-size="15"></i> Ouvrir / Télécharger le PDF officiel</a>';
+        } else {
+          var safeLabel = (b.label || '').replace(/'/g, "\\'");
+          var safeDate = (b.date_fr || b.date || '').replace(/'/g, "\\'");
+          bodyHtml += '<a class="btn-pdf-locked" href="/tarifs?gate=archives_pdf">'
+            + '<div style="display:flex;align-items:center;gap:6px"><i data-icon="lock" data-size="15" style="color:#d97706"></i> <span>PDF officiel (archive antérieure)</span></div>'
+            + '<span class="badge-lock">Réservé Pro &amp; Entreprise</span>'
+            + '</a>';
+        }
+      } else {
+        bodyHtml += '<span class="muted" style="font-size:12px;display:flex;align-items:center;justify-content:center;gap:4px;padding:6px 0"><i data-icon="info" data-size="13"></i> PDF en cours de numérisation</span>';
+      }
+
+      bodyHtml += '<div class="bulletin-sub-actions">'
+        + '<a class="btn-link-sec" href="/marches?q=' + encodeURIComponent(b.num) + '"><i data-icon="search" data-size="13"></i> Voir les avis d\'appels d\'offres</a>'
+        + '<a class="btn-link-sec" href="/resultats?q=' + encodeURIComponent(b.num) + '"><i data-icon="award" data-size="13"></i> Voir les résultats d\'attribution</a>'
+        + '</div>'
+        + '</div>'
+        + '</div>';
+    });
+
+    modalBody.innerHTML = bodyHtml;
+    modal.classList.add('active');
+    if (window.renderIcons) window.renderIcons(modal);
+  }
+
+  function closeModal() {
+    modal.classList.remove('active');
+  }
+
+  modalClose.addEventListener('click', closeModal);
+  modal.addEventListener('click', function(e){ if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeModal(); });
+
+  // Contrôles de navigation calendrier
+  btnPrev.addEventListener('click', function(){
+    currentMonth--;
+    if (currentMonth < 1) { currentMonth = 12; currentYear--; }
+    renderCalendar();
+  });
+
+  btnNext.addEventListener('click', function(){
+    currentMonth++;
+    if (currentMonth > 12) { currentMonth = 1; currentYear++; }
+    renderCalendar();
+  });
+
+  selMonth.addEventListener('change', function(){
+    currentMonth = parseInt(this.value, 10);
+    renderCalendar();
+  });
+
+  selYear.addEventListener('change', function(){
+    currentYear = parseInt(this.value, 10);
+    renderCalendar();
+  });
+
+  btnToday.addEventListener('click', function(){
+    currentYear = realCurrentYear;
+    currentMonth = realCurrentMonth;
+    renderCalendar();
+  });
+
+  // Bascule Vue Calendrier / Vue Liste
+  tabCalendar.addEventListener('click', function(){
+    tabCalendar.classList.add('active');
+    tabTable.classList.remove('active');
+    viewCalendar.style.display = 'block';
+    viewTable.style.display = 'none';
+  });
+
+  tabTable.addEventListener('click', function(){
+    tabTable.classList.add('active');
+    tabCalendar.classList.remove('active');
+    viewCalendar.style.display = 'none';
+    viewTable.style.display = 'block';
+    renderTable();
+  });
+
+  // Rendu de la vue Table
+  var searchInput = document.getElementById('q');
+  var filterYear = document.getElementById('filter-year');
+  var rowsEl = document.getElementById('rows');
+  var countEl = document.getElementById('count');
+  var shownEl = document.getElementById('shown');
+
+  function renderTable() {
+    var query = (searchInput.value || '').trim().toLowerCase();
+    var yFilter = filterYear.value;
+
+    var filtered = bulletins.filter(function(b){
+      if (yFilter && String(b.year) !== String(yFilter)) return false;
+      if (!query) return true;
+      var txt = ((b.label||'') + ' ' + (b.num||'') + ' ' + (b.date_fr||'') + ' ' + (b.date||'')).toLowerCase();
+      return txt.indexOf(query) > -1;
+    });
+
+    countEl.textContent = filtered.length + ' bulletin' + (filtered.length > 1 ? 's' : '');
+    shownEl.textContent = 'Parutions officielles répertoriées';
+
+    if (!filtered.length) {
+      rowsEl.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--muted)">Aucun bulletin trouvé pour ces critères.</td></tr>';
+      return;
+    }
+
+    var html = filtered.map(function(b){
+      var pdfUrl = b.pdf_filename ? ('/bulletins_pdf/' + encodeURIComponent(b.pdf_filename)) : null;
+      var isCurrentMonthBulletin = (b.year === realCurrentYear && b.month === realCurrentMonth);
+      var canAccessPdf = isUserPro || isCurrentMonthBulletin;
+
+      var pdfCell = '';
+      if (pdfUrl) {
+        if (canAccessPdf) {
+          pdfCell = '<a class="link" href="' + pdfUrl + '" target="_blank" style="display:inline-flex;align-items:center;gap:4px;font-weight:600"><i data-icon="file-down" data-size="14"></i> PDF ' + (b.pdf_size_mo ? '(' + b.pdf_size_mo + ' Mo)' : '') + '</a>';
+        } else {
+          pdfCell = '<a class="badge-lock" href="/tarifs?gate=archives_pdf" style="text-decoration:none"><i data-icon="lock" data-size="12"></i> Réservé Pro</a>';
+        }
+      } else {
+        pdfCell = '<span class="muted" style="font-size:12px">En attente</span>';
+      }
+
+      return '<tr>'
+        + '<td style="font-weight:700;color:var(--primary)">' + b.label + '</td>'
+        + '<td>' + (b.date_fr || b.date) + '</td>'
+        + '<td><span class="badge">' + (b.avis || 0) + ' avis</span></td>'
+        + '<td><span class="badge" style="background:var(--accent-light);color:var(--accent)">' + (b.resultats || 0) + ' résultat' + (b.resultats > 1 ? 's' : '') + '</span></td>'
+        + '<td>' + pdfCell + '</td>'
+        + '<td><div style="display:flex;gap:6px;flex-wrap:wrap">'
+        + '<a class="button secondary-button" style="padding:4px 9px;font-size:12px" href="/marches?q=' + encodeURIComponent(b.num) + '"><i data-icon="search" data-size="13"></i> Voir les marchés</a>'
+        + '<a class="button secondary-button" style="padding:4px 9px;font-size:12px" href="/resultats?q=' + encodeURIComponent(b.num) + '"><i data-icon="award" data-size="13"></i> Résultats</a>'
+        + '</div></td>'
+        + '</tr>';
+    }).join('');
+
+    rowsEl.innerHTML = html;
+    if (window.renderIcons) window.renderIcons(rowsEl);
+  }
+
+  if (searchInput) searchInput.addEventListener('input', renderTable);
+  if (filterYear) filterYear.addEventListener('change', renderTable);
+
+  // Initialisation du calendrier
+  renderCalendar();
 
   // Secteurs (triés par volume décroissant)
   var secs = (D.sectors||[]).slice().sort(function(a,b){ return b[1]-a[1]; });
   document.getElementById('sectors').innerHTML = secs.map(function(s){ return window.sectorTile(s[0], s[1]); }).join('');
 
-  // Derniers marchés : bulletins les plus récents
-  var recent = D.markets.slice().sort(function(a,b){ return bnum(b) - bnum(a); }).slice(0,6);
-  document.getElementById('recent').innerHTML = recent.map(window.marketCard).join('');
-
   window.renderIcons(document.getElementById('main-content'));
+}).catch(function(){});
 })();
 </script>
-<script src="assets/shell.js"></script>
+<script src="/assets/shell.js?v=20261202"></script>
 </body>
 </html>

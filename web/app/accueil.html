@@ -1,229 +1,1191 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Veille BF · Les marchés publics du Burkina Faso, simplement</title>
-<meta name="description" content="Veille BF réunit tous les appels d'offres et résultats d'attribution des marchés publics du Burkina Faso. Recherche, alertes, export et répertoire des entreprises.">
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<meta content="web_standard" name="shell-type"/>
+<title>Veille BF · Gagnez plus de marchés publics au Burkina Faso</title>
+<meta name="description" content="L'intelligence des appels d'offres de l'État burkinabè, des ministères, ONG et bailleurs internationaux (BAD, Banque Mondiale) centralisée, scorée et prête à remporter."/>
+<link rel="icon" href="/assets/logo.svg"/>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <style>
-.alert-capture{background:var(--primary-light);border-radius:18px;padding:28px;display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center}
-@media(max-width:760px){.alert-capture{grid-template-columns:1fr}}
-.alert-capture h2{font-size:22px;margin:6px 0}
-.alert-capture p{color:var(--muted);margin:0}
-.alert-form{display:flex;flex-direction:column;gap:10px}
-.alert-form select,.alert-form input{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:14px}
-.alert-msg{font-size:13px;margin:0;color:var(--primary);font-weight:700}
+@layer base {
+  html, body { margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { overscroll-behavior: none; }
+  main > :first-child { margin-top: 0 !important; }
+  main > :last-child { margin-bottom: 0 !important; }
+}
+::-webkit-scrollbar { display: none; }
+
+/* --- Apparitions au défilement (scroll-reveal) --- */
+.reveal {
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity .7s cubic-bezier(.16,.84,.44,1), transform .7s cubic-bezier(.16,.84,.44,1);
+  transition-delay: var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+.reveal.is-visible { opacity: 1; transform: none; }
+
+/* --- Lueur douce qui respire derrière le héros --- */
+@keyframes vbf-float {
+  0%, 100% { transform: translateY(0) scale(1); opacity: .9; }
+  50% { transform: translateY(-18px) scale(1.04); opacity: 1; }
+}
+.vbf-blob { animation: vbf-float 11s ease-in-out infinite; }
+.vbf-blob-slow { animation: vbf-float 15s ease-in-out infinite; }
+
+/* --- Carte flottante : flottement doux au lieu du rebond brusque --- */
+@keyframes vbf-hover-card {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-9px); }
+}
+.vbf-hovercard { animation: vbf-hover-card 5s ease-in-out infinite; }
+
+/* --- Compteurs : léger pop quand la valeur se fige --- */
+@keyframes vbf-count-pop { 0% { transform: scale(1); } 40% { transform: scale(1.06); } 100% { transform: scale(1); } }
+.vbf-pop { animation: vbf-count-pop .5s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .vbf-blob, .vbf-blob-slow, .vbf-hovercard, .animate-bounce, .animate-ping, .animate-pulse { animation: none !important; }
+}
 </style>
+<script src="https://cdn.tailwindcss.com"></script>
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "secondary-fixed-dim": "#ffb77d",
+        "secondary": "#904d00",
+        "error-container": "#ffdad6",
+        "on-tertiary": "#ffffff",
+        "outline": "#6f7974",
+        "primary-container": "#0d5c46",
+        "outline-variant": "#bfc9c2",
+        "on-surface": "#111c2d",
+        "on-secondary": "#ffffff",
+        "on-primary-container": "#8cd2b6",
+        "on-tertiary-container": "#7dd2c9",
+        "error": "#ba1a1a",
+        "on-tertiary-fixed-variant": "#00504a",
+        "on-primary": "#ffffff",
+        "secondary-container": "#fe932c",
+        "primary-fixed-dim": "#8ed5b9",
+        "tertiary-container": "#005b55",
+        "inverse-primary": "#8ed5b9",
+        "surface-dim": "#cfdaf2",
+        "on-secondary-fixed-variant": "#6e3900",
+        "on-primary-fixed-variant": "#00513d",
+        "primary": "#004331",
+        "on-error-container": "#93000a",
+        "inverse-on-surface": "#ecf1ff",
+        "on-surface-variant": "#3f4944",
+        "surface-bright": "#f9f9ff",
+        "tertiary-fixed": "#9cf2e8",
+        "on-background": "#111c2d",
+        "primary-fixed": "#aaf1d4",
+        "tertiary": "#00423d",
+        "surface-variant": "#d8e3fb",
+        "surface-container-highest": "#d8e3fb",
+        "background": "#f9f9ff",
+        "on-error": "#ffffff",
+        "secondary-fixed": "#ffdcc3",
+        "surface-container-lowest": "#ffffff",
+        "on-primary-fixed": "#002117",
+        "on-secondary-fixed": "#2f1500",
+        "on-secondary-container": "#663500",
+        "surface-container": "#e7eeff",
+        "surface-tint": "#226a53",
+        "surface": "#f9f9ff",
+        "tertiary-fixed-dim": "#80d5cb",
+        "surface-container-high": "#dee8ff",
+        "surface-container-low": "#f0f3ff",
+        "inverse-surface": "#263143",
+        "on-tertiary-fixed": "#00201d"
+      },
+      borderRadius: {
+        "DEFAULT": "0.25rem",
+        "lg": "0.5rem",
+        "xl": "0.75rem",
+        "full": "9999px"
+      },
+      spacing: {
+        "space-xl": "2.5rem",
+        "space-xs": "0.25rem",
+        "gutter": "1.5rem",
+        "gutter-sm": "1rem",
+        "space-lg": "1.5rem",
+        "space-sm": "0.5rem",
+        "margin-mobile": "1rem",
+        "space-md": "1rem",
+        "margin": "2rem"
+      },
+      fontFamily: {
+        "headline-md": ["Plus Jakarta Sans"],
+        "body-md": ["Inter"],
+        "headline-lg": ["Plus Jakarta Sans"],
+        "body-lg": ["Inter"],
+        "headline-xl": ["Plus Jakarta Sans"],
+        "label-md": ["Inter"],
+        "label-sm": ["Inter"],
+        "body-sm": ["Inter"],
+        "headline-lg-mobile": ["Plus Jakarta Sans"],
+        "title-md": ["Plus Jakarta Sans"],
+        "headline-sm": ["Plus Jakarta Sans"],
+        "headline-xl-mobile": ["Plus Jakarta Sans"]
+      },
+      fontSize: {
+        "headline-md": ["24px", { "lineHeight": "32px", "fontWeight": "600" }],
+        "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+        "headline-lg": ["32px", { "lineHeight": "40px", "fontWeight": "700" }],
+        "body-lg": ["16px", { "lineHeight": "26px", "fontWeight": "400" }],
+        "headline-xl": ["44px", { "lineHeight": "52px", "fontWeight": "700" }],
+        "label-md": ["13px", { "lineHeight": "18px", "fontWeight": "600" }],
+        "label-sm": ["11px", { "lineHeight": "16px", "fontWeight": "600" }],
+        "body-sm": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+        "headline-lg-mobile": ["26px", { "lineHeight": "34px", "fontWeight": "700" }],
+        "title-md": ["18px", { "lineHeight": "26px", "fontWeight": "600" }],
+        "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+        "headline-xl-mobile": ["32px", { "lineHeight": "40px", "fontWeight": "700" }]
+      }
+    }
+  }
+};
+</script>
 </head>
-<body>
-<header class="pub-topbar">
-  <a class="brand" href="accueil.html"><img src="assets/logo.svg" alt=""><span>VEILLE BF<small>Marchés publics · Burkina Faso</small></span></a>
-  <nav>
-    <a class="button ghost" href="offres">Offres</a>
-    <a class="button ghost" href="/barometre">Baromètre</a>
-    <a class="button ghost" href="dashboard.html">Explorer</a>
-    <a class="button ghost" href="connexion" data-auth-only>Se connecter</a>
-    <a class="button" href="inscription" data-auth-only>Créer un compte</a>
-    <a class="button" href="compte" data-user-only hidden>Mon compte</a>
-  </nav>
+<body class="bg-surface font-body-md text-on-surface antialiased">
+<header class="fixed top-0 w-full z-50 bg-surface/90 backdrop-blur-xl shadow-[0_4px_20px_-2px_rgba(15,118,110,0.06)] border-b border-outline-variant/20">
+  <div class="h-18 max-w-[1440px] mx-auto px-margin-mobile lg:px-margin flex items-center justify-between gap-space-md">
+    <div class="flex items-center gap-space-md">
+      <a class="flex items-center gap-space-sm" data-path="accueil" href="/accueil">
+        <img alt="Veille BF Logo" class="h-8 w-auto object-contain" src="/assets/logo.svg" onerror="this.onerror=null; this.src='/assets/logo.svg';"/>
+        <span class="font-headline-sm text-headline-sm font-bold text-primary tracking-tight hidden sm:inline-block">Veille <span class="text-secondary">BF</span></span>
+      </a>
+      <nav class="hidden lg:flex items-center gap-1 p-1 bg-surface-container-low rounded-full" data-active-classes="bg-primary-container text-on-primary font-semibold">
+        <a aria-current="page" class="px-space-md py-space-xs rounded-full transition-colors bg-primary-container text-on-primary font-semibold text-xs" data-path="accueil" href="/accueil">Accueil</a>
+        <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="tableau-de-bord" href="/tableau-de-bord">Tableau de bord</a>
+        <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="opportunites-detail" href="/marches">Marchés</a>
+        <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="radar-alertes" href="/radar">Radar</a>
+        <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="tarifs" href="/tarifs">Tarifs</a>
+      </nav>
+    </div>
+    <div class="flex items-center gap-3">
+      <a id="top-alert-link" aria-label="Notifications" class="hidden relative p-2.5 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" href="/mes-marches" title="Mes alertes et marchés suivis">
+        <span class="material-symbols-outlined leading-none text-xl">notifications</span>
+        <span id="top-alert-badge" class="hidden absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-secondary-container text-on-secondary font-label-sm text-[10px] font-bold">0</span>
+      </a>
+
+      <!-- Actions Visiteur (déconnecté) -->
+      <div id="top-guest-actions" class="flex items-center gap-2">
+        <a class="px-3.5 py-2 rounded-full font-label-md text-xs text-on-surface hover:bg-surface-container-low transition-colors" href="/connexion">
+          Connexion
+        </a>
+        <a class="hidden sm:inline-flex items-center px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-xs shadow-sm hover:bg-primary-container transition-all" href="#signup-express">
+          Créer un compte
+        </a>
+      </div>
+
+      <!-- Slot Utilisateur dynamique (connecté) -->
+      <div id="top-user-wrap" class="hidden items-center gap-2 pl-1">
+        <a href="/espace" class="flex items-center gap-2 px-2.5 py-1.5 rounded-full hover:bg-surface-container-low transition-colors">
+          <div id="top-user-avatar" class="w-8 h-8 rounded-full bg-primary-container/20 text-primary flex items-center justify-center font-bold text-xs overflow-hidden">BF</div>
+          <div class="hidden xl:flex flex-col text-left">
+            <span id="top-user-name" class="font-label-md text-xs text-on-surface leading-tight font-bold">Mon compte</span>
+            <span id="top-user-sub" class="font-body-sm text-[11px] text-on-surface-variant leading-tight">Veille BF</span>
+          </div>
+        </a>
+        <a id="header-cta-btn" class="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary font-label-md text-xs shadow-sm hover:bg-primary-container transition-all" href="/tableau-de-bord">
+          <span>Dashboard</span>
+          <span class="material-symbols-outlined text-sm">arrow_forward</span>
+        </a>
+      </div>
+    </div>
+  </div>
 </header>
 
-<!-- HERO -->
-<section class="lp-hero">
-  <span class="eyebrow"><i data-icon="sparkles" data-size="14"></i> La veille des marchés publics, enfin simple</span>
-  <h1>Tous les marchés publics du Burkina Faso, au même endroit</h1>
-  <p class="lead">Appels d'offres, demandes de prix et résultats d'attribution de la DGCMEF — triés par secteur, cherchables en un clin d'œil, et prêts à exploiter. Ne ratez plus jamais une opportunité.</p>
-  <div class="cta">
-    <a class="button lg" href="inscription">Commencer gratuitement</a>
-    <a class="button ghost lg" href="offres">Voir les offres</a>
-  </div>
-  <div class="lp-trust" id="trust">
-    <div class="t"><b id="t-marches">—</b><span>Marchés suivis</span></div>
-    <div class="t"><b id="t-secteurs">—</b><span>Secteurs d'activité</span></div>
-    <div class="t"><b id="t-budget">—</b><span>Volume cumulé</span></div>
-  </div>
-</section>
+<main class="w-full pt-20 bg-surface min-h-[calc(100vh-80px)]">
+  <div class="flex flex-col w-full relative overflow-hidden">
+    <!-- Dynamic Ambient Glow Blobs -->
+    <div class="absolute -top-40 -left-40 w-96 h-96 bg-primary-container/20 rounded-full blur-3xl pointer-events-none vbf-blob"></div>
+    <div class="absolute top-80 right-[-10%] w-[32rem] h-[32rem] bg-secondary-container/15 rounded-full blur-3xl pointer-events-none vbf-blob-slow"></div>
+    <div class="absolute top-[1800px] left-[-8%] w-[28rem] h-[28rem] bg-tertiary-container/15 rounded-full blur-3xl pointer-events-none vbf-blob"></div>
 
-<!-- FONCTIONNALITÉS -->
-<section class="lp-section">
-  <h2>Ce que vous pouvez faire avec Veille BF</h2>
-  <p class="sec-sub">De la recherche quotidienne au suivi fin de la concurrence, chaque offre débloque un cran de plus.</p>
-  <div class="feat-grid">
-    <div class="feat-card"><div class="fc-ico"><i data-icon="search" data-size="22"></i></div>
-      <h3>Recherche intelligente</h3><p>Filtrez par secteur, autorité, montant ou échéance. Trouvez les marchés faits pour vous en quelques secondes.</p>
-      <span class="fc-plan">Dès l'offre Gratuite</span></div>
-    <div class="feat-card"><div class="fc-ico"><i data-icon="bell" data-size="22"></i></div>
-      <h3>Alertes personnalisées</h3><p>Recevez par email et WhatsApp les nouveaux marchés qui correspondent à vos critères. Soyez le premier informé.</p>
-      <span class="fc-plan">Offre Pro</span></div>
-    <div class="feat-card"><div class="fc-ico"><i data-icon="trophy" data-size="22"></i></div>
-      <h3>Résultats d'attribution</h3><p>Qui a gagné, à quel montant, face à combien de concurrents. Analysez les décisions pour mieux vous positionner.</p>
-      <span class="fc-plan">Offre Pro</span></div>
-    <div class="feat-card"><div class="fc-ico"><i data-icon="building2" data-size="22"></i></div>
-      <h3>Répertoire des entreprises</h3><p>Le profil des soumissionnaires : marchés remportés, IFU, RCCM, contacts. Connaissez vos concurrents et partenaires.</p>
-      <span class="fc-plan">Offre Pro</span></div>
-    <div class="feat-card"><div class="fc-ico"><i data-icon="download" data-size="22"></i></div>
-      <h3>Export CSV / Excel</h3><p>Sortez vos listes de marchés et de résultats pour les travailler dans vos propres outils, sans ressaisie.</p>
-      <span class="fc-plan">Offre Pro</span></div>
-    <div class="feat-card"><div class="fc-ico"><i data-icon="code" data-size="22"></i></div>
-      <h3>API & multi-utilisateurs</h3><p>Intégrez les données à vos applications via l'API, et donnez accès à toute votre équipe.</p>
-      <span class="fc-plan">Offre Entreprise</span></div>
-  </div>
-</section>
+    <!-- HERO SECTION -->
+    <section class="relative w-full max-w-[1440px] mx-auto px-margin-mobile lg:px-margin pt-10 pb-20 lg:pt-16 lg:pb-28">
+      <div class="flex flex-col items-center text-center max-w-4xl mx-auto space-y-6">
+        <!-- Live Pulse Pill -->
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface-container-low shadow-sm border border-primary-container/10">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-secondary opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-secondary-container"></span>
+          </span>
+          <span id="hero-live-badge" class="font-label-md text-label-md text-primary font-semibold tracking-tight">
+            Veille temps réel DGCMEF · Synchronisation en direct
+          </span>
+        </div>
 
-<!-- COMMENT ÇA MARCHE -->
-<section class="lp-section" style="padding-top:0">
-  <h2>Comment ça marche</h2>
-  <p class="sec-sub">Trois étapes pour transformer les bulletins officiels en opportunités concrètes.</p>
-  <div class="steps">
-    <div class="step"><div class="num">1</div><h3>Créez votre compte</h3><p>Inscription gratuite en une minute, sans carte bancaire. Explorez immédiatement les marchés en cours.</p></div>
-    <div class="step"><div class="num">2</div><h3>Ciblez vos marchés</h3><p>Choisissez vos secteurs et vos critères. Passez à Pro pour les alertes et les résultats d'attribution.</p></div>
-    <div class="step"><div class="num">3</div><h3>Gagnez du temps</h3><p>Soyez alerté, analysez la concurrence, exportez vos listes et concentrez-vous sur vos réponses.</p></div>
-  </div>
-</section>
+        <!-- Main Catchphrase -->
+        <h1 class="font-headline-xl text-headline-xl lg:text-[54px] lg:leading-[62px] text-on-surface tracking-tight">
+          Gagnez plus de <span class="bg-gradient-to-r from-primary via-primary-container to-secondary-container bg-clip-text text-transparent">marchés publics</span> au Burkina
+        </h1>
 
-<!-- OFFRES + COMPARATIF -->
-<section class="lp-section" id="offres" style="padding-top:0">
-  <h2>Des offres qui grandissent avec vous</h2>
-  <p class="sec-sub">Commencez gratuitement, puis débloquez progressivement alertes, résultats, exports, API et comptes d'équipe.</p>
-  <div class="plans-grid" id="plans" style="margin-top:0"><p class="muted" style="grid-column:1/-1;text-align:center">Chargement des offres…</p></div>
-  <div class="compare" id="compare"></div>
-  <p style="text-align:center;margin-top:24px"><a class="button" href="offres">Comparer en détail & s'abonner</a></p>
-</section>
+        <!-- Subtitle -->
+        <p class="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mx-auto leading-relaxed">
+          L'intelligence des appels d'offres de l'État burkinabè, des ministères, ONG et bailleurs internationaux (BAD, Banque Mondiale) centralisée, scorée et prête à remporter.
+        </p>
 
-<!-- ALERTE GRATUITE (acquisition) -->
-<section class="lp-section" style="padding-top:0">
-  <div class="alert-capture">
-    <div>
-      <span class="eyebrow"><i data-icon="bell" data-size="14"></i> Gratuit · sans attendre</span>
-      <h2>Recevez les nouveaux marchés de votre secteur</h2>
-      <p>Choisissez votre secteur et votre canal — on vous envoie les marchés correspondants, par email ou WhatsApp.</p>
+        <!-- CTA Buttons Group -->
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2 w-full sm:w-auto">
+          <a id="hero-cta-primary" class="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-full bg-primary text-on-primary font-label-md text-label-md shadow-lg shadow-primary/20 hover:bg-primary-container hover:shadow-xl hover:shadow-primary/30 transition-all transform hover:-translate-y-0.5" href="#signup-express">
+            <span>Créer mon compte &amp; accéder au dashboard</span>
+            <span class="material-symbols-outlined text-space-md">arrow_forward</span>
+          </a>
+          <button id="hero-google-btn" type="button" data-google-auth data-next="/espace?onboarding=1" class="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-full bg-surface-container-lowest border border-outline-variant/40 text-on-surface font-label-md text-label-md shadow-sm hover:bg-surface-container transition-all">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.25-.98 2.31-2.08 3.02l3.36 2.61c1.96-1.81 3.09-4.47 3.09-7.63 0-.74-.07-1.45-.19-2.13H12z"/>
+              <path fill="#34A853" d="M12 22c2.81 0 5.17-.93 6.89-2.53l-3.36-2.61c-.93.62-2.12.99-3.53.99-2.71 0-5.01-1.83-5.83-4.29H2.7v2.7A10.4 10.4 0 0 0 12 22z"/>
+              <path fill="#FBBC05" d="M6.17 13.56A6.24 6.24 0 0 1 5.84 11.6c0-.68.12-1.34.33-1.96v-2.7H2.7A10.4 10.4 0 0 0 1.6 11.6c0 1.68.4 3.27 1.1 4.66l3.47-2.7z"/>
+              <path fill="#4285F4" d="M12 5.35c1.53 0 2.9.53 3.98 1.56l2.98-2.98C17.16 2.25 14.8 1.2 12 1.2A10.4 10.4 0 0 0 2.7 6.94l3.47 2.7c.82-2.46 3.12-4.29 5.83-4.29z"/>
+            </svg>
+            <span>Continuer avec Google</span>
+          </button>
+        </div>
+
+        <!-- Reassurance Micro-Text -->
+        <div class="flex items-center justify-center gap-6 pt-1 text-on-surface-variant font-label-sm text-label-sm">
+          <span class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-primary-container text-base">verified</span>
+            Données officielles ARCOP &amp; DG-CMEF
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="material-symbols-outlined text-secondary text-base">lock</span>
+            URLs chiffrées &amp; espace compte dédié
+          </span>
+        </div>
+      </div>
+
+      <!-- 3D Perspective Hero Dashboard Mockup -->
+      <div class="mt-14 lg:mt-18 relative max-w-5xl mx-auto">
+        <div class="relative rounded-3xl p-3 sm:p-5 bg-gradient-to-b from-surface-container-lowest/90 to-surface-container-low/80 backdrop-blur-xl shadow-2xl shadow-primary/10">
+          <!-- Top bar of the preview card -->
+          <div class="flex items-center justify-between pb-4 px-2">
+            <div class="flex items-center gap-2">
+              <span class="w-3 h-3 rounded-full bg-error/70"></span>
+              <span class="w-3 h-3 rounded-full bg-secondary-container/70"></span>
+              <span class="w-3 h-3 rounded-full bg-primary-container/70"></span>
+              <span class="ml-3 font-label-sm text-label-sm text-on-surface-variant">Aperçu en direct de la base DGCMEF</span>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-primary/10 font-label-sm text-label-sm text-primary font-semibold">Données Live API</span>
+          </div>
+
+          <!-- Inner Content Mockup Screen -->
+          <div class="rounded-2xl bg-surface-container-lowest p-6 shadow-sm">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+              <!-- Left: Live Featured Tender Dossier -->
+              <div class="lg:col-span-2 space-y-4">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                  <span id="feat-authority" class="px-3 py-1 rounded-full bg-primary-container/10 text-primary font-label-sm text-label-sm font-bold tracking-wide">
+                    CHARGEMENT EN DIRECT…
+                  </span>
+                  <span id="feat-amount" class="font-headline-sm text-headline-sm text-secondary font-bold">
+                    — FCFA
+                  </span>
+                </div>
+                <h2 id="feat-objet" class="font-headline-md text-headline-md text-on-surface text-left">
+                  Synchronisation du dernier dossier publié au bulletin officiel…
+                </h2>
+                <p id="feat-desc" class="font-body-md text-body-md text-on-surface-variant text-left">
+                  Extraction structurée des lots, montants prévisionnels et dates limites de soumission depuis la base centrale.
+                </p>
+                <!-- Criteria Chips -->
+                <div id="feat-chips" class="flex flex-wrap gap-2 pt-1">
+                  <span class="px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm">Base officielle</span>
+                  <span class="px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm">Liens sécurisés</span>
+                </div>
+              </div>
+
+              <!-- Right: Tender Match Analysis Breakdown -->
+              <div class="p-4 rounded-xl bg-surface-container-low space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="font-label-md text-label-md text-on-surface">Espace Entreprise</span>
+                  <span class="font-headline-sm text-headline-sm font-bold text-primary">Temps réel</span>
+                </div>
+                <ul class="space-y-2 pt-1 font-body-sm text-body-sm text-on-surface-variant">
+                  <li class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary-container text-base">check_circle</span>
+                    <span>Connexion Google</span>
+                  </li>
+                  <li class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary-container text-base">check_circle</span>
+                    <span>Scoring &amp; suivi personnalisés</span>
+                  </li>
+                  <li class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-secondary text-base">security</span>
+                    <span>Jeton opaque sans fuite d'ID</span>
+                  </li>
+                </ul>
+                <a id="feat-link" href="#signup-express" class="w-full block text-center py-2.5 rounded-full bg-primary text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-container transition-all">
+                  Explorer ce marché
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Floating Dynamic Card 1: Success Score -->
+        <div class="absolute -top-6 -left-4 sm:-left-8 p-3.5 rounded-2xl bg-surface-container-lowest/95 backdrop-blur-md shadow-xl flex items-center gap-3 vbf-hovercard">
+          <div class="w-10 h-10 rounded-xl bg-primary-container/15 flex items-center justify-center text-primary">
+            <span class="material-symbols-outlined">trending_up</span>
+          </div>
+          <div class="text-left">
+            <div class="font-label-md text-label-md text-on-surface font-bold">Score de réussite : 94%</div>
+            <div class="font-body-sm text-body-sm text-on-surface-variant">Ministère des Infrastructures</div>
+          </div>
+        </div>
+
+        <!-- Floating Dynamic Card 2: WhatsApp Alert -->
+        <div class="absolute -bottom-6 -right-3 sm:-right-8 p-3.5 rounded-2xl bg-surface-container-lowest/95 backdrop-blur-md shadow-xl flex items-center gap-3 vbf-hovercard [animation-delay:2.5s]">
+          <div class="w-10 h-10 rounded-xl bg-[#25D366]/20 flex items-center justify-center text-[#128C7E]">
+            <span class="material-symbols-outlined">chat</span>
+          </div>
+          <div class="text-left">
+            <div class="font-label-md text-label-md text-on-surface font-bold">Alerte reçue par WhatsApp 🟢</div>
+            <div class="font-body-sm text-body-sm text-on-surface-variant">Il y a 8 min • Lot Sonabel Ouaga II</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BANNIÈRE VERTE DU DASHBOARD TRANSFÉRÉE SUR L'ACCUEIL -->
+    <section class="w-full max-w-[1440px] mx-auto px-margin-mobile lg:px-margin my-12">
+      <div class="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#004331] via-[#08523c] to-[#043324] p-8 sm:p-12 lg:p-14 text-white shadow-xl shadow-primary/10">
+        <!-- Décoration cercles radiaux superposés à droite fidèle à la référence -->
+        <div class="absolute -right-24 -top-24 w-[34rem] h-[34rem] rounded-full bg-white/[0.04] pointer-events-none"></div>
+        <div class="absolute -right-10 top-1/2 -translate-y-1/2 w-80 h-80 rounded-full bg-white/[0.05] pointer-events-none"></div>
+        <div class="absolute right-32 bottom-[-20%] w-64 h-64 rounded-full bg-white/[0.03] pointer-events-none"></div>
+
+        <div class="relative z-10 max-w-2xl space-y-4">
+          <div class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-200">
+            <span class="material-symbols-outlined text-sm text-emerald-300">auto_awesome</span>
+            <span>Veille des marchés publics · Burkina Faso</span>
+          </div>
+          <h2 class="text-2xl sm:text-3xl lg:text-[40px] font-extrabold text-white leading-tight tracking-tight">
+            Trouvez les marchés publics faits pour votre entreprise
+          </h2>
+          <p class="text-sm sm:text-base text-emerald-100/90 leading-relaxed max-w-xl">
+            Chaque appel d'offres et demande de prix du Burkina Faso, déjà trié par secteur et prêt à lire. Repérez les bonnes opportunités en quelques secondes — et gardez une longueur d'avance.
+          </p>
+          <div class="flex flex-wrap items-center gap-3 pt-3">
+            <a class="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-white text-[#004331] font-bold text-sm shadow-md hover:bg-emerald-50 transition-all transform hover:-translate-y-0.5" href="/marches">
+              <span class="material-symbols-outlined text-xl">work</span>
+              <span>Voir les marchés ouverts</span>
+            </a>
+            <a class="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm border border-white/25 transition-all backdrop-blur-sm" href="/resultats">
+              <span class="material-symbols-outlined text-xl">emoji_events</span>
+              <span>Résultats &amp; attributions</span>
+            </a>
+          </div>
+          <div class="pt-4 flex items-center gap-2 text-xs text-emerald-200/90 font-medium">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="banner-fresh-txt">Chargement en direct de la base DGCMEF…</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KEY METRICS / STATS SECTION (DONNÉES RÉELLES DU SITE) -->
+    <section class="w-full max-w-[1440px] mx-auto px-margin-mobile lg:px-margin pb-16 pt-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <!-- Stat 1 -->
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+          <span class="p-3 rounded-2xl bg-primary-container/10 text-primary material-symbols-outlined text-2xl mb-4">folder_special</span>
+          <div>
+            <div id="stat-count-markets" class="font-headline-xl text-headline-xl text-primary font-extrabold tracking-tight counter">—</div>
+            <p class="font-body-md text-body-md text-on-surface-variant font-medium mt-1">Avis de marchés publics indexés en base</p>
+          </div>
+        </div>
+        <!-- Stat 2 -->
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+          <span class="p-3 rounded-2xl bg-secondary-container/15 text-secondary material-symbols-outlined text-2xl mb-4">payments</span>
+          <div>
+            <div id="stat-amount-markets" class="font-headline-xl text-headline-xl text-secondary font-extrabold tracking-tight">—</div>
+            <p class="font-body-md text-body-md text-on-surface-variant font-medium mt-1">Volume financier budgétaire consolidé</p>
+          </div>
+        </div>
+        <!-- Stat 3 -->
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+          <span class="p-3 rounded-2xl bg-tertiary-container/15 text-tertiary material-symbols-outlined text-2xl mb-4">inventory_2</span>
+          <div>
+            <div id="stat-count-lots" class="font-headline-xl text-headline-xl text-on-surface font-extrabold tracking-tight">—</div>
+            <p class="font-body-md text-body-md text-on-surface-variant font-medium mt-1">Lots détaillés &amp; montants par lot extraits</p>
+          </div>
+        </div>
+        <!-- Stat 4 -->
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+          <span class="p-3 rounded-2xl bg-primary/10 text-primary material-symbols-outlined text-2xl mb-4">apartment</span>
+          <div>
+            <div id="stat-count-ent" class="font-headline-xl text-headline-xl text-primary font-extrabold tracking-tight">—</div>
+            <p class="font-body-md text-body-md text-on-surface-variant font-medium mt-1">Entreprises &amp; attributaires suivis au radar</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHY VEILLE BF / 3 PILLARS CARDS -->
+    <section class="w-full bg-surface-container-low py-20 lg:py-28">
+      <div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin">
+        <div class="text-center max-w-3xl mx-auto mb-16 space-y-3">
+          <span class="font-label-md text-label-md text-secondary font-bold uppercase tracking-wider">Pourquoi Veille BF ?</span>
+          <h2 class="font-headline-lg text-headline-lg lg:text-headline-xl text-on-surface">
+            Transformez votre veille réglementaire en un puissant moteur de croissance
+          </h2>
+          <p class="font-body-lg text-body-lg text-on-surface-variant">
+            Des outils pensés pour les réalités du marché burkinabè : fluidité mobile, détection des risques et conformité stricte ARCOP.
+          </p>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <!-- Feature 1: Radar IA -->
+          <div class="group p-8 rounded-3xl bg-surface-container-lowest/90 backdrop-blur-md shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between transform hover:-translate-y-1">
+            <div class="space-y-6">
+              <div class="w-14 h-14 rounded-2xl bg-primary-container/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors">
+                <span class="material-symbols-outlined text-3xl">psychology</span>
+              </div>
+              <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">
+                Radar Intelligent &amp; Scoring IA
+              </h3>
+              <p class="font-body-md text-body-md text-on-surface-variant">
+                Notre algorithme extrait automatiquement les exigences complexes : agréments minimums, chiffre d'affaires, expérience spécifique, pour vous dire en un coup d'œil si vous êtes éligible.
+              </p>
+            </div>
+            <div class="mt-8 pt-4">
+              <div class="p-3.5 rounded-2xl bg-surface-container-low flex items-center gap-3">
+                <span class="material-symbols-outlined text-primary text-xl">analytics</span>
+                <span class="font-label-sm text-label-sm text-on-surface font-semibold">Analyse de 42 critères en &lt; 2 secondes</span>
+              </div>
+            </div>
+          </div>
+          <!-- Feature 2: WhatsApp & Instant Alerts -->
+          <div class="group p-8 rounded-3xl bg-surface-container-lowest/90 backdrop-blur-md shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between transform hover:-translate-y-1">
+            <div class="space-y-6">
+              <div class="w-14 h-14 rounded-2xl bg-[#25D366]/15 flex items-center justify-center text-[#25D366] group-hover:bg-[#25D366] group-hover:text-white transition-colors">
+                <svg class="w-8 h-8 fill-current" viewBox="0 0 24 24"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm0 18.15c-1.52 0-3.01-.4-4.31-1.16l-.31-.18-3.2.84.85-3.12-.2-.32a8.188 8.188 0 0 1-1.26-4.3c0-4.54 3.7-8.24 8.24-8.24 2.2 0 4.27.86 5.82 2.42a8.183 8.183 0 0 1 2.41 5.83c.01 4.54-3.69 8.24-8.25 8.24zm4.52-6.17c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.66.31-.23.25-.88.86-.88 2.1 0 1.23.9 2.43 1.03 2.6.12.17 1.77 2.7 4.28 3.79.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.07-.12-.23-.19-.48-.31z"/></svg>
+              </div>
+              <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold flex items-center gap-2">
+                <span>Alertes WhatsApp &amp; Email</span>
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-[#25D366]/20 text-[#128C7E]">OFFICIEL</span>
+              </h3>
+              <p class="font-body-md text-body-md text-on-surface-variant">
+                Recevez instantanément sur votre téléphone les avis dès leur publication au journal officiel des marchés publics. Soyez le premier informé des prolongations de dépôt.
+              </p>
+            </div>
+            <div class="mt-8 pt-4">
+              <div class="p-3.5 rounded-2xl bg-surface-container-low flex items-center gap-3">
+                <span class="material-symbols-outlined text-[#128C7E] text-xl">mark_chat_unread</span>
+                <span class="font-label-sm text-label-sm text-on-surface font-semibold">Intégration directe WhatsApp Business</span>
+              </div>
+            </div>
+          </div>
+          <!-- Feature 3: Checklist Dossier -->
+          <div class="group p-8 rounded-3xl bg-surface-container-lowest/90 backdrop-blur-md shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between transform hover:-translate-y-1">
+            <div class="space-y-6">
+              <div class="w-14 h-14 rounded-2xl bg-tertiary-container/15 flex items-center justify-center text-tertiary group-hover:bg-tertiary group-hover:text-on-tertiary transition-colors">
+                <span class="material-symbols-outlined text-3xl">checklist</span>
+              </div>
+              <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">
+                Générateur de Checklist Dossier
+              </h3>
+              <p class="font-body-md text-body-md text-on-surface-variant">
+                Fini les éliminations pour pièces manquantes. L'outil génère le bordereau des pièces administratives requises (CNSS, impôts, quitus, caution de soumission) à cocher pas à pas.
+              </p>
+            </div>
+            <div class="mt-8 pt-4">
+              <div class="p-3.5 rounded-2xl bg-surface-container-low flex items-center gap-3">
+                <span class="material-symbols-outlined text-tertiary text-xl">task_alt</span>
+                <span class="font-label-sm text-label-sm text-on-surface font-semibold">Zéro rejet pour motif formel</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRICING SECTION -->
+    <section class="w-full max-w-[1440px] mx-auto px-margin-mobile lg:px-margin py-20 lg:py-28">
+      <div class="text-center max-w-2xl mx-auto mb-12 space-y-4">
+        <span class="font-label-md text-label-md text-secondary font-bold uppercase tracking-wider">Tarification claire</span>
+        <h2 class="font-headline-lg text-headline-lg lg:text-headline-xl text-on-surface">
+          Un investissement rentabilisé dès votre premier dossier retenu
+        </h2>
+        <p class="font-body-md text-body-md text-on-surface-variant">
+          Paiement sécurisé via Orange Money, Moov Money, Carte bancaire ou virement bancaire local.
+        </p>
+        <!-- Billing Toggle Switch -->
+        <div class="inline-flex items-center gap-3 p-1.5 rounded-full bg-surface-container-high mt-4">
+          <button class="px-5 py-2 rounded-full font-label-md text-label-md font-semibold bg-surface-container-lowest text-on-surface shadow-sm transition-all" id="btn-monthly" onclick="setBilling('monthly')" type="button">
+            Facturation Mensuelle
+          </button>
+          <button class="px-5 py-2 rounded-full font-label-md text-label-md font-semibold text-on-surface-variant hover:text-on-surface transition-all flex items-center gap-1.5" id="btn-yearly" onclick="setBilling('yearly')" type="button">
+            <span>Annuel</span>
+            <span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary font-label-sm text-[10px] uppercase font-bold">-20%</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-stretch">
+        <!-- Tier 1: Découverte (Gratuit) -->
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm flex flex-col justify-between">
+          <div class="space-y-6">
+            <div class="space-y-2">
+              <h3 class="font-headline-md text-headline-md text-on-surface">Découverte</h3>
+              <p class="font-body-sm text-body-sm text-on-surface-variant">Pour les consultants indépendants et nouveaux entrepreneurs.</p>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span class="font-headline-xl text-headline-xl font-bold text-on-surface">0</span>
+              <span class="font-label-md text-label-md text-on-surface-variant">FCFA / mois</span>
+            </div>
+            <ul class="space-y-3 font-body-sm text-body-sm text-on-surface-variant pt-4">
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Recherche manuelle sur les marchés publics</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Bulletins PDF du mois en cours</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Jusqu'à 10 fiches détaillées par jour</span>
+              </li>
+              <li class="flex items-center gap-2.5 text-outline">
+                <span class="material-symbols-outlined text-base">close</span>
+                <span>Alertes WhatsApp instantanées</span>
+              </li>
+              <li class="flex items-center gap-2.5 text-outline">
+                <span class="material-symbols-outlined text-base">close</span>
+                <span>Archives PDF antérieures complètes</span>
+              </li>
+            </ul>
+          </div>
+          <div class="mt-8 pt-4">
+            <a class="w-full block py-3.5 text-center rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors" href="#signup-express">
+              Créer un compte gratuit
+            </a>
+          </div>
+        </div>
+
+        <!-- Tier 2: Pro Faso (Most Popular) -->
+        <div class="relative p-8 rounded-3xl bg-surface-container-lowest shadow-xl ring-2 ring-primary-container flex flex-col justify-between transform lg:-translate-y-2">
+          <span class="absolute -top-3.5 left-1/2 -translate-x-1/2 px-4 py-1 rounded-full bg-secondary-container text-on-secondary font-label-sm text-label-sm font-bold uppercase tracking-wider shadow-sm">
+            Le plus souscrit par les PME
+          </span>
+          <div class="space-y-6 pt-2">
+            <div class="space-y-2">
+              <h3 class="font-headline-md text-headline-md text-primary font-bold">Pro Faso</h3>
+              <p class="font-body-sm text-body-sm text-on-surface-variant">Pour les entreprises actives qui soumissionnent chaque mois.</p>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span class="font-headline-xl text-headline-xl font-bold text-on-surface" id="price-pro">15 000</span>
+              <span class="font-label-md text-label-md text-on-surface-variant">FCFA / mois</span>
+            </div>
+            <ul class="space-y-3 font-body-sm text-body-sm text-on-surface pt-4">
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span class="font-semibold">Accès illimité à tous les appels d'offres (BF &amp; Bailleurs)</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span class="font-semibold">Téléchargement de toutes les archives PDF officielles</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span class="font-semibold">Alertes immédiates WhatsApp &amp; Email personnalisées</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Résultats d'attribution complets &amp; répertoire des entreprises</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Export CSV / Excel &amp; rappels d'échéances</span>
+              </li>
+            </ul>
+          </div>
+          <div class="mt-8 pt-4">
+            <a class="w-full block py-4 text-center rounded-full bg-primary text-on-primary font-label-md text-label-md font-bold shadow-lg shadow-primary/25 hover:bg-primary-container transition-all" href="/paiement?plan=pro">
+              Démarrer avec l'offre Pro
+            </a>
+          </div>
+        </div>
+
+        <!-- Tier 3: Entreprise & Consortium -->
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm flex flex-col justify-between">
+          <div class="space-y-6">
+            <div class="space-y-2">
+              <h3 class="font-headline-md text-headline-md text-on-surface">Consortium &amp; Entreprise</h3>
+              <p class="font-body-sm text-body-sm text-on-surface-variant">Pour les grands groupes, multi-filiales et bureaux d'études.</p>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span class="font-headline-xl text-headline-xl font-bold text-on-surface" id="price-ent">50 000</span>
+              <span class="font-label-md text-label-md text-on-surface-variant">FCFA / mois</span>
+            </div>
+            <ul class="space-y-3 font-body-sm text-body-sm text-on-surface-variant pt-4">
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Tout le forfait Pro pour 5 utilisateurs collaborateurs</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Accès API développeur + clés d'intégration</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Radar concurrentiel sur les attributaires locaux</span>
+              </li>
+              <li class="flex items-center gap-2.5">
+                <span class="material-symbols-outlined text-primary text-base">check</span>
+                <span>Support prioritaire dédié basé à Ouagadougou</span>
+              </li>
+            </ul>
+          </div>
+          <div class="mt-8 pt-4">
+            <a class="w-full block py-3.5 text-center rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors" href="/paiement?plan=entreprise">
+              Choisir l'offre Entreprise
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TESTIMONIALS SECTION -->
+    <section class="w-full bg-surface-container-low py-20">
+      <div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin">
+        <div class="text-center max-w-2xl mx-auto mb-14 space-y-3">
+          <span class="font-label-md text-label-md text-secondary font-bold uppercase tracking-wider">Témoignages du terrain</span>
+          <h2 class="font-headline-lg text-headline-lg text-on-surface">
+            Ce que disent les dirigeants de PME au Faso
+          </h2>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+          <!-- Testimonial 1 -->
+          <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-md flex flex-col justify-between space-y-6">
+            <p class="font-body-lg text-body-lg text-on-surface italic leading-relaxed">
+              « Avant Veille BF, nous achetions 4 quotidiens différents par jour et un stagiaire passait ses matinées à éplucher les pages d'annonces. Désormais, l'alerte tombe directement sur mon WhatsApp. Nous avons remporté 2 marchés de réhabilitation d’écoles à Bobo grâce à leur détection express. »
+            </p>
+            <div class="flex items-center gap-4">
+              <div class="w-14 h-14 rounded-full bg-primary-container/20 text-primary flex items-center justify-center font-bold text-lg">MS</div>
+              <div>
+                <h4 class="font-headline-sm text-headline-sm text-on-surface font-bold">Mamadou Sanogo</h4>
+                <p class="font-body-sm text-body-sm text-on-surface-variant">Directeur Général, Bobo Construction Sarl</p>
+              </div>
+            </div>
+          </div>
+          <!-- Testimonial 2 -->
+          <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-md flex flex-col justify-between space-y-6">
+            <p class="font-body-lg text-body-lg text-on-surface italic leading-relaxed">
+              « Le scoring de conformité est impressionnant. Il nous a alertés sur une clause financière spéciale pour un marché financé par la Banque Mondiale qui nous aurait disqualifiés si nous n'avions pas adapté notre groupement. Un outil indispensable pour toute entreprise sérieuse. »
+            </p>
+            <div class="flex items-center gap-4">
+              <div class="w-14 h-14 rounded-full bg-secondary-container/20 text-secondary flex items-center justify-center font-bold text-lg">FO</div>
+              <div>
+                <h4 class="font-headline-sm text-headline-sm text-on-surface font-bold">Fatimata Ouedraogo</h4>
+                <p class="font-body-sm text-body-sm text-on-surface-variant">Fondatrice &amp; CEO, Sahel Tech Solutions</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACCORDION FAQ SECTION (GRILLE 2x2) -->
+    <section class="w-full max-w-5xl mx-auto px-margin-mobile lg:px-margin py-20">
+      <div class="text-center mb-12 space-y-3">
+        <span class="font-label-md text-label-md text-secondary font-bold uppercase tracking-wider">Foire aux questions</span>
+        <h2 class="font-headline-lg text-headline-lg text-on-surface">Vos questions fréquentes</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <!-- FAQ item 1 (Ligne 1, Col 1) -->
+        <div class="rounded-2xl bg-surface-container-lowest shadow-sm border border-outline-variant/25 overflow-hidden transition-all hover:shadow-md">
+          <button class="w-full p-6 text-left flex items-start justify-between gap-4 font-headline-sm text-base font-bold text-on-surface hover:text-primary transition-colors" onclick="toggleFaq(1)" type="button">
+            <span>D'où proviennent les appels d'offres répertoriés ?</span>
+            <span class="material-symbols-outlined text-xl transition-transform duration-200 shrink-0 mt-0.5" id="faq-icon-1">expand_more</span>
+          </button>
+          <div class="px-6 pb-6 hidden font-body-sm text-sm text-on-surface-variant leading-relaxed border-t border-surface-container-low pt-4" id="faq-ans-1">
+            Nos robots indexent les publications officielles de l'ARCOP (Revue des marchés publics), les avis de la DG-CMEF, les portails des sociétés d'État (SONABEL, ONEA, SONABHY), ainsi que les plateformes de passation des bailleurs internationaux opérant au Burkina Faso (BAD, Banque Mondiale, Union Européenne, Agences de l'ONU).
+          </div>
+        </div>
+
+        <!-- FAQ item 2 (Ligne 1, Col 2) -->
+        <div class="rounded-2xl bg-surface-container-lowest shadow-sm border border-outline-variant/25 overflow-hidden transition-all hover:shadow-md">
+          <button class="w-full p-6 text-left flex items-start justify-between gap-4 font-headline-sm text-base font-bold text-on-surface hover:text-primary transition-colors" onclick="toggleFaq(2)" type="button">
+            <span>Comment fonctionne la réception des alertes WhatsApp ?</span>
+            <span class="material-symbols-outlined text-xl transition-transform duration-200 shrink-0 mt-0.5" id="faq-icon-2">expand_more</span>
+          </button>
+          <div class="px-6 pb-6 hidden font-body-sm text-sm text-on-surface-variant leading-relaxed border-t border-surface-container-low pt-4" id="faq-ans-2">
+            Dès votre inscription, vous configurez vos secteurs d'intérêt (BTP, Fournitures, Informatique, Santé, etc.) et régions ciblées. Dès qu'un marché est publié, notre bot vérifié vous envoie une synthèse concise avec montant estimé, date de clôture et lien direct vers le dossier.
+          </div>
+        </div>
+
+        <!-- FAQ item 3 (Ligne 2, Col 1) -->
+        <div class="rounded-2xl bg-surface-container-lowest shadow-sm border border-outline-variant/25 overflow-hidden transition-all hover:shadow-md">
+          <button class="w-full p-6 text-left flex items-start justify-between gap-4 font-headline-sm text-base font-bold text-on-surface hover:text-primary transition-colors" onclick="toggleFaq(3)" type="button">
+            <span>Puis-je payer par Orange Money ou Moov Money ?</span>
+            <span class="material-symbols-outlined text-xl transition-transform duration-200 shrink-0 mt-0.5" id="faq-icon-3">expand_more</span>
+          </button>
+          <div class="px-6 pb-6 hidden font-body-sm text-sm text-on-surface-variant leading-relaxed border-t border-surface-container-low pt-4" id="faq-ans-3">
+            Absolument. Nous prenons en charge les paiements locaux sécurisés par Orange Money Burkina (+226), Moov Money, ainsi que les cartes Visa/Mastercard et virements bancaires professionnels avec délivrance automatique de facture normalisée certifiée DGI.
+          </div>
+        </div>
+
+        <!-- FAQ item 4 (Ligne 2, Col 2) -->
+        <div class="rounded-2xl bg-surface-container-lowest shadow-sm border border-outline-variant/25 overflow-hidden transition-all hover:shadow-md">
+          <button class="w-full p-6 text-left flex items-start justify-between gap-4 font-headline-sm text-base font-bold text-on-surface hover:text-primary transition-colors" onclick="toggleFaq(4)" type="button">
+            <span>Puis-je annuler mon abonnement à tout moment ?</span>
+            <span class="material-symbols-outlined text-xl transition-transform duration-200 shrink-0 mt-0.5" id="faq-icon-4">expand_more</span>
+          </button>
+          <div class="px-6 pb-6 hidden font-body-sm text-sm text-on-surface-variant leading-relaxed border-t border-surface-container-low pt-4" id="faq-ans-4">
+            Oui, nos formules mensuelles sont sans aucun engagement de durée. Vous pouvez suspendre ou modifier votre formule en un clic depuis votre espace abonné sans frais cachés.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPRESS ONBOARDING & ACCOUNT CREATION (Accueil -> Profil -> Dashboard) -->
+    <section id="signup-express" style="scroll-margin-top:90px" class="w-full max-w-[1440px] mx-auto px-margin-mobile lg:px-margin pb-20">
+      <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary-container to-tertiary-container p-8 lg:p-14 text-on-primary">
+        <div class="absolute -right-20 -bottom-20 w-96 h-96 bg-secondary-container/20 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="relative grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <!-- Left: Journey Accueil -> Profil -> Dashboard -->
+          <div class="lg:col-span-6 space-y-6">
+            <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-bold uppercase tracking-wider">
+              <span class="material-symbols-outlined text-sm">rocket_launch</span>
+              Accès complet en 3 étapes
+            </span>
+            <h2 class="font-headline-lg text-headline-lg lg:text-headline-xl font-bold tracking-tight">
+              Créez votre compte et accédez à votre tableau de bord
+            </h2>
+            <p class="font-body-md text-body-md text-on-primary/90 leading-relaxed">
+              Chaque compte Veille BF dispose de son propre espace sécurisé : préférences sectorielles, favoris, radar concurrentiel, dossiers de réponse et alertes temps réel.
+            </p>
+            <div class="space-y-3 pt-2">
+              <div class="flex items-center gap-3 p-3 rounded-2xl bg-white/10 backdrop-blur-sm">
+                <span class="w-7 h-7 rounded-full bg-secondary-container text-on-secondary flex items-center justify-center font-bold text-xs shrink-0">1</span>
+                <div>
+                  <strong class="block text-sm">Connexion Google ou Email</strong>
+                  <span class="text-xs text-on-primary/80">Inscription instantanée sans carte bancaire</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 p-3 rounded-2xl bg-white/10 backdrop-blur-sm">
+                <span class="w-7 h-7 rounded-full bg-secondary-container text-on-secondary flex items-center justify-center font-bold text-xs shrink-0">2</span>
+                <div>
+                  <strong class="block text-sm">Configuration rapide de votre profil entreprise</strong>
+                  <span class="text-xs text-on-primary/80">Secteurs ciblés (BTP, IT, Fournitures) &amp; mots-clés</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 p-3 rounded-2xl bg-white/10 backdrop-blur-sm">
+                <span class="w-7 h-7 rounded-full bg-secondary-container text-on-secondary flex items-center justify-center font-bold text-xs shrink-0">3</span>
+                <div>
+                  <strong class="block text-sm">Pilotage sur votre Tableau de bord en direct</strong>
+                  <span class="text-xs text-on-primary/80">Appels d'offres scorés, résultats et radar concurrents</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Guest Quick Signup OR Signed-in Dashboard Shortcut -->
+          <div class="lg:col-span-6">
+            <div id="express-auth-guest" class="rounded-3xl bg-surface-container-lowest text-on-surface p-7 sm:p-8 shadow-2xl space-y-5">
+              <div>
+                <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Ouvrir mon espace entreprise</h3>
+                <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Démarrez en un clic avec Google ou votre adresse professionnelle.</p>
+              </div>
+
+              <button type="button" data-google-auth data-next="/espace?onboarding=1" class="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl border border-outline-variant/50 bg-surface hover:bg-surface-container-low font-bold text-sm text-on-surface transition-all shadow-sm">
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.24 1.25-.98 2.31-2.08 3.02l3.36 2.61c1.96-1.81 3.09-4.47 3.09-7.63 0-.74-.07-1.45-.19-2.13H12z"/>
+                  <path fill="#34A853" d="M12 22c2.81 0 5.17-.93 6.89-2.53l-3.36-2.61c-.93.62-2.12.99-3.53.99-2.71 0-5.01-1.83-5.83-4.29H2.7v2.7A10.4 10.4 0 0 0 12 22z"/>
+                  <path fill="#FBBC05" d="M6.17 13.56A6.24 6.24 0 0 1 5.84 11.6c0-.68.12-1.34.33-1.96v-2.7H2.7A10.4 10.4 0 0 0 1.6 11.6c0 1.68.4 3.27 1.1 4.66l3.47-2.7z"/>
+                  <path fill="#4285F4" d="M12 5.35c1.53 0 2.9.53 3.98 1.56l2.98-2.98C17.16 2.25 14.8 1.2 12 1.2A10.4 10.4 0 0 0 2.7 6.94l3.47 2.7c.82-2.46 3.12-4.29 5.83-4.29z"/>
+                </svg>
+                <span>Continuer avec Google</span>
+              </button>
+
+              <div class="flex items-center gap-3 text-xs text-on-surface-variant uppercase tracking-wider font-semibold">
+                <span class="flex-1 h-px bg-outline-variant/30"></span>
+                <span>ou par email</span>
+                <span class="flex-1 h-px bg-outline-variant/30"></span>
+              </div>
+
+              <form data-auth="register" class="space-y-3" novalidate>
+                <div class="alert error text-xs text-error bg-error-container/60 p-2.5 rounded-xl font-medium" data-error hidden></div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-on-surface-variant mb-1" for="home-nom">Nom complet *</label>
+                    <input id="home-nom" name="nom" required placeholder="Aminata Traoré" class="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/50 bg-surface text-sm text-on-surface focus:outline-none focus:border-primary">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-on-surface-variant mb-1" for="home-org">Entreprise / Raison sociale</label>
+                    <input id="home-org" name="organisation" placeholder="Faso BTP Sarl" class="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/50 bg-surface text-sm text-on-surface focus:outline-none focus:border-primary">
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-on-surface-variant mb-1" for="home-email">Email professionnel *</label>
+                    <input id="home-email" name="email" type="email" required placeholder="contact@entreprise.bf" class="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/50 bg-surface text-sm text-on-surface focus:outline-none focus:border-primary">
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-on-surface-variant mb-1" for="home-pwd">Mot de passe (8+ car.) *</label>
+                    <input id="home-pwd" name="password" type="password" minlength="8" required placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/50 bg-surface text-sm text-on-surface focus:outline-none focus:border-primary">
+                  </div>
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-primary text-on-primary font-bold text-sm shadow-lg shadow-primary/20 hover:bg-primary-container transition-all">
+                  Créer mon compte et configurer mon espace →
+                </button>
+              </form>
+              <p class="text-center text-xs text-on-surface-variant">
+                Déjà inscrit ? <a href="/connexion" class="font-bold text-primary hover:underline">Se connecter</a>
+              </p>
+            </div>
+
+            <div id="express-auth-user" class="hidden rounded-3xl bg-surface-container-lowest text-on-surface p-7 sm:p-8 shadow-2xl space-y-5">
+              <div class="flex items-center gap-3">
+                <div id="express-user-av" class="w-12 h-12 rounded-2xl bg-primary/15 text-primary flex items-center justify-center font-bold text-lg overflow-hidden">BF</div>
+                <div>
+                  <div class="text-xs font-bold text-primary uppercase tracking-wider">Session active</div>
+                  <h3 id="express-user-title" class="font-headline-sm text-headline-sm font-bold text-on-surface">Bienvenue sur Veille BF</h3>
+                </div>
+              </div>
+              <p class="font-body-sm text-body-sm text-on-surface-variant">Votre compte est connecté. Accédez directement à vos outils de pilotage et aux données officielles en temps réel.</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <a href="/tableau-de-bord" class="flex items-center justify-between px-4 py-3 rounded-xl bg-primary text-on-primary font-bold text-sm hover:bg-primary-container transition-all">
+                  <span>Tableau de bord</span>
+                  <span class="material-symbols-outlined text-base">arrow_forward</span>
+                </a>
+                <a href="/marches" class="flex items-center justify-between px-4 py-3 rounded-xl bg-surface-container text-on-surface font-bold text-sm hover:bg-surface-container-high transition-all">
+                  <span>Marchés ouverts</span>
+                  <span class="material-symbols-outlined text-base">work</span>
+                </a>
+                <a href="/radar" class="flex items-center justify-between px-4 py-3 rounded-xl bg-surface-container text-on-surface font-bold text-sm hover:bg-surface-container-high transition-all">
+                  <span>Radar concurrents</span>
+                  <span class="material-symbols-outlined text-base">radar</span>
+                </a>
+                <a href="/espace" class="flex items-center justify-between px-4 py-3 rounded-xl bg-surface-container text-on-surface font-bold text-sm hover:bg-surface-container-high transition-all">
+                  <span>Mon profil</span>
+                  <span class="material-symbols-outlined text-base">person</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Video Modal Dialog (Hidden by default) -->
+    <div class="fixed inset-0 z-50 bg-inverse-surface/60 backdrop-blur-sm hidden flex items-center justify-center p-4" id="video-modal">
+      <div class="bg-surface-container-lowest rounded-3xl max-w-2xl w-full p-6 shadow-2xl relative">
+        <div class="flex items-center justify-between pb-4">
+          <h3 class="font-headline-sm text-headline-sm text-on-surface">Démo plateforme Veille BF (2 min)</h3>
+          <button class="p-2 rounded-full hover:bg-surface-container text-on-surface-variant" onclick="document.getElementById('video-modal').classList.add('hidden')" type="button">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <div class="aspect-video bg-surface-container-high rounded-2xl flex flex-col items-center justify-center p-6 text-center space-y-4">
+          <div class="w-16 h-16 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-lg">
+            <span class="material-symbols-outlined text-3xl" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+          </div>
+          <p class="font-body-md text-body-md text-on-surface-variant max-w-sm">
+            Aperçu de la détection automatique des dossiers DGCMEF / ARCOP, simulation de scoring et alerte WhatsApp en direct.
+          </p>
+        </div>
+      </div>
     </div>
-    <form id="alert-form" class="alert-form">
-      <select id="al-secteur"><option value="">Votre secteur…</option></select>
-      <input id="al-cible" placeholder="Votre email ou numéro WhatsApp" required>
-      <button class="button" type="submit">Recevoir mes alertes</button>
-      <p class="alert-msg" id="al-msg"></p>
-    </form>
   </div>
-</section>
+</main>
 
-<!-- CTA FINALE -->
-<section class="lp-cta-band">
-  <h2>Prêt à ne plus rater un marché ?</h2>
-  <p>Rejoignez les entreprises qui suivent les marchés publics du Burkina Faso avec Veille BF.</p>
-  <a class="button lg" href="inscription">Créer mon compte gratuit</a>
-</section>
+<footer class="w-full bg-surface-container-low py-space-xl">
+  <div class="max-w-[1440px] mx-auto px-margin-mobile lg:px-margin">
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-gutter pb-space-lg">
+      <div class="space-y-space-sm">
+        <div class="flex items-center gap-space-sm">
+          <img alt="Veille BF Logo" class="h-7 w-auto object-contain" src="/assets/logo.svg" onerror="this.onerror=null; this.src='/assets/logo.svg';"/>
+          <span class="font-headline-sm text-headline-sm font-bold text-primary">Veille <span class="text-secondary">BF</span></span>
+        </div>
+        <p class="font-body-sm text-body-sm text-on-surface-variant max-w-xs">
+          Plateforme de veille souveraine, analyse prédictive et attribution des marchés publics en République du Burkina Faso.
+        </p>
+      </div>
+      <div>
+        <h4 class="font-label-md text-label-md text-on-surface uppercase tracking-wider mb-space-sm">Sources &amp; Écosystème</h4>
+        <ul class="space-y-space-xs font-body-sm text-body-sm">
+          <li><a href="/autorites" class="text-on-surface-variant hover:text-primary transition-colors">Ministères &amp; Collectivités</a></li>
+          <li><a href="/tableau-de-bord" class="text-on-surface-variant hover:text-primary transition-colors">Calendrier des bulletins</a></li>
+          <li><a href="/marches?q=Banque%20Mondiale" class="text-on-surface-variant hover:text-primary transition-colors">Bailleurs (BAD, Banque Mondiale)</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="font-label-md text-label-md text-on-surface uppercase tracking-wider mb-space-sm">Plateforme</h4>
+        <ul class="space-y-space-xs font-body-sm text-body-sm">
+          <li><a href="/marches" class="text-on-surface-variant hover:text-primary transition-colors">Tous les marchés en cours</a></li>
+          <li><a href="/resultats" class="text-on-surface-variant hover:text-primary transition-colors">Résultats d'attribution</a></li>
+          <li><a href="/entreprises" class="text-on-surface-variant hover:text-primary transition-colors">Répertoire des entreprises</a></li>
+          <li><a href="/tarifs" class="text-on-surface-variant hover:text-primary transition-colors">Offres &amp; Tarifs</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4 class="font-label-md text-label-md text-on-surface uppercase tracking-wider mb-space-sm">Ancrage</h4>
+        <div class="p-space-md rounded-xl bg-surface-container">
+          <p class="font-body-sm text-body-sm text-on-surface font-semibold">Fait avec fierté à Ouagadougou 🇧🇫</p>
+          <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Pour l'excellence entrepreneuriale et la compétitivité des PME locales.</p>
+        </div>
+      </div>
+    </div>
+    <div class="pt-space-md flex flex-col sm:flex-row items-center justify-between gap-space-sm font-label-sm text-label-sm text-on-surface-variant border-t border-outline-variant/30">
+      <p>© 2026 Veille BF Intelligence. Tous droits réservés.</p>
+      <p>Hébergement sécurisé &amp; données officielles conformes DG-CMEF.</p>
+    </div>
+  </div>
+</footer>
 
-<div class="app-footer" style="max-width:1080px;margin:0 auto 40px;padding:0 20px">
-  <span>Données publiques issues des bulletins officiels de la DGCMEF (Burkina Faso).</span>
-  <span>© 2026 Veille BF</span>
-</div>
-
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
+<!-- Interactive Scripts -->
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/auth.js?v=20261202"></script>
 <script>
-(function(){
-  // --- Comparatif gradué ---
-  var ROWS = [
-    {grp:'Veille & recherche'},
-    {label:'Recherche des marchés', type:'feature', key:'recherche'},
-    {label:'Fiches marché détaillées', type:'feature', key:'fiches'},
-    {label:'Recherches par jour', type:'limite', key:'recherches_jour'},
-    {label:'Historique consultable', type:'limite', key:'historique'},
-    {grp:'Fonctionnalités avancées'},
-    {label:"Résultats & attributaires", type:'feature', key:'resultats'},
-    {label:'Répertoire des entreprises', type:'feature', key:'entreprises'},
-    {label:'Alertes email & WhatsApp', type:'feature', key:'alertes'},
-    {label:'Export CSV / Excel', type:'feature', key:'export'},
-    {grp:'Entreprise & intégration'},
-    {label:'Accès API + clés', type:'feature', key:'api'},
-    {label:'Comptes multi-utilisateurs', type:'feature', key:'equipe'},
-    {label:'Utilisateurs inclus', type:'limite', key:'utilisateurs'},
-    {grp:'Accompagnement'},
-    {label:'Support', type:'support', key:'support'}
-  ];
+  function setBilling(cycle) {
+    const btnMonthly = document.getElementById('btn-monthly');
+    const btnYearly = document.getElementById('btn-yearly');
+    const pricePro = document.getElementById('price-pro');
+    const priceEnt = document.getElementById('price-ent');
 
-  function cell(plan, row){
-    if(row.type==='feature'){
-      var on = plan.features[row.key];
-      return on ? '<td class="yes"><i data-icon="check" data-size="16"></i></td>'
-                : '<td class="no"><i data-icon="x" data-size="15"></i></td>';
+    if (cycle === 'yearly') {
+      btnYearly.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+      btnYearly.classList.remove('text-on-surface-variant');
+      btnMonthly.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+      btnMonthly.classList.add('text-on-surface-variant');
+      if (pricePro) pricePro.innerText = '12 500';
+      if (priceEnt) priceEnt.innerText = '41 600';
+    } else {
+      btnMonthly.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+      btnMonthly.classList.remove('text-on-surface-variant');
+      btnYearly.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
+      btnYearly.classList.add('text-on-surface-variant');
+      if (pricePro) pricePro.innerText = '15 000';
+      if (priceEnt) priceEnt.innerText = '50 000';
     }
-    if(row.type==='limite') return '<td>'+((plan.limites||{})[row.key]||'—')+'</td>';
-    if(row.type==='support') return '<td>'+(plan.support||'—')+'</td>';
-    return '<td>—</td>';
   }
 
-  function renderCompare(plans){
-    var head = '<tr><th>Fonctionnalité</th>'+plans.map(function(p){
-      return '<th class="'+(p.id==='pro'?'hot':'')+'">'+p.nom+'</th>'; }).join('')+'</tr>';
-    var body = ROWS.map(function(r){
-      if(r.grp) return '<tr class="grp"><td colspan="'+(plans.length+1)+'">'+r.grp+'</td></tr>';
-      return '<tr><td>'+r.label+'</td>'+plans.map(function(p){ return cell(p,r); }).join('')+'</tr>';
-    }).join('');
-    document.getElementById('compare').innerHTML = '<table><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';
-    window.renderIcons(document.getElementById('compare'));
+  function toggleFaq(index) {
+    const ans = document.getElementById(`faq-ans-${index}`);
+    const icon = document.getElementById(`faq-icon-${index}`);
+    if (ans.classList.contains('hidden')) {
+      ans.classList.remove('hidden');
+      icon.classList.add('rotate-180');
+    } else {
+      ans.classList.add('hidden');
+      icon.classList.remove('rotate-180');
+    }
   }
 
-  function priceLine(p){
-    if(!p.prix_mensuel_fcfa) return '<div class="plan-price"><span class="free">Gratuit</span></div><div class="plan-year">Pour toujours</div>';
-    return '<div class="plan-price"><span class="amount">'+p.prix_mensuel_fcfa.toLocaleString('fr-FR')+'</span><span class="per">FCFA /mois</span></div>'
-      +'<div class="plan-year">'+p.prix_annuel_fcfa.toLocaleString('fr-FR')+' FCFA/an</div>';
-  }
-  function renderPlans(plans){
-    document.getElementById('plans').innerHTML = plans.map(function(p){
-      var feat = p.id==='pro';
-      var cta = p.id==='gratuit'
-        ? '<a class="button ghost" href="inscription">Commencer gratuitement</a>'
-        : '<a class="button" href="inscription?next='+encodeURIComponent('checkout.html?plan='+p.id)+'">Choisir '+p.nom+'</a>';
-      return '<div class="plan-card'+(feat?' featured':'')+'">'
-        +(feat?'<span class="tag">Le plus choisi</span>':'')
-        +'<h3>'+p.nom+'</h3><p class="desc">'+p.sous_titre+'</p>'
-        +priceLine(p)+cta
-        +'<ul class="plan-feats">'+p.mise_en_avant.map(function(m){
-            return '<li><i data-icon="check" data-size="16" class="feat-on"></i>'+m+'</li>'; }).join('')
-        +'</ul></div>';
-    }).join('');
-    window.renderIcons(document.getElementById('plans'));
-  }
-
-  // --- Chargement ---
-  window.VBF.api('/api/stats').then(function(s){
-    document.getElementById('t-marches').textContent=(s.total_annonces||0).toLocaleString('fr-FR');
-    document.getElementById('t-secteurs').textContent=(s.sectors?s.sectors.length:13);
-    document.getElementById('t-budget').textContent=s.budget_formate||'—';
-  }).catch(function(){});
-
-  window.VBF.api('/api/billing/plans').then(function(d){ renderPlans(d.plans); renderCompare(d.plans); })
-    .catch(function(){ document.getElementById('plans').innerHTML='<p class="muted" style="grid-column:1/-1;text-align:center">Impossible de charger les offres.</p>'; });
-
-  window.VBF.me().then(function(u){
-    document.querySelectorAll('[data-auth-only]').forEach(function(x){ x.hidden=!!u; });
-    document.querySelectorAll('[data-user-only]').forEach(function(x){ x.hidden=!u; });
-  });
-
-  // --- Alerte gratuite (acquisition) ---
-  var alSec = document.getElementById('al-secteur');
-  if (alSec) {
-    window.VBF.api('/api/stats').then(function(s){
-      (s.sectors||[]).forEach(function(x){ var o=document.createElement('option'); o.value=x.sector; o.textContent=x.sector; alSec.appendChild(o); });
-    }).catch(function(){});
-    document.getElementById('alert-form').addEventListener('submit', function(e){
-      e.preventDefault();
-      var cible=document.getElementById('al-cible').value.trim(); if(cible.length<4) return;
-      var canal=cible.indexOf('@')>-1?'email':'whatsapp';
-      window.VBF.api('/api/alertes',{body:{secteur:alSec.value||null, canal:canal, cible:cible}})
-        .then(function(){ document.getElementById('al-msg').textContent='✓ C\'est fait ! Vous recevrez les marchés de votre secteur.'; document.getElementById('al-cible').value=''; })
-        .catch(function(){ document.getElementById('al-msg').textContent='Une erreur est survenue, réessayez.'; });
-    });
+  // Compteur animé : fait défiler la valeur de 0 jusqu'à la cible (format fr-FR).
+  function countUp(el, target) {
+    if (!el) return;
+    target = Number(target) || 0;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || target <= 0) { el.textContent = target.toLocaleString('fr-FR'); return; }
+    const DURATION = 1400;
+    const start = performance.now();
+    const ease = t => 1 - Math.pow(1 - t, 3); // easeOutCubic
+    function step(now) {
+      const p = Math.min(1, (now - start) / DURATION);
+      const val = Math.round(target * ease(p));
+      el.textContent = val.toLocaleString('fr-FR');
+      if (p < 1) {
+        requestAnimationFrame(step);
+      } else {
+        el.textContent = target.toLocaleString('fr-FR');
+        el.classList.add('vbf-pop');
+        setTimeout(() => el.classList.remove('vbf-pop'), 550);
+      }
+    }
+    requestAnimationFrame(step);
   }
 
-  window.renderIcons && window.renderIcons();
-})();
+  // Apparitions au défilement : révèle progressivement les blocs clés.
+  (function initReveal() {
+    function run() {
+      const set = new Set();
+      // Cartes de chaque grille de contenu + en-têtes de section centrés.
+      document.querySelectorAll('main section .grid > *, main section > .text-center')
+        .forEach(el => set.add(el));
+      document.querySelectorAll('[data-reveal]').forEach(el => set.add(el));
+      const targets = Array.from(set);
+      if (!targets.length) return;
+      if (!('IntersectionObserver' in window)) {
+        targets.forEach(el => el.classList.add('is-visible'));
+        return;
+      }
+      targets.forEach(el => {
+        el.classList.add('reveal');
+        // léger décalage en cascade entre cartes voisines d'une même grille
+        const sibs = el.parentElement ? Array.prototype.indexOf.call(el.parentElement.children, el) : 0;
+        el.style.setProperty('--reveal-delay', Math.min(280, (sibs % 4) * 80) + 'ms');
+      });
+      const io = new IntersectionObserver((entries, obs) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) { e.target.classList.add('is-visible'); obs.unobserve(e.target); }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+      targets.forEach(el => io.observe(el));
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', run);
+    } else { run(); }
+  })();
+
+  (function () {
+    let currentUser = null;
+    let featuredTok = null;
+
+    function updateFeaturedLink() {
+      const link = document.getElementById('feat-link');
+      if (!link || !featuredTok) return;
+      const dest = '/fiche?t=' + encodeURIComponent(featuredTok);
+      if (currentUser) {
+        link.href = dest;
+        link.textContent = 'Ouvrir le dossier complet →';
+      } else {
+        link.href = '/inscription?next=' + encodeURIComponent(dest);
+        link.textContent = 'Créer un compte pour consulter';
+      }
+    }
+
+    function setAvatar(el, u) {
+      if (!el) return;
+      el.textContent = '';
+      if (u.avatar_url) {
+        const img = document.createElement('img');
+        img.src = u.avatar_url;
+        img.alt = u.nom || 'Profil';
+        img.className = 'w-full h-full object-cover';
+        el.appendChild(img);
+      } else {
+        el.textContent = ((u.nom || u.email || 'BF')[0]).toUpperCase();
+      }
+    }
+
+    // Session & navigation dynamique (visiteur vs connecté)
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        const u = d && d.user;
+        currentUser = u || null;
+        updateFeaturedLink();
+        if (!u) return;
+
+        const guestActions = document.getElementById('top-guest-actions');
+        const userWrap = document.getElementById('top-user-wrap');
+        const alertLink = document.getElementById('top-alert-link');
+        const nameEl = document.getElementById('top-user-name');
+        const subEl = document.getElementById('top-user-sub');
+        const avEl = document.getElementById('top-user-avatar');
+        const heroPrimary = document.getElementById('hero-cta-primary');
+        const heroGoogle = document.getElementById('hero-google-btn');
+        const expGuest = document.getElementById('express-auth-guest');
+        const expUser = document.getElementById('express-auth-user');
+        const expTitle = document.getElementById('express-user-title');
+        const expAv = document.getElementById('express-user-av');
+
+        if (guestActions) guestActions.classList.add('hidden');
+        if (userWrap) {
+          userWrap.classList.remove('hidden');
+          userWrap.classList.add('flex');
+        }
+        if (alertLink) alertLink.classList.remove('hidden');
+        if (nameEl) nameEl.textContent = u.nom || u.email || 'Mon compte';
+        if (subEl) subEl.textContent = (u.plan && u.plan.nom) ? ('Offre ' + u.plan.nom) : (u.entreprise || 'Connecté');
+        setAvatar(avEl, u);
+        setAvatar(expAv, u);
+
+        if (heroPrimary) {
+          heroPrimary.href = '/tableau-de-bord';
+          const span = heroPrimary.querySelector('span');
+          if (span) span.textContent = 'Accéder à mon Tableau de bord';
+        }
+        if (heroGoogle) heroGoogle.classList.add('hidden');
+        if (expGuest) expGuest.classList.add('hidden');
+        if (expUser) expUser.classList.remove('hidden');
+        if (expTitle) expTitle.textContent = 'Bon retour, ' + (u.nom || u.email) + ' !';
+
+        // Notifications non lues
+        fetch('/api/notifications?limit=1', { credentials: 'include' })
+          .then(r => r.ok ? r.json() : null)
+          .then(nd => {
+            const badge = document.getElementById('top-alert-badge');
+            const unread = nd && Number(nd.non_lues || nd.unread || 0);
+            if (badge && unread > 0) {
+              badge.textContent = unread > 99 ? '99+' : String(unread);
+              badge.classList.remove('hidden');
+            }
+          }).catch(() => {});
+      })
+      .catch(() => {});
+
+    // Données 100 % dynamiques depuis l'API
+    fetch('/api/stats')
+      .then(r => r.ok ? r.json() : null)
+      .then(s => {
+        if (!s) return;
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        const rAnn = Number(s.total_annonces || 0);
+        const rLots = Number(s.total_lots || 0);
+        const rEnt = Number(s.total_entreprises || 0);
+        const rBul = Number(s.total_bulletins || 0);
+        const nAnn = rAnn.toLocaleString('fr-FR');
+        const nLots = rLots.toLocaleString('fr-FR');
+        const nEnt = rEnt.toLocaleString('fr-FR');
+        const nBul = rBul.toLocaleString('fr-FR');
+
+        // Compteurs animés (comptage progressif jusqu'à la vraie valeur)
+        countUp(document.getElementById('stat-count-markets'), rAnn);
+        countUp(document.getElementById('stat-count-lots'), rLots);
+        countUp(document.getElementById('stat-count-ent'), rEnt);
+        if (s.budget_formate) setTxt('stat-amount-markets', s.budget_formate);
+        setTxt('hero-live-badge', `${nAnn} avis publiés · ${nLots} lots extraits · ${nBul} bulletins DGCMEF en direct`);
+        setTxt('banner-fresh-txt', `Base en direct : ${nAnn} avis officiels · ${nLots} lots · ${nEnt} entreprises suivies`);
+
+        const f = s.featured;
+        if (f) {
+          featuredTok = f.tok || null;
+          setTxt('feat-authority', f.authority || 'AUTORITÉ CONTRACTANTE');
+          setTxt('feat-amount', f.budget_fcfa ? Number(f.budget_fcfa).toLocaleString('fr-FR') + ' FCFA' : 'Budget à consulter');
+          setTxt('feat-objet', f.objet || 'Appel d’offres officiel');
+          setTxt('feat-desc', `Secteur : ${f.secteur || 'Marché public'}${f.date_parution ? ' · Parution ' + f.date_parution : ''}`);
+          const chips = document.getElementById('feat-chips');
+          if (chips) {
+            chips.textContent = '';
+            [
+              f.secteur ? ('Secteur : ' + f.secteur) : null,
+              f.date_limite ? ('Clôture : ' + f.date_limite) : null,
+              'Source officielle DGCMEF'
+            ].filter(Boolean).forEach(txt => {
+              const sp = document.createElement('span');
+              sp.className = 'px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm';
+              sp.textContent = txt;
+              chips.appendChild(sp);
+            });
+          }
+          updateFeaturedLink();
+        }
+      })
+      .catch(() => {});
+  })();
 </script>
 </body>
 </html>

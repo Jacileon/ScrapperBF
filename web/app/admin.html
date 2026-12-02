@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Administration · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+<link rel="stylesheet" href="/assets/saas.css?v=20261202">
 <style>
 .ad-head{margin-bottom:16px}
 .ad-eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--primary);background:var(--primary-light);padding:4px 11px;border-radius:999px}
@@ -28,7 +28,9 @@
 .ad-tab{flex-shrink:0;font-size:13.5px;font-weight:700;padding:9px 14px;border:none;background:none;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
 .ad-tab.active{color:var(--primary);border-bottom-color:var(--primary)}
 .ad-toolbar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-.ad-toolbar input{flex:1;min-width:200px;padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:14px}
+.ad-toolbar input,.ad-toolbar select{padding:10px 13px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:14px}
+.ad-toolbar input{flex:1;min-width:160px}
+@media(max-width:600px){.ad-toolbar input,.ad-toolbar select,.ad-toolbar .button{width:100%;min-width:0}}
 .ad-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
 .ad-table th,.ad-table td{padding:11px 13px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -70,8 +72,8 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
 
 <div class="ad-toast" id="ad-toast"><i data-icon="check" data-size="16"></i><span id="ad-toast-txt">Fait</span></div>
 
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
+<script src="/assets/icons.js?v=20261202"></script>
+<script src="/assets/session.js?v=20261202"></script>
 <script>
 (function(){
   var V=window.VBF, app=document.getElementById('ad-app');
@@ -86,7 +88,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
   function gate(){
     app.innerHTML='<div class="ad-gate"><div class="es-ico"><i data-icon="lock" data-size="28"></i></div>'
       +'<strong>Accès refusé</strong>Cette console est réservée aux administrateurs.'
-      +'<div class="vbf-gate-actions" style="justify-content:center;margin-top:16px"><a class="button" href="dashboard.html">Retour à l’accueil</a></div></div>';
+      +'<div class="vbf-gate-actions" style="justify-content:center;margin-top:16px"><a class="button" href="/tableau-de-bord">Retour à l’accueil</a></div></div>';
     window.renderIcons(app);
   }
 
@@ -112,7 +114,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
   function chip(ic,txt){ return '<span class="ad-chip"><i data-icon="'+ic+'" data-size="13"></i> '+esc(txt)+'</span>'; }
 
   function tabs(){
-    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['support','Support','message-circle']];
+    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['coupons','Coupons','tag'],['messages','Messages','mail'],['support','Support','message-circle']];
     return '<div class="ad-tabs">'+t.map(function(x){ return '<button class="ad-tab'+(ST.tab===x[0]?' active':'')+'" data-tab="'+x[0]+'"><i data-icon="'+x[2]+'" data-size="14"></i> '+x[1]+'</button>'; }).join('')+'</div>';
   }
 
@@ -134,7 +136,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
       var body=document.getElementById('ad-rows');
       if(!rows.length){ body.innerHTML='<tr><td colspan="7" class="ad-empty">Aucun utilisateur.</td></tr>'; return; }
       body.innerHTML=rows.map(function(u){
-        var planSel='<select class="ad-sel" data-plan="'+u.id+'">'+PLANS.map(function(p){return '<option value="'+p+'"'+(u.plan_id===p?' selected':'')+'>'+p+'</option>';}).join('')+'</select>';
+        var planSel='<select class="ad-sel" data-plan="'+esc(u.tok||'')+'">'+PLANS.map(function(p){return '<option value="'+p+'"'+(u.plan_id===p?' selected':'')+'>'+p+'</option>';}).join('')+'</select>';
         var isAdmin=u.role==='admin';
         return '<tr>'
           +'<td><b>'+esc(u.email)+'</b></td>'
@@ -144,29 +146,33 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
           +'<td>'+(u.nb_suivis||0)+'</td>'
           +'<td>'+fdate(u.cree_le)+'</td>'
           +'<td style="display:flex;gap:6px">'
-          +'<button class="ad-ibtn gold" data-role="'+u.id+'" data-cur="'+u.role+'" title="'+(isAdmin?'Rétrograder en user':'Promouvoir admin')+'"><i data-icon="'+(isAdmin?'user':'shield')+'" data-size="15"></i></button>'
-          +'<button class="ad-ibtn danger" data-del="'+u.id+'" data-email="'+esc(u.email)+'" title="Supprimer"><i data-icon="x" data-size="15"></i></button>'
+          +'<button class="ad-ibtn gold" data-role="'+esc(u.tok||'')+'" data-cur="'+u.role+'" title="'+(isAdmin?'Rétrograder en user':'Promouvoir admin')+'"><i data-icon="'+(isAdmin?'user':'shield')+'" data-size="15"></i></button>'
+          +'<button class="ad-ibtn danger" data-del="'+esc(u.tok||'')+'" data-email="'+esc(u.email)+'" title="Supprimer"><i data-icon="x" data-size="15"></i></button>'
           +'</td></tr>';
       }).join('');
       window.renderIcons(body);
       body.querySelectorAll('[data-plan]').forEach(function(sel){ sel.addEventListener('change',function(){
-        V.api('/api/admin/users/'+this.getAttribute('data-plan'),{method:'PATCH',body:{plan_id:this.value}}).then(function(){ toast('Offre mise à jour'); loadStats(); }).catch(err); }); });
+        V.api('/api/admin/users/'+encodeURIComponent(this.getAttribute('data-plan')),{method:'PATCH',body:{plan_id:this.value}}).then(function(){ toast('Offre mise à jour'); loadStats(); }).catch(err); }); });
       body.querySelectorAll('[data-role]').forEach(function(b){ b.addEventListener('click',function(){
         var next=this.getAttribute('data-cur')==='admin'?'user':'admin';
-        V.api('/api/admin/users/'+this.getAttribute('data-role'),{method:'PATCH',body:{role:next}}).then(function(){ toast('Rôle mis à jour'); loadUsers(); loadStats(); }).catch(err); }); });
+        V.api('/api/admin/users/'+encodeURIComponent(this.getAttribute('data-role')),{method:'PATCH',body:{role:next}}).then(function(){ toast('Rôle mis à jour'); loadUsers(); loadStats(); }).catch(err); }); });
       body.querySelectorAll('[data-del]').forEach(function(b){ b.addEventListener('click',function(){
-        if(!confirm('Supprimer définitivement '+this.getAttribute('data-email')+' et toutes ses données ?')) return;
-        V.api('/api/admin/users/'+this.getAttribute('data-del'),{method:'DELETE'}).then(function(){ toast('Utilisateur supprimé'); loadUsers(); loadStats(); }).catch(err); }); });
+        var delId=this.getAttribute('data-del'), email=this.getAttribute('data-email');
+        VBF.confirm('Supprimer définitivement '+email+' et toutes ses données ?',{title:'Suppression utilisateur',danger:true,okText:'Supprimer'}).then(function(ok){
+          if(!ok) return;
+          V.api('/api/admin/users/'+encodeURIComponent(delId),{method:'DELETE'}).then(function(){ toast('Utilisateur supprimé'); loadUsers(); loadStats(); }).catch(err);
+        });
+      }); });
     }).catch(err);
   }
 
   // ---- Abonnements ----
   function renderSubs(){
-    app.querySelector('#ad-body').innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>#</th><th>Email</th><th>Offre</th><th>Statut</th><th>Cycle</th><th>Début</th><th>Fin</th></tr></thead><tbody id="ad-rows"><tr><td colspan="7" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
+    app.querySelector('#ad-body').innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Réf</th><th>Email</th><th>Offre</th><th>Statut</th><th>Cycle</th><th>Début</th><th>Fin</th></tr></thead><tbody id="ad-rows"><tr><td colspan="7" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
     V.api('/api/admin/subscriptions').then(function(d){
       var rows=d.results||[], body=document.getElementById('ad-rows');
       body.innerHTML=rows.length?rows.map(function(s){
-        return '<tr><td>'+s.id+'</td><td>'+esc(s.email||'—')+'</td><td>'+planBadge(s.plan_id)+'</td><td>'+statutBadge(s.statut)+'</td><td>'+esc(s.cycle||'—')+'</td><td>'+fdate(s.debut)+'</td><td>'+fdate(s.fin)+'</td></tr>';
+        return '<tr><td><code>'+esc((s.tok||'').slice(0,10))+'</code></td><td>'+esc(s.email||'—')+'</td><td>'+planBadge(s.plan_id)+'</td><td>'+statutBadge(s.statut)+'</td><td>'+esc(s.cycle||'—')+'</td><td>'+fdate(s.debut)+'</td><td>'+fdate(s.fin)+'</td></tr>';
       }).join(''):'<tr><td colspan="7" class="ad-empty">Aucun abonnement.</td></tr>';
       window.renderIcons(body);
     }).catch(err);
@@ -174,16 +180,16 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
 
   // ---- Paiements ----
   function renderPay(){
-    app.querySelector('#ad-body').innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>#</th><th>Email</th><th>Offre</th><th>Montant</th><th>Fournisseur</th><th>Statut</th><th>Date</th><th>Action</th></tr></thead><tbody id="ad-rows"><tr><td colspan="8" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
+    app.querySelector('#ad-body').innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Réf</th><th>Email</th><th>Offre</th><th>Montant</th><th>Fournisseur</th><th>Statut</th><th>Date</th><th>Action</th></tr></thead><tbody id="ad-rows"><tr><td colspan="8" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
     V.api('/api/admin/payments').then(function(d){
       var rows=d.results||[], body=document.getElementById('ad-rows');
       body.innerHTML=rows.length?rows.map(function(p){
-        var sel='<select class="ad-sel" data-pay="'+p.id+'">'+['pending','paye','echec','annule'].map(function(st){return '<option value="'+st+'"'+(p.statut===st?' selected':'')+'>'+st+'</option>';}).join('')+'</select>';
-        return '<tr><td>'+p.id+'</td><td>'+esc(p.email||'—')+'</td><td>'+planBadge(p.plan_id||'—')+'</td><td><b>'+fcfa(p.montant_fcfa)+'</b></td><td>'+esc(p.provider||'—')+(p.operateur?' · '+esc(p.operateur):'')+'</td><td>'+statutBadge(p.statut)+'</td><td>'+fdate(p.cree_le)+'</td><td>'+sel+'</td></tr>';
+        var sel='<select class="ad-sel" data-pay="'+esc(p.tok||'')+'">'+['pending','paye','echec','annule'].map(function(st){return '<option value="'+st+'"'+(p.statut===st?' selected':'')+'>'+st+'</option>';}).join('')+'</select>';
+        return '<tr><td><code>'+esc((p.tok||'').slice(0,10))+'</code></td><td>'+esc(p.email||'—')+'</td><td>'+planBadge(p.plan_id||'—')+'</td><td><b>'+fcfa(p.montant_fcfa)+'</b></td><td>'+esc(p.provider||'—')+(p.operateur?' · '+esc(p.operateur):'')+'</td><td>'+statutBadge(p.statut)+'</td><td>'+fdate(p.cree_le)+'</td><td>'+sel+'</td></tr>';
       }).join(''):'<tr><td colspan="8" class="ad-empty">Aucun paiement.</td></tr>';
       window.renderIcons(body);
       body.querySelectorAll('[data-pay]').forEach(function(s){ s.addEventListener('change',function(){
-        V.api('/api/admin/payments/'+this.getAttribute('data-pay'),{method:'PATCH',body:{statut:this.value}}).then(function(){ toast('Paiement mis à jour'); loadStats(); }).catch(err); }); });
+        V.api('/api/admin/payments/'+encodeURIComponent(this.getAttribute('data-pay')),{method:'PATCH',body:{statut:this.value}}).then(function(){ toast('Paiement mis à jour'); loadStats(); }).catch(err); }); });
     }).catch(err);
   }
 
@@ -193,17 +199,110 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     V.api('/api/support/tickets').then(function(d){
       var rows=d.results||[], box=document.getElementById('ad-tickets');
       if(!rows.length){ box.innerHTML='<div class="ad-empty">Aucun ticket de support.</div>'; return; }
-      box.innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>#</th><th>Sujet</th><th>Utilisateur</th><th>Catégorie</th><th>Statut</th><th>Messages</th><th>Màj</th></tr></thead><tbody>'
-        +rows.map(function(t){ return '<tr><td>'+t.id+'</td><td><b>'+esc(t.sujet)+'</b></td><td>'+esc(t.user_email||'—')+'</td><td>'+esc(t.categorie||'—')+'</td><td>'+statutBadge(t.statut)+'</td><td>'+((t.messages||[]).length)+'</td><td>'+fdate(t.maj_le)+'</td></tr>'; }).join('')
+      box.innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Réf</th><th>Sujet</th><th>Utilisateur</th><th>Catégorie</th><th>Statut</th><th>Messages</th><th>Màj</th><th>Actions</th></tr></thead><tbody>'
+        +rows.map(function(t){
+          var ref=esc(t.tok||t.id);
+          return '<tr><td><code>'+esc((t.tok||'').slice(0,10))+'</code></td><td><b>'+esc(t.sujet)+'</b></td><td>'+esc(t.user_email||'—')+'</td><td>'+esc(t.categorie||'—')+'</td><td>'+statutBadge(t.statut)+'</td><td>'+((t.messages||[]).length)+'</td><td>'+fdate(t.maj_le)+'</td><td><button class="button secondary-button" style="padding:4px 8px;font-size:12px" data-reply-tk="'+ref+'">Répondre</button> <button class="button secondary-button" style="padding:4px 8px;font-size:12px" data-close-tk="'+ref+'">Fermer</button></td></tr>';
+        }).join('')
         +'</tbody></table></div>';
+      box.querySelectorAll('[data-reply-tk]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var ref=this.getAttribute('data-reply-tk');
+          VBF.prompt('Réponse au ticket :',{title:'Répondre au ticket',multiline:true,placeholder:'Saisissez votre réponse…',okText:'Envoyer'}).then(function(msg){
+            if(!msg || !msg.trim()) return;
+            VBF.api('/api/support/tickets/'+encodeURIComponent(ref)+'/reply',{method:'POST',body:JSON.stringify({message:msg.trim()})})
+              .then(function(){ VBF.toast('Réponse envoyée'); renderSupport(); })
+              .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
+          });
+        });
+      });
+      box.querySelectorAll('[data-close-tk]').forEach(function(b){
+        b.addEventListener('click',function(){
+          var ref=this.getAttribute('data-close-tk');
+          VBF.api('/api/support/tickets/'+encodeURIComponent(ref)+'/status',{method:'PATCH',body:JSON.stringify({statut:'resolu'})})
+            .then(function(){ VBF.toast('Ticket résolu'); renderSupport(); })
+            .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
+        });
+      });
       window.renderIcons(box);
     }).catch(function(){ document.getElementById('ad-tickets').innerHTML='<div class="ad-empty">Support indisponible.</div>'; });
+  }
+
+  function renderCoupons(){
+    var form='<div class="ad-toolbar" style="flex-wrap:wrap;gap:8px">'
+      +'<input id="cp-code" placeholder="Code (ex: PROMO20)" style="width:150px">'
+      +'<select id="cp-type"><option value="pourcent">Pourcentage (%)</option><option value="montant">Montant (FCFA)</option></select>'
+      +'<input id="cp-val" type="number" placeholder="Valeur" style="width:100px">'
+      +'<input id="cp-max" type="number" placeholder="Max util. (0=∞)" style="width:120px">'
+      +'<button class="button primary-button" id="cp-add">Créer coupon</button>'
+      +'</div><div id="ad-coupons"><div class="ad-empty">Chargement…</div></div>';
+    app.querySelector('#ad-body').innerHTML=form;
+    document.getElementById('cp-add').addEventListener('click',function(){
+      var code=document.getElementById('cp-code').value.trim();
+      var type_remise=document.getElementById('cp-type').value;
+      var valeur=parseInt(document.getElementById('cp-val').value,10)||0;
+      var max_utilisations=parseInt(document.getElementById('cp-max').value,10)||0;
+      VBF.api('/api/admin/coupons',{method:'POST',body:JSON.stringify({code:code,type_remise:type_remise,valeur:valeur,max_utilisations:max_utilisations})})
+        .then(function(){ VBF.toast('Coupon créé'); renderCoupons(); })
+        .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
+    });
+    VBF.api('/api/admin/coupons').then(function(res){
+      var rows=res.results||[];
+      var box=document.getElementById('ad-coupons');
+      if(!rows.length){ box.innerHTML='<div class="ad-empty">Aucun coupon.</div>'; return; }
+      box.innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Code</th><th>Remise</th><th>Utilisations</th><th>Statut</th><th>Actions</th></tr></thead><tbody>'
+        +rows.map(function(c){
+          var rem=c.type_remise==='pourcent'?(c.valeur+'%'):(c.valeur.toLocaleString('fr-FR')+' FCFA');
+          var st=c.actif?'<span class="ad-badge paye">Actif</span>':'<span class="ad-badge echec">Inactif</span>';
+          return '<tr><td><code>'+esc(c.code)+'</code></td><td><b>'+esc(rem)+'</b></td><td>'+c.utilisations+' / '+(c.max_utilisations||'∞')+'</td><td>'+st+'</td><td><button class="button secondary-button" style="padding:4px 8px;font-size:12px" data-tog-cp="'+c.id+'" data-act="'+(c.actif?0:1)+'">'+(c.actif?'Désactiver':'Activer')+'</button> <button class="button secondary-button" style="padding:4px 8px;font-size:12px" data-del-cp="'+c.id+'">Suppr.</button></td></tr>';
+        }).join('')+'</tbody></table></div>';
+      box.querySelectorAll('[data-tog-cp]').forEach(function(b){
+        b.addEventListener('click',function(){
+          VBF.api('/api/admin/coupons/'+this.getAttribute('data-tog-cp'),{method:'PATCH',body:JSON.stringify({actif:this.getAttribute('data-act')==='1'})})
+            .then(function(){ renderCoupons(); });
+        });
+      });
+      box.querySelectorAll('[data-del-cp]').forEach(function(b){
+        b.addEventListener('click',function(){
+          VBF.api('/api/admin/coupons/'+this.getAttribute('data-del-cp'),{method:'DELETE'})
+            .then(function(){ VBF.toast('Coupon supprimé'); renderCoupons(); });
+        });
+      });
+    });
+  }
+
+  function renderMessages(){
+    var form='<div class="ad-toolbar" style="flex-wrap:wrap;gap:8px">'
+      +'<input id="msg-uid" type="number" placeholder="ID user (vide = tous)" style="width:160px">'
+      +'<input id="msg-titre" placeholder="Titre du message" style="width:220px">'
+      +'<input id="msg-body" placeholder="Contenu du message…" style="flex:1;min-width:220px">'
+      +'<button class="button primary-button" id="msg-send">Envoyer</button>'
+      +'</div><div id="ad-msgs"><div class="ad-empty">Chargement…</div></div>';
+    app.querySelector('#ad-body').innerHTML=form;
+    document.getElementById('msg-send').addEventListener('click',function(){
+      var uid=parseInt(document.getElementById('msg-uid').value,10)||null;
+      var titre=document.getElementById('msg-titre').value.trim();
+      var message=document.getElementById('msg-body').value.trim();
+      VBF.api('/api/admin/messages',{method:'POST',body:JSON.stringify({user_id:uid,titre:titre,message:message})})
+        .then(function(r){ VBF.toast('Message envoyé ('+(r.sent||1)+' destinataire(s))'); renderMessages(); })
+        .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
+    });
+    VBF.api('/api/admin/messages?limit=50').then(function(res){
+      var rows=res.results||[];
+      var box=document.getElementById('ad-msgs');
+      if(!rows.length){ box.innerHTML='<div class="ad-empty">Aucun message envoyé.</div>'; return; }
+      box.innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Destinataire</th><th>Titre</th><th>Message</th><th>Date</th></tr></thead><tbody>'
+        +rows.map(function(m){ return '<tr><td>'+esc(m.user_email||('User #'+m.user_id))+'</td><td><b>'+esc(m.titre)+'</b></td><td>'+esc((m.message||'').slice(0,90))+'</td><td>'+fdate(m.cree_le)+'</td></tr>'; }).join('')
+        +'</tbody></table></div>';
+    });
   }
 
   function renderTab(){
     if(ST.tab==='users') renderUsers();
     else if(ST.tab==='subs') renderSubs();
     else if(ST.tab==='pay') renderPay();
+    else if(ST.tab==='coupons') renderCoupons();
+    else if(ST.tab==='messages') renderMessages();
     else renderSupport();
   }
 
@@ -217,12 +316,12 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
   function err(e){ toast((e&&e.data&&e.data.detail)|| 'Action impossible'); }
 
   V.me().then(function(u){
-    if(!u){ location.href='login.html?next=admin.html'; return; }
+    if(!u){ location.href='/connexion'; return; }
     if((u.role||'user')!=='admin'){ gate(); return; }
     V.api('/api/admin/stats').then(function(s){ ST.stats=s; shell(); }).catch(function(){ shell(); });
   });
 })();
 </script>
-<script src="assets/shell.js"></script>
+<script src="/assets/shell.js?v=20261202"></script>
 </body>
 </html>

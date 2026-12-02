@@ -9,16 +9,21 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend import intelligence
 from backend.db import get_db
+from backend.deps import require_user, resolve_opaque_str
 
 router = APIRouter(prefix="/api/intel", tags=["intelligence"])
 
 
 @router.get("/autorite")
-def get_autorite(nom: str = Query(..., min_length=2)):
+def get_autorite(
+    t: str = Query(..., min_length=4),
+    user: dict = Depends(require_user),
+):
+    nom = resolve_opaque_str(t, "aut", "Autorité inconnue.")
     conn = get_db()
     try:
         data = intelligence.autorite_intel(conn, nom)
@@ -30,7 +35,11 @@ def get_autorite(nom: str = Query(..., min_length=2)):
 
 
 @router.get("/prix")
-def get_prix(secteur: str = Query(..., min_length=2), type_marche: Optional[str] = Query(None)):
+def get_prix(
+    secteur: str = Query(..., min_length=2),
+    type_marche: Optional[str] = Query(None),
+    user: dict = Depends(require_user),
+):
     conn = get_db()
     try:
         return intelligence.prix_intel(conn, secteur, type_marche)
@@ -39,7 +48,7 @@ def get_prix(secteur: str = Query(..., min_length=2), type_marche: Optional[str]
 
 
 @router.get("/tendances")
-def get_tendances():
+def get_tendances(user: dict = Depends(require_user)):
     conn = get_db()
     try:
         return intelligence.tendances(conn)
@@ -48,7 +57,10 @@ def get_tendances():
 
 
 @router.get("/predictions")
-def get_predictions(limit: int = Query(30, ge=1, le=100)):
+def get_predictions(
+    limit: int = Query(30, ge=1, le=100),
+    user: dict = Depends(require_user),
+):
     conn = get_db()
     try:
         return intelligence.predictions(conn, limit)

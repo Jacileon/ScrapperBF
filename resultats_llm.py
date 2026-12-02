@@ -47,6 +47,7 @@ RESULTATS_SCHEMA = {
     "properties": {
         "autorite_contractante": {"type": ["string", "null"], "description": "Nom de l'émetteur (barre noire)"},
         "reference": {"type": ["string", "null"], "description": "N° du dossier / de l'appel, tel qu'écrit"},
+        "reference_avis_publication": {"type": ["string", "null"], "description": "Ex: Revue des marchés publics N°4471 du 21/08/2026 ou Quotidien N°4481"},
         "objet": {"type": ["string", "null"], "description": "Objet global du marché"},
         "financement": {"type": ["string", "null"]},
         "date_depouillement": {"type": ["string", "null"], "description": "Date de dépouillement des offres"},
@@ -66,11 +67,13 @@ RESULTATS_SCHEMA = {
                     "numero": {"type": ["integer", "null"]},
                     "intitule": {"type": ["string", "null"], "description": "Libellé du lot (bande orange « Lot N : … »)"},
                     "nombre_plis_recus": {"type": ["integer", "null"], "description": "Nombre de plis reçus pour ce lot"},
-                    "budget_lot": _montant_pair("Montant / Budget prévisionnel du lot"),
-                    "moyenne_offres": {"type": ["string", "null"], "description": "Moyenne des offres financières des soumissionnaires"},
-                    "borne_anormalement_basse": {"type": ["string", "null"], "description": "Borne inférieure / Borne anormalement basse"},
-                    "seuil_tolerance_5pct": {"type": ["string", "null"], "description": "Seuil de tolérance (5% ou autre)"},
-                    "borne_anormalement_elevee": {"type": ["string", "null"], "description": "Borne supérieure / Borne anormalement élevée"},
+                    "budget_lot": _montant_pair("Montant / Budget prévisionnel du lot (Enveloppe E)"),
+                    "moyenne_offres_p": {"type": ["string", "null"], "description": "Moyenne arithmétique des offres financières (P)"},
+                    "moyenne_ponderee_m": {"type": ["string", "null"], "description": "Moyenne pondérée M = 0,6*E + 0,4*P"},
+                    "moyenne_offres": {"type": ["string", "null"], "description": "Moyenne M ou P principale affichée"},
+                    "borne_anormalement_basse": {"type": ["string", "null"], "description": "Borne inférieure / anormalement basse (0,85*M)"},
+                    "seuil_tolerance_5pct": {"type": ["string", "null"], "description": "Seuil de tolérance 5% (0,95 * Borne inférieure)"},
+                    "borne_anormalement_elevee": {"type": ["string", "null"], "description": "Borne supérieure / anormalement élevée (1,15*M ou 115% M)"},
                     "soumissionnaires": {
                         "type": "array",
                         "items": {
@@ -87,9 +90,25 @@ RESULTATS_SCHEMA = {
                                 "montant_lu_ttc": _montant_pair("Montant lu TTC (min et max si commandes)"),
                                 "montant_corrige_ttc": _montant_pair("Montant corrigé TTC (min et max si commandes)"),
                                 "conformite": {"type": ["string", "null"], "description": "conforme | non conforme | non recevable | …"},
-                                "classement": {"type": ["string", "null"], "description": "1er | 2ème | Non classé | …"},
+                                "classement": {"type": ["string", "null"], "description": "1er | 2ème | 3ème | Non classé | Retenu | Non retenu…"},
                                 "categorie_rejet": {"type": ["string", "null"], "description": "OFFRE_ANORMALEMENT_BASSE | TECHNIQUE | ADMINISTRATIF | FINANCIER | null"},
-                                "observations": {"type": ["string", "null"], "description": "Motif de rejet, écart arithmétique ou observation recopiée fidèlement"},
+                                "observations": {"type": ["string", "null"], "description": "Motif de rejet, écart arithmétique ou observation recopiée fidèlement (ex: 'Retenu', 'Non retenu')"},
+                                "criteres_evaluation": {
+                                    "anyOf": [
+                                        {
+                                            "type": "object",
+                                            "properties": {
+                                                "experience_annees": {"type": ["string", "null"]},
+                                                "nb_references_similaires": {"type": ["integer", "null"]},
+                                                "domaine": {"type": ["string", "null"]},
+                                                "qualifications": {"type": ["string", "null"]},
+                                                "pays": {"type": ["string", "null"]},
+                                                "justification_classement": {"type": ["string", "null"]},
+                                            }
+                                        },
+                                        {"type": "null"}
+                                    ]
+                                },
                             },
                         },
                     },
@@ -135,19 +154,26 @@ STRUCTURE À RECONSTRUIRE (impérative) :
      * "decision_arcop_ref" (ex: décision ARCOP suite à recours ou contentieux)
      * "est_rectificatif" : true si mention "synthèse rectificative" ou "erratum"
      * "nombre_plis_recus" (ex: 6 ou 02)
-     * "budget_lot" : minimum et maximum (si marché à commandes) ou montant forfaitaire
-     * "moyenne_offres" (ex: "57 994 640")
-     * "borne_anormalement_basse" / "borne_inferieure" (ex: "49 507 278")
-     * "seuil_tolerance_5pct" (ex: "47 031 914")
-     * "borne_anormalement_elevee" / "borne_superieure"
-3. Pour CHAQUE lot, le tableau liste les SOUMISSIONNAIRES. Les colonnes sont :
-     - Soumissionnaire (nom complet de l'entreprise ou groupement ou personne physique)
+     * "budget_lot" : minimum et maximum (E = Montant prévisionnel / Enveloppe disponible)
+     * "moyenne_offres_p" : Moyenne arithmétique des offres (P)
+     * "moyenne_ponderee_m" : Moyenne pondérée M = 0,6*E + 0,4*P (note : ne jamais confondre P, M et E !)
+     * "moyenne_offres" : renseigne M (ou P si M absent)
+     * "borne_anormalement_basse" / "0,85 M" (ex: "84 315 112")
+     * "seuil_tolerance_5pct" / "Seuil de tolérance de 5% = 0,95 * BI" (ex: "80 099 356")
+     * "borne_anormalement_elevee" / "1,15 M" ou "115% M"
+     * "reference_avis_publication" : N° et date de la Revue/Quotidien où l'avis initial a été publié
+3. Pour CHAQUE lot, le tableau liste les SOUMISSIONNAIRES. Les colonnes peuvent être :
+     - Soumissionnaire (nom complet, sigle, groupement, pays)
      - Coordonnées : IFU, RCCM, Téléphone, Email, BP si mentionnés dans la case
      - "est_groupement" : true si groupement de plusieurs entreprises
      - "score_technique" : note technique sur 100 si marché de consultants/prestations
-     - « Montant lu » : décomposé en HTVA (Minimum ET Maximum si marché à commandes) ET TTC (Minimum ET Maximum)
-     - « Montant corrigé » : décomposé en HTVA (Minimum ET Maximum) ET TTC (Minimum ET Maximum)
-     - Classement / Rang (1er, 2ème, Non classé, etc.)
+     - Tableaux travaux/fournitures (4 ou 8 colonnes) :
+       * « Montant lu » : HTVA (min/max) ET TTC (min/max). ATTENTION : NE RECOPIE JAMAIS le montant HTVA dans TTC si la colonne TTC vaut « -- » ou est vide !
+       * « Montant corrigé » : HTVA (min/max) ET TTC (min/max). Recopie null si « -- ».
+     - Tableaux Manifestations d'intérêt (consultants) :
+       * Extrais dans "criteres_evaluation" : experience_annees, nb_references_similaires (nombre entier, ex: 40 vs 29 vs 19), domaine, qualifications, pays, et justification_classement.
+       * Préserve scrupuleusement Observations : ne transforme JAMAIS « Non retenu » en « Retenu » !
+     - Classement / Rang (1er, 2ème, 3ème, Non classé, etc.)
      - "categorie_rejet" : OFFRE_ANORMALEMENT_BASSE | TECHNIQUE | ADMINISTRATIF | FINANCIER | null
      - Observations (conformité + motif précis de rejet ou conformité)
    Beaucoup de cellules valent « -- » (non renseigné) : recopie-les en null.

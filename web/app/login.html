@@ -1,59 +1,67 @@
 <!doctype html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connexion · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion · VEILLE BF</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/app.css?v=20261202">
+  <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+  <link rel="stylesheet" href="/assets/saas.css?v=20261202">
 </head>
+
 <body>
-<div class="auth-shell">
-  <aside class="auth-aside">
-    <a class="brand" href="pricing.html"><img src="assets/logo.svg" alt=""> VEILLE BF</a>
-    <div>
-      <h2>La veille des marchés publics du Burkina Faso, en un coup d'œil.</h2>
-      <p>Tous les appels d'offres et demandes de prix de la DGCMEF, triés par secteur et prêts à lire.</p>
-      <ul>
-        <li><i data-icon="check" data-size="18"></i> Recherche instantanée dans tous les marchés</li>
-        <li><i data-icon="check" data-size="18"></i> Alertes et export pour l'offre Pro</li>
-        <li><i data-icon="check" data-size="18"></i> Résultats d'attribution et entreprises soumissionnaires</li>
-      </ul>
-    </div>
-    <span class="foot">© 2026 Veille BF · Données publiques DGCMEF</span>
-  </aside>
+  <div class="auth-shell">
+    <aside class="auth-aside">
+      <a class="brand" href="/accueil"><img src="/assets/logo.svg" alt=""> VEILLE BF</a>
+      <div>
+        <h2>La veille des marchés publics du Burkina Faso, en un coup d'œil.</h2>
+        <p>Tous les appels d'offres et demandes de prix de la DGCMEF, triés par secteur et prêts à lire.</p>
+        <ul>
+          <li><i data-icon="check" data-size="18"></i> Recherche instantanée dans tous les marchés</li>
+          <li><i data-icon="check" data-size="18"></i> Alertes et export pour l'offre Pro</li>
+          <li><i data-icon="check" data-size="18"></i> Résultats d'attribution et entreprises soumissionnaires</li>
+        </ul>
+      </div>
+      <span class="foot">© 2026 Veille BF · Données publiques DGCMEF</span>
+    </aside>
 
-  <main class="auth-main">
-    <div class="auth-card">
-      <h1>Connexion</h1>
-      <p class="sub">Accédez à votre espace de veille.</p>
+    <main class="auth-main">
+      <div class="auth-card">
+        <h1>Connexion</h1>
+        <p class="sub">Accédez à votre espace de veille.</p>
 
-      <div class="alert success" data-already hidden>Vous êtes déjà connecté. <a class="link" href="dashboard.html">Aller au tableau de bord</a></div>
+        <div class="alert success" data-already hidden>Vous êtes déjà connecté. <a class="link"
+            href="/tableau-de-bord">Aller au tableau de bord</a></div>
 
-      <form class="auth-form" data-auth="login" novalidate>
-        <div class="alert error" data-error hidden></div>
-        <div class="field">
-          <label for="email">Adresse email</label>
-          <input id="email" name="email" type="email" autocomplete="email" required placeholder="vous@entreprise.bf">
-        </div>
-        <div class="field">
-          <label for="password">Mot de passe</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••">
-          <a class="link hint" href="forgot-password.html">Mot de passe oublié ?</a>
-        </div>
-        <button class="button full lg" type="submit">Se connecter</button>
-      </form>
+        <button type="button" class="auth-google-btn" data-google-auth>
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#EA4335"
+              d="M12 10.2v3.9h5.5c-.24 1.25-.98 2.31-2.08 3.02l3.36 2.61c1.96-1.81 3.09-4.47 3.09-7.63 0-.74-.07-1.45-.19-2.13H12z" />
+            <path fill="#34A853"
+              d="M12 22c2.81 0 5.17-.93 6.89-2.53l-3.36-2.61c-.93.62-2.12.99-3.53.99-2.71 0-5.01-1.83-5.83-4.29H2.7v2.7A10.4 10.4 0 0 0 12 22z" />
+            <path fill="#FBBC05"
+              d="M6.17 13.56A6.24 6.24 0 0 1 5.84 11.6c0-.68.12-1.34.33-1.96v-2.7H2.7A10.4 10.4 0 0 0 1.6 11.6c0 1.68.4 3.27 1.1 4.66l3.47-2.7z" />
+            <path fill="#4285F4"
+              d="M12 5.35c1.53 0 2.9.53 3.98 1.56l2.98-2.98C17.16 2.25 14.8 1.2 12 1.2A10.4 10.4 0 0 0 2.7 6.94l3.47 2.7c.82-2.46 3.12-4.29 5.83-4.29z" />
+          </svg>
+          <span>Continuer avec Google</span>
+        </button>
+        <p class="hint" style="text-align:center;margin-top:12px">Connexion sécurisée par Google uniquement.</p>
 
-      <p class="auth-switch">Pas encore de compte ? <a class="link" href="register.html">Créer un compte gratuit</a></p>
-    </div>
-  </main>
-</div>
+        <p class="auth-switch">Pas encore de compte ? <a class="link" href="/inscription">Créer un compte gratuit</a>
+        </p>
+      </div>
+    </main>
+  </div>
 
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
-<script src="assets/auth.js"></script>
-<script>window.renderIcons && window.renderIcons();</script>
+  <script src="/assets/icons.js?v=20261202"></script>
+  <script src="/assets/session.js?v=20261202"></script>
+  <script src="/assets/auth.js?v=20261202"></script>
+  <script>
+    window.renderIcons && window.renderIcons();
+  </script>
 </body>
+
 </html>

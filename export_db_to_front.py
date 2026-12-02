@@ -19,18 +19,85 @@ DB_PATH = Path("marches_publics_burkina.db")
 OUTPUT_JS = Path("web/app/assets/data.js")
 OUTPUT_JSON = Path("web/app/assets/data.json")
 
-def parse_date_to_iso(date_str: str) -> str:
-    """Convertit 'JJ/MM/AAAA' en 'AAAA-MM-JJ'"""
+MOIS_FR = {
+    "janvier": 1, "janv": 1, "fevrier": 2, "février": 2, "fevr": 2, "févr": 2,
+    "mars": 3, "avril": 4, "avr": 4, "mai": 5, "juin": 6, "juillet": 7, "juil": 7,
+    "aout": 8, "août": 8, "septembre": 9, "sept": 9, "octobre": 10, "oct": 10,
+    "novembre": 11, "nov": 11, "decembre": 12, "décembre": 12, "dec": 12, "déc": 12
+}
+
+def parse_date_to_iso(date_str: str) -> str | None:
+    """Convertit n'importe quelle date (JJ/MM/AAAA, AAAA-MM-JJ ou texte '20 novembre 2026') en 'AAAA-MM-JJ'"""
     if not date_str:
         return None
-    m = re.search(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})', date_str)
+    s = str(date_str).strip()
+    if s.lower() in ["null", "none", "n/a", "—", "-", "non précisée"]:
+        return None
+
+    # Si plusieurs dates séparées par |, on prend la plus récente (délai prolongé)
+    if "|" in s:
+        candidates = [parse_date_to_iso(p) for p in s.split("|")]
+        valid = [c for c in candidates if c]
+        if valid:
+            return max(valid)
+
+    # 1. Format numérique standard : JJ/MM/AAAA ou JJ-MM-AAAA
+    m = re.search(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})', s)
     if m:
         j, mth, a = m.groups()
         try:
-            return f"{a}-{int(mth):02d}-{int(j):02d}"
-        except:
-            return None
+            return f"{int(a):04d}-{int(mth):02d}-{int(j):02d}"
+        except Exception:
+            pass
+
+    # 2. Format ISO standard : AAAA-MM-JJ
+    m_iso = re.search(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s)
+    if m_iso:
+        a, mth, j = m_iso.groups()
+        try:
+            return f"{int(a):04d}-{int(mth):02d}-{int(j):02d}"
+        except Exception:
+            pass
+
+    # 3. Format texte français : ex: "Vendredi 20 novembre 2026", "29 octobre 2026", "04 mars 2024"
+    clean_s = s.lower().replace("é", "e").replace("û", "u")
+    pattern = r'(\d{1,2})\s+([a-z]+)\s+(\d{4})'
+    m_txt = re.search(pattern, clean_s)
+    if m_txt:
+        j, mois_str, a = m_txt.groups()
+        m_num = MOIS_FR.get(mois_str) or MOIS_FR.get(mois_str[:4]) or MOIS_FR.get(mois_str[:3])
+        if m_num:
+            try:
+                return f"{int(a):04d}-{int(m_num):02d}-{int(j):02d}"
+            except Exception:
+                pass
+
     return None
+
+def normalize_time(time_str: str) -> tuple[str, str]:
+    """
+    Normalise l'horodatage en format burkinabè officiel 'HH:MM TU' et format ISO 'HH:MM:00Z'.
+    09:00 TU par défaut (heure réglementaire standard DGCMEF).
+    """
+    if not time_str or str(time_str).strip().lower() in ["null", "none", "n/a", ""]:
+        return ("09:00 TU", "09:00:00Z")
+    s = str(time_str).strip()
+    if "|" in s:
+        s = s.split("|")[0].strip()
+
+    # Détecter HH:MM ou HHhMM
+    m = re.search(r'(\d{1,2})\s*[:hH]\s*(\d{2})', s)
+    if m:
+        hh = int(m.group(1))
+        mm = int(m.group(2))
+        return (f"{hh:02d}:{mm:02d} TU", f"{hh:02d}:{mm:02d}:00Z")
+
+    m_h = re.search(r'(\d{1,2})\s*(?:h|heures?)', s, re.IGNORECASE)
+    if m_h:
+        hh = int(m_h.group(1))
+        return (f"{hh:02d}:00 TU", f"{hh:02d}:00:00Z")
+
+    return ("09:00 TU", "09:00:00Z")
 
 def detect_type_code(type_proc: str) -> tuple:
     if not type_proc:
@@ -90,12 +157,22 @@ def format_amount(amount):
         return f"{round(amount / 1_000_000, 1)} M FCFA".replace(".", ",")
     return f"{amount:,} FCFA".replace(",", " ")
 
-def export_data():
-    if not DB_PATH.exists():
-        print(f"[!] Erreur: Base {DB_PATH} introuvable.")
-        return
+def _tok(kind: str, val: str | None) -> str | None:
+    if not val:
+        return None
+    try:
+        from backend.security import encode_opaque_id
+        return encode_opaque_id(kind, val)
+    except Exception:
+        return None
 
-    conn = sqlite3.connect(DB_PATH)
+
+def build_bootstrap_payload(db_path: Path = DB_PATH) -> dict:
+    """Construit dynamiquement le payload complet (marchés, communiqués, stats, autorités) depuis la base."""
+    if not db_path.exists():
+        return {"markets": [], "communiques": [], "authorities": [], "bulletins": [], "stats": {}, "sectors": [], "ready": False}
+
+    conn = sqlite3.connect(db_path, timeout=15)
     conn.row_factory = sqlite3.Row
     c = conn.cursor()
 
@@ -142,13 +219,42 @@ def export_data():
         type_code, type_label = detect_type_code(r["type_procedure"])
         region = detect_region(r["autorite_contractante"], r["objet_marche"])
         sector = r["secteur_activite"] or "Services Généraux & Divers"
+        # Correction automatique si un marché d'eau/barrage a hérité de Sécurité
+        obj_lower = (r["objet_marche"] or "").lower()
+        if "sécurité" in sector.lower() and any(w in obj_lower for w in ["barrage", "eau", "forage", "hydraulique"]):
+            sector = "Eau, Forages & Assainissement"
         
-        deadline_iso = parse_date_to_iso(r["date_limite_depot"]) or "2026-12-31"
-        pub_iso = parse_date_to_iso(r["date_parution"]) or "2026-11-01"
+        deadline_iso = parse_date_to_iso(r["date_limite_depot"])
+        pub_iso = parse_date_to_iso(r["date_parution"])
+        time_display, time_iso = normalize_time(r["heure_limite_depot"])
+        deadline_full = f"{deadline_iso}T{time_iso}" if deadline_iso else None
+
+        # Calcul du délai de soumission (délai de préparation offert entre parution et clôture)
+        delai_soumission_jours = None
+        delai_soumission_qualif = None
+        if deadline_iso and pub_iso:
+            try:
+                d_dl = date.fromisoformat(deadline_iso)
+                d_pub = date.fromisoformat(pub_iso)
+                diff = (d_dl - d_pub).days
+                if diff >= 0:
+                    delai_soumission_jours = diff
+                    if diff < 5:
+                        delai_soumission_qualif = "Exceptionnellement court (< 5 jours)"
+                    elif diff < 15:
+                        delai_soumission_qualif = "Délai accéléré (Demande de prix standard)"
+                    elif diff < 30:
+                        delai_soumission_qualif = "Délai moyen (15 à 30 jours)"
+                    else:
+                        delai_soumission_qualif = "Délai réglementaire standard (≥ 30 jours)"
+            except Exception:
+                pass
 
         if type_code == "RP":
             status = "result"
             awarded_count += 1
+        elif (pub_iso and pub_iso[:4] in ("2024", "2025")) or (deadline_iso and deadline_iso < today_iso):
+            status = "closed"
         else:
             status = "open"
             open_count += 1
@@ -181,6 +287,10 @@ def export_data():
             missing_keys.append("Date limite de dépôt")
 
         raw_caution = r["garantie_soumission_fcfa"]
+        if (not raw_caution or str(raw_caution).strip().lower() in ["null", "none", "", "0"]) and lots:
+            lots_cautions = [l["caution_fcfa"] for l in lots if l.get("caution_fcfa")]
+            if lots_cautions:
+                raw_caution = sum(lots_cautions)
         missing_fields["caution"] = not raw_caution or str(raw_caution).strip().lower() in ["null", "none", ""]
         
         raw_contacts = r["contacts_renseignements"]
@@ -219,18 +329,23 @@ def export_data():
 
         market_obj = {
             "id": aid,
+            "tok": _tok("mkt", aid),
             "num_id": idx,
             "title": r["objet_marche"] or "Avis de marché public",
             "authority": r["autorite_contractante"] or "Autorité publique",
+            "auth_tok": _tok("aut", r["autorite_contractante"] or "Autorité publique"),
             "ministry": r["ministere_tutelle"] or "Non rattaché",
             "ref": r["reference_dossier"] or "N/A",
             "type": type_code,
             "typeLabel": type_label,
             "deadline": deadline_iso,
             "deadline_raw": r["date_limite_depot"],
-            "deadline_time": r["heure_limite_depot"] or "09:00 TU",
+            "deadline_time": time_display,
+            "deadline_full": deadline_full,
+            "delai_soumission_jours": delai_soumission_jours,
+            "delai_soumission_qualif": delai_soumission_qualif,
             "amount": amount,
-            "caution": r["garantie_soumission_fcfa"],
+            "caution": raw_caution,
             "cost_dao": r["cout_acquisition_dossier_fcfa"],
             "status": status,
             "region": region,
@@ -295,7 +410,7 @@ def export_data():
         num_clean = re.search(r'(\d+)', b_num_raw)
         num_str = num_clean.group(1) if num_clean else "4500"
         b_key = f"Quotidien N°{num_str}"
-        if "(bis)" in b_num_raw.lower() or "bis" in aid.lower():
+        if "(bis)" in b_num_raw.lower() or "bis" in (aid or "").lower():
             b_key += " (bis)"
             
         if b_key not in bulletins_dict:
@@ -310,6 +425,112 @@ def export_data():
         bulletins_dict[b_key]["avis"] += 1
         if amount:
             bulletins_dict[b_key]["budget_fcfa"] += amount
+
+    # 3. Charger tous les communiqués
+    try:
+        from sector_classifier import classify_sector
+    except Exception:
+        classify_sector = None
+
+    annonces_by_ref = {}
+    for m in markets:
+        r_ref = (m.get("ref") or "").strip().upper()
+        if r_ref and r_ref != "N/A":
+            annonces_by_ref[r_ref] = m
+
+    COMMUNIQUE_LABELS = {
+        "DECISION_ARCOP": "Décision ARCOP",
+        "RECTIFICATIF": "Rectificatif",
+        "INFORMATION": "Information",
+        "REPORT_DELAI": "Report de délai",
+        "REPORT_DE_DATE": "Report de date",
+        "ANNULATION": "Annulation",
+        "ADDITIF": "Additif",
+        "COMMUNIQUE": "Communiqué",
+        "CONVOCATION": "Convocation",
+    }
+
+    communiques_list = []
+    communique_types_count = {}
+    has_communiques = c.execute(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='communiques'"
+    ).fetchone()
+    if has_communiques:
+        c.execute(
+            """
+            SELECT id, numero_bulletin, bulletin_num, date_parution, page,
+                   type_communique, autorite_emetteur, reference_marche_lie, reference_normalisee,
+                   bulletin_origine, objet_marche, nouvelle_date_limite, nouvelle_heure_limite,
+                   ancienne_date, motif_action, signataire, texte_integral
+            FROM communiques
+            ORDER BY COALESCE(bulletin_num, 0) DESC, COALESCE(numero_ordre, 0) ASC
+            """
+        )
+        for idx_c, rc in enumerate(c.fetchall(), 1):
+            raw_ct = (rc["type_communique"] or "COMMUNIQUE").strip().upper()
+            ct_label = COMMUNIQUE_LABELS.get(raw_ct, raw_ct.replace("_", " ").title())
+            communique_types_count[raw_ct] = communique_types_count.get(raw_ct, 0) + 1
+
+            ref_lie = rc["reference_marche_lie"] or rc["reference_normalisee"]
+            ref_norm = (rc["reference_normalisee"] or "").strip().upper()
+            linked_m = annonces_by_ref.get(ref_norm) if ref_norm else None
+            if not linked_m and ref_lie:
+                linked_m = annonces_by_ref.get(str(ref_lie).strip().upper())
+
+            texte_full = (rc["texte_integral"] or "").strip()
+            objet_clean = (rc["objet_marche"] or "").strip()
+            motif_clean = (rc["motif_action"] or "").strip()
+            if objet_clean:
+                title_c = objet_clean
+            elif motif_clean:
+                title_c = motif_clean
+            elif texte_full:
+                lines_c = [ln.strip() for ln in texte_full.splitlines() if len(ln.strip()) > 12]
+                title_c = (lines_c[0][:180] + "…") if lines_c and len(lines_c[0]) > 180 else (lines_c[0] if lines_c else f"{ct_label} officiel")
+            else:
+                title_c = f"{ct_label} officiel"
+
+            if linked_m and linked_m.get("sector"):
+                sector_c = linked_m["sector"]
+            elif classify_sector:
+                sector_c = classify_sector(f"{objet_clean} {motif_clean} {texte_full[:350]}")
+            else:
+                sector_c = "Services Généraux & Divers"
+
+            dl_iso_c = parse_date_to_iso(rc["nouvelle_date_limite"])
+            dl_time_c = normalize_time(rc["nouvelle_heure_limite"])[0] if rc["nouvelle_heure_limite"] else None
+            pub_iso_c = parse_date_to_iso(rc["date_parution"])
+
+            communiques_list.append({
+                "id": rc["id"],
+                "tok": _tok("com", str(rc["id"])),
+                "num_id": f"C{idx_c}",
+                "kind": "communique",
+                "type": "COM",
+                "communique_type": raw_ct,
+                "typeLabel": ct_label,
+                "title": title_c,
+                "authority": rc["autorite_emetteur"] or "DGCMEF / Autorité publique",
+                "ref": ref_lie or "N/A",
+                "ref_norm": rc["reference_normalisee"],
+                "bulletin": rc["numero_bulletin"] or "Quotidien DGCMEF",
+                "bulletin_num": rc["bulletin_num"],
+                "bulletin_origine": rc["bulletin_origine"],
+                "pages": f"p. {rc['page']}" if rc["page"] else "p. 1",
+                "pub": pub_iso_c,
+                "pub_raw": rc["date_parution"],
+                "deadline": dl_iso_c,
+                "deadline_raw": rc["nouvelle_date_limite"],
+                "deadline_time": dl_time_c,
+                "ancienne_date": rc["ancienne_date"],
+                "motif": motif_clean or None,
+                "signataire": rc["signataire"],
+                "sector": sector_c,
+                "linked_market_id": linked_m["id"] if linked_m else None,
+                "linked_market_tok": _tok("mkt", linked_m["id"]) if linked_m else None,
+                "status": "communique",
+                "texte": texte_full[:2500] if texte_full else None,
+            })
 
     conn.close()
 
@@ -345,7 +566,8 @@ def export_data():
             aut["region"],
             aut["count"],
             "—",
-            format_amount(aut["total_amount"])
+            format_amount(aut["total_amount"]),
+            _tok("aut", aut["name"])
         ])
 
     # Trier bulletins par date descendante
@@ -379,6 +601,7 @@ def export_data():
             "review": review_count,
             "lots_count": total_lots_count,
             "bulletins_count": len(bulletins_list),
+            "communiques_count": len(communiques_list),
             "amount": format_amount(total_budget),
             "amount_raw": total_budget,
             "volEst": format_amount(total_budget),
@@ -391,18 +614,37 @@ def export_data():
         "series": series if series else [10, 15, 20, 25, 30],
         "seriesLabels": series_labels if series_labels else ["Oct", "Nov"],
         "types": types_list,
+        "communiqueTypes": [
+            [k, COMMUNIQUE_LABELS.get(k, k), v]
+            for k, v in sorted(communique_types_count.items(), key=lambda x: x[1], reverse=True)
+        ],
         "markets": markets,
+        "communiques": communiques_list,
         "authorities": authorities_list,
-        "bulletins": bulletins_list
+        "bulletins": bulletins_list,
+        "ready": True
     }
+    return data_export
+
+
+def export_data():
+    data_export = build_bootstrap_payload(DB_PATH)
+    if not data_export.get("ready"):
+        print(f"[!] Erreur: Base {DB_PATH} introuvable.")
+        return
+
+    markets = data_export["markets"]
+    bulletins_list = data_export["bulletins"]
+    total_lots_count = data_export["stats"]["lots_count"]
+    total_budget = data_export["stats"]["amount_raw"]
 
     # Écrire JSON
-    OUTPUT_JSON.write_text(json.dumps(data_export, ensure_ascii=False, indent=2), encoding="utf-8")
+    OUTPUT_JSON.write_text(json.dumps(data_export, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-    # Écrire JS global
+    # Écrire JS global (compact pour chargement rapide navigateur)
     js_content = f"""// Données officielles extraites directement de marches_publics_burkina.db
 // Zéro donnée fictive - Synchronisé le {datetime.now().strftime('%d/%m/%Y à %H:%M')}
-window.DATA = {json.dumps(data_export, ensure_ascii=False, indent=2)};
+window.DATA = {json.dumps(data_export, ensure_ascii=False, separators=(",", ":"))};
 
 window.fmtAmount = function(n) {{
   if (n == null || n === '') return '—';
@@ -422,11 +664,170 @@ window.fmtDate = function(iso) {{
   return iso;
 }};
 
-window.daysLeft = function(iso) {{
-  if (!iso) return 0;
-  var t = new Date(iso + 'T23:59:59');
-  if (isNaN(t.getTime())) return 0;
-  return Math.ceil((t - Date.now()) / 86400000);
+window.daysLeft = function(target, optTime) {{
+  if (!target) return null;
+  if (typeof target === 'object') {{
+    var st = window.deadlineStatus ? window.deadlineStatus(target) : null;
+    if (st) {{
+      if (st.status === 'result' || st.status === 'none') return null;
+      if (st.status === 'closed') return st.daysLeft != null ? st.daysLeft : -1;
+      return st.daysLeft != null ? st.daysLeft : 0;
+    }}
+  }}
+  var p = ('' + (typeof target === 'object' ? target.deadline : target)).split('-');
+  if (p.length !== 3) return null;
+  var hm = ('' + (optTime || (typeof target === 'object' ? target.deadline_time : null) || '09:00 TU')).match(/(\\d{{1,2}})\\s*[:hH]\\s*(\\d{{2}})/);
+  var hh = hm ? parseInt(hm[1], 10) : 9;
+  var mm = hm ? parseInt(hm[2], 10) : 0;
+  var tMs = Date.UTC(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10), hh, mm, 0);
+  var diffMs = tMs - Date.now();
+  if (diffMs <= 0) return Math.floor(diffMs / 86400000);
+  return Math.ceil(diffMs / 86400000);
+}};
+
+window.deadlineStatus = function(m) {{
+  if (!m) return {{ status: 'none', cls: 'neutral', icon: 'calendar', label: '—', text: '—', sub: '' }};
+  if (m.status === 'result') {{
+    return {{
+      status: 'result',
+      cls: 'result',
+      icon: 'badge-check',
+      label: 'Résultat publié',
+      text: 'Résultat publié',
+      sub: m.pub_raw || (window.fmtDate ? window.fmtDate(m.pub) : '') || ''
+    }};
+  }}
+  if (!m.deadline) {{
+    var isOldArchive = m.status === 'closed' || (m.pub && m.pub < '2026-01-01' && (!m.bulletin_num || m.bulletin_num < 4400));
+    if (isOldArchive) {{
+      var yr = m.pub ? m.pub.slice(0, 4) : 'Archive';
+      return {{
+        status: 'closed',
+        cls: 'closed',
+        icon: 'lock',
+        label: 'Clôturé',
+        text: 'Clôturé',
+        sub: 'Archive ' + yr,
+        daysLeft: -365
+      }};
+    }}
+    return {{
+      status: 'none',
+      cls: 'neutral',
+      icon: 'calendar',
+      label: 'Dépôt selon le dossier',
+      text: 'Dépôt selon le dossier',
+      sub: 'Date non précisée'
+    }};
+  }}
+
+  var targetMs = null;
+  if (m.deadline_full) {{
+    targetMs = new Date(m.deadline_full).getTime();
+  }} else {{
+    var hm = ('' + (m.deadline_time || '09:00 TU')).match(/(\\d{{1,2}})\\s*[:hH]\\s*(\\d{{2}})/);
+    var hh = hm ? parseInt(hm[1], 10) : 9;
+    var mm = hm ? parseInt(hm[2], 10) : 0;
+    var parts = ('' + m.deadline).split('-');
+    if (parts.length === 3) {{
+      targetMs = Date.UTC(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10), hh, mm, 0);
+    }}
+  }}
+
+  var dateStr = window.cleanVal ? window.cleanVal(m.deadline_raw, window.fmtDate(m.deadline)) : m.deadline;
+  var timeStr = window.cleanVal ? window.cleanVal(m.deadline_time, '09:00 TU') : (m.deadline_time || '09:00 TU');
+
+  if (!targetMs || isNaN(targetMs)) {{
+    return {{
+      status: 'open',
+      cls: 'open',
+      icon: 'calendar',
+      label: 'Avant le ' + dateStr,
+      text: 'Avant le ' + dateStr,
+      sub: 'à ' + timeStr
+    }};
+  }}
+
+  var diffMs = targetMs - Date.now();
+
+  // Clôturé (heure exacte passée)
+  if (diffMs <= 0) {{
+    var passedDays = Math.floor(Math.abs(diffMs) / 86400000);
+    var passedHours = Math.floor(Math.abs(diffMs) / 3600000);
+    var subText = (passedDays === 0)
+      ? 'Aujourd’hui à ' + timeStr + ' (il y a ' + Math.max(1, passedHours) + ' h)'
+      : 'Le ' + dateStr + ' à ' + timeStr;
+    return {{
+      status: 'closed',
+      cls: 'closed',
+      icon: 'lock',
+      label: 'Dépôt clôturé',
+      text: 'Dépôt clôturé',
+      sub: subText,
+      diffMs: diffMs,
+      daysLeft: -Math.max(1, passedDays)
+    }};
+  }}
+
+  var totalSecs = Math.floor(diffMs / 1000);
+  var days = Math.floor(totalSecs / 86400);
+  var hours = Math.floor((totalSecs % 86400) / 3600);
+  var mins = Math.floor((totalSecs % 3600) / 60);
+
+  // Clôture aujourd'hui avant l'heure limite
+  if (days === 0) {{
+    return {{
+      status: 'urgent',
+      cls: 'urgent',
+      icon: 'triangle-alert',
+      label: 'Clôture aujourd’hui !',
+      text: 'Clôture aujourd’hui !',
+      sub: 'Dans ' + (hours > 0 ? hours + ' h ' : '') + mins + ' min (à ' + timeStr + ')',
+      diffMs: diffMs,
+      daysLeft: 0,
+      hoursLeft: hours,
+      minsLeft: mins
+    }};
+  }}
+
+  if (days <= 3) {{
+    return {{
+      status: 'urgent',
+      cls: 'urgent',
+      icon: 'clock',
+      label: 'Plus que ' + days + ' j ' + hours + ' h',
+      text: 'Plus que ' + days + ' j ' + hours + ' h',
+      sub: 'Avant le ' + dateStr + ' à ' + timeStr,
+      diffMs: diffMs,
+      daysLeft: days,
+      hoursLeft: hours,
+      minsLeft: mins
+    }};
+  }}
+
+  if (days <= 10) {{
+    return {{
+      status: 'soon',
+      cls: 'soon',
+      icon: 'clock',
+      label: 'Avant le ' + dateStr,
+      text: 'Avant le ' + dateStr,
+      sub: 'J-' + days + ' (à ' + timeStr + ')',
+      diffMs: diffMs,
+      daysLeft: days
+    }};
+  }}
+
+  return {{
+    status: 'open',
+    cls: 'open',
+    icon: 'calendar',
+    label: 'Avant le ' + dateStr,
+    text: 'Avant le ' + dateStr,
+    sub: 'à ' + timeStr,
+    diffMs: diffMs,
+    daysLeft: days
+  }};
 }};
 """
     OUTPUT_JS.write_text(js_content, encoding="utf-8")

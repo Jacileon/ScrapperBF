@@ -1,356 +1,863 @@
 <!doctype html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Détail du marché · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<style>
-.lot-table{width:100%;border-collapse:collapse;margin-top:10px}
-.lot-table th,.lot-table td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:13px}
-.lot-table th{font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.3px}
-.lot-card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
-.essential{display:flex;flex-direction:column;gap:2px}
-.ess-row{display:flex;gap:12px;align-items:flex-start;padding:12px 2px;border-bottom:1px solid var(--line)}
-.ess-row:last-child{border-bottom:none}
-.ess-ico{width:34px;height:34px;border-radius:9px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:var(--primary-light);color:var(--primary)}
-.ess-ico.warn{background:var(--danger-light);color:var(--danger)}
-.ess-k{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700}
-.ess-v{font-size:14px;font-weight:600;margin-top:1px;line-height:1.4}
-.val-pill{display:inline-block;padding:2px 8px;border-radius:5px;font-size:12px;font-weight:600}
-.val-pill.info{background:var(--blue-light);color:var(--blue)}
-.src-card{font-size:12.5px;color:var(--muted);line-height:1.6}
-.src-card b{color:var(--ink)}
-.countdown-card.mkt-mob-only{display:none}
-@media (max-width:1100px){.countdown-card.mkt-desk-only{display:none}.countdown-card.mkt-mob-only{display:block;margin-bottom:4px}}
-/* Scoring « Mes chances » */
-.score-card{margin-top:16px;padding:18px}
-.score-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.score-gauge{width:88px;height:88px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;position:relative;background:conic-gradient(var(--sc) calc(var(--v)*1%), var(--line) 0)}
-.score-gauge::after{content:'';position:absolute;inset:8px;border-radius:50%;background:var(--bg)}
-.score-gauge .score-num{position:relative;z-index:1;font-size:24px;font-weight:800;line-height:1}
-.score-gauge .score-num small{font-size:11px;color:var(--muted);font-weight:600}
-.verdict-badge{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:700;margin-bottom:4px}
-.verdict-badge.go{background:#ecfdf5;color:#047857}
-.verdict-badge.etude{background:#fffbeb;color:#b45309}
-.verdict-badge.nogo{background:var(--danger-light);color:var(--danger)}
-.score-verdict h2{font-size:16px;margin:2px 0}
-.score-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}
-.score-metrics > div{background:var(--bg-alt);border-radius:10px;padding:10px 12px}
-.score-metrics span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700}
-.score-metrics b{font-size:15px}
-.score-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media (max-width:640px){.score-cols{grid-template-columns:1fr}}
-.score-cols ul{list-style:none;padding:0;margin:0;font-size:12.5px;line-height:1.5}
-.score-cols li{display:flex;gap:7px;align-items:flex-start;margin-bottom:5px}
-.score-cols .forts li::before{content:'✓';color:#047857;font-weight:700}
-.score-cols .vigilance li::before{content:'!';color:var(--danger);font-weight:700}
-.score-proof{margin-top:14px;font-size:13px}
-.score-proof summary{cursor:pointer;font-weight:700;color:var(--primary)}
-.score-proof table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
-.score-proof th,.score-proof td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
-.score-proof th{color:var(--muted);text-transform:uppercase;font-size:10.5px;letter-spacing:.3px}
-.score-disclaimer{font-size:11.5px;color:var(--muted);margin-top:12px;font-style:italic}
-.score-cta{background:var(--primary-light);border-radius:10px;padding:10px 12px;font-size:12.5px;margin-top:10px}
-.score-cta a{font-weight:700;color:var(--primary)}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Détail du marché · VEILLE BF</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/app.css?v=20261202">
+  <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+  <script>
+    // Prévention du flash de thème clair si le mode sombre est actif
+    try {
+      var t = localStorage.getItem('veillebf-theme');
+      if (t === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        document.documentElement.classList.add('dark');
+      }
+      if (/[?&]embed=1/.test(location.search)) {
+        document.documentElement.classList.add('vbf-embed');
+      }
+    } catch (e) { }
+  </script>
+  <style>
+    html.vbf-embed .sidebar, html.vbf-embed #app-sidebar, html.vbf-embed .topbar, html.vbf-embed .sidebar-overlay, html.vbf-embed .mobile-bottom-nav, html.vbf-embed .breadcrumb, html.vbf-embed .app-footer { display: none !important; }
+    html.vbf-embed .shell { display: block !important; grid-template-columns: 1fr !important; grid-template-rows: auto !important; padding-left: 0 !important; margin-left: 0 !important; }
+    html.vbf-embed .main { grid-column: auto !important; grid-row: auto !important; margin-left: 0 !important; padding: 18px 20px !important; max-width: 100% !important; }
+    .lot-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px
+    }
+
+    .lot-table th,
+    .lot-table td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px
+    }
+
+    .lot-table th {
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .3px
+    }
+
+    .lot-card {
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px
+    }
+
+    .val-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: 600
+    }
+
+    .val-pill.info {
+      background: var(--blue-light);
+      color: var(--blue)
+    }
+
+    .src-card {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.6
+    }
+
+    .src-card b {
+      color: var(--ink)
+    }
+
+    /* Scoring « Mes chances » */
+    .score-card {
+      margin-top: 16px;
+      padding: 18px
+    }
+
+    .score-head {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap
+    }
+
+    .score-gauge {
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: conic-gradient(var(--sc) calc(var(--v)*1%), var(--line) 0)
+    }
+
+    .score-gauge::after {
+      content: '';
+      position: absolute;
+      inset: 8px;
+      border-radius: 50%;
+      background: var(--bg)
+    }
+
+    .score-gauge .score-num {
+      position: relative;
+      z-index: 1;
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1
+    }
+
+    .score-gauge .score-num small {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 600
+    }
+
+    .verdict-badge {
+      display: inline-block;
+      padding: 3px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 4px
+    }
+
+    .verdict-badge.go {
+      background: #ecfdf5;
+      color: #047857
+    }
+
+    .verdict-badge.etude {
+      background: #fffbeb;
+      color: #b45309
+    }
+
+    .verdict-badge.nogo {
+      background: var(--danger-light);
+      color: var(--danger)
+    }
+
+    .score-verdict h2 {
+      font-size: 16px;
+      margin: 2px 0
+    }
+
+    .score-metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 10px;
+      margin: 16px 0
+    }
+
+    .score-metrics>div {
+      background: var(--bg-alt);
+      border-radius: 10px;
+      padding: 10px 12px
+    }
+
+    .score-metrics span {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .3px;
+      font-weight: 700
+    }
+
+    .score-metrics b {
+      font-size: 15px
+    }
+
+    .score-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px
+    }
+
+    @media (max-width:640px) {
+      .score-cols {
+        grid-template-columns: 1fr
+      }
+    }
+
+    .score-cols ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.5
+    }
+
+    .score-cols li {
+      display: flex;
+      gap: 7px;
+      align-items: flex-start;
+      margin-bottom: 5px
+    }
+
+    .score-cols .forts li::before {
+      content: '✓';
+      color: #047857;
+      font-weight: 700
+    }
+
+    .score-cols .vigilance li::before {
+      content: '!';
+      color: var(--danger);
+      font-weight: 700
+    }
+
+    .score-proof {
+      margin-top: 14px;
+      font-size: 13px
+    }
+
+    .score-proof summary {
+      cursor: pointer;
+      font-weight: 700;
+      color: var(--primary)
+    }
+
+    .score-proof table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 12px
+    }
+
+    .score-proof th,
+    .score-proof td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--line)
+    }
+
+    .score-proof th {
+      color: var(--muted);
+      text-transform: uppercase;
+      font-size: 10.5px;
+      letter-spacing: .3px
+    }
+
+    .score-disclaimer {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 12px;
+      font-style: italic
+    }
+
+    .score-cta {
+      background: var(--primary-light);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      margin-top: 10px
+    }
+
+    .score-cta a {
+      font-weight: 700;
+      color: var(--primary)
+    }
+  </style>
 </head>
+
 <body>
-<div id="app" data-page="markets"></div>
-<main class="main" id="main-content">
-  <div class="breadcrumb" id="crumb"><a class="link" href="markets.html">Marchés</a><i data-icon="chevron-right" data-size="13"></i><span>Détail</span></div>
-  <div id="detail"></div>
-  <div class="app-footer"><span>Données publiques issues des bulletins officiels de la DGCMEF.</span><span>© 2026 Veille BF</span></div>
-</main>
+  <div id="app" data-page="markets"></div>
+  <main class="main" id="main-content">
+    <div class="breadcrumb" id="crumb"><a class="link" href="/marches">Marchés</a><i data-icon="chevron-right"
+        data-size="13"></i><span>Détail</span></div>
+    <div id="detail"></div>
+    <div class="app-footer"><span>Données publiques issues des bulletins officiels de la DGCMEF.</span><span>© 2026
+        Veille BF</span></div>
+  </main>
 
-<script src="assets/data.js"></script>
-<script src="assets/icons.js"></script>
-<script src="assets/ui.js"></script>
-<script src="assets/session.js"></script>
-<script>
-(function(){
-  var D = window.DATA || { markets: [] };
-  var V = window.cleanVal;
-  var rawId = (location.search.match(/id=([^&]+)/) || [])[1];
-  var m = null;
-  if (rawId) {
-    var decoded = decodeURIComponent(rawId), numId = parseInt(decoded, 10);
-    m = D.markets.filter(function(x){ return x.id===decoded || String(x.num_id)===decoded || (!isNaN(numId) && x.num_id===numId); })[0];
-  }
-  if (!m) m = D.markets[0];
-  if (!m) { document.getElementById('detail').innerHTML = '<div class="panel" style="padding:40px;text-align:center">Aucun marché trouvé.</div>'; return; }
+  <script src="/assets/session.js?v=20261202"></script>
+  <script src="/assets/live-data.js?v=20261202"></script>
+  <script src="/assets/icons.js?v=20261202"></script>
+  <script src="/assets/ui.js?v=20261202"></script>
+  <script>
+    (function () {
+      window.VBF_LIVE.ready().then(function (D) {
+      D = D || { markets: [] };
+      var V = window.cleanVal;
+      var rawTok = new URLSearchParams(location.search).get('t');
+      var m = null;
+      if (rawTok) {
+        m = (D.markets || []).filter(function (x) { return x.tok === rawTok; })[0];
+        if (!m && D.communiques) {
+          m = D.communiques.filter(function (x) { return x.tok === rawTok; })[0];
+        }
+      }
+      if (!m && !rawTok) m = (D.markets || [])[0];
+      if (!m) {
+        document.getElementById('detail').innerHTML = '<div class="panel" style="padding:40px;text-align:center">Aucun marché trouvé pour ce lien sécurisé. <a class="link" href="/marches">Retour aux marchés</a></div>';
+        return;
+      }
 
-  var result = m.status === 'result';
-  var d = result ? 0 : window.daysLeft(m.deadline);
-  var sMeta = window.sectorMeta(m.sector);
+      if (m.kind === 'communique') {
+        document.title = V(m.typeLabel, 'Communiqué') + ' · VEILLE BF';
+        var crumbEl = document.getElementById('crumb');
+        if (crumbEl) {
+          crumbEl.innerHTML = '<a class="link" href="/marches">Marchés &amp; Communiqués</a><i data-icon="chevron-right" data-size="13"></i><span>' + V(m.typeLabel, 'Communiqué') + '</span>';
+        }
+        function rowC(k, v) { return '<tr><td style="font-weight:600">' + k + '</td><td>' + v + '</td></tr>'; }
+        var comTable = '<table class="mkt-info-table">'
+          + rowC('Type de communiqué', '<span class="mk-type ' + window.typeCls(m.type, m.communique_type) + '">' + V(m.typeLabel, 'Communiqué') + '</span>')
+          + rowC('Autorité émettrice', '<strong>' + V(m.authority, 'DGCMEF / Autorité publique') + '</strong>')
+          + rowC('Référence du marché lié', '<strong style="color:var(--primary)">' + V(m.ref, 'Non spécifiée') + '</strong>')
+          + (m.bulletin_origine ? rowC('Bulletin d’origine', V(m.bulletin_origine, '—')) : '')
+          + (m.motif ? rowC('Motif / Action', '<strong>' + m.motif + '</strong>') : '')
+          + (m.ancienne_date ? rowC('Ancienne date limite', V(m.ancienne_date, '—')) : '')
+          + (m.deadline_raw || m.deadline ? rowC('Nouvelle date limite', '<strong style="color:var(--primary)">' + V(m.deadline_raw, window.fmtDate(m.deadline)) + (m.deadline_time ? ' à ' + m.deadline_time : '') + '</strong>') : '')
+          + rowC('Secteur d’activité', '<strong>' + V(m.sector, 'Services Généraux & Divers') + '</strong>')
+          + rowC('Signataire', V(m.signataire, 'Non précisé'))
+          + rowC('Publication source', V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, 'p. 1') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)))
+          + '</table>';
 
-  // Compte à rebours
-  var secs = result ? 0 : Math.max(0, Math.floor((new Date(m.deadline + 'T23:59:59') - Date.now()) / 1000));
-  var hh = Math.floor((secs % 86400) / 3600), mm = Math.floor((secs % 3600) / 60);
-  var cdLabel = result ? '' : (d < 0 ? 'Dépôt clôturé (il y a ' + Math.abs(d) + ' j)' : (d === 0 ? 'Clôture aujourd’hui !' : 'Clôture dans ' + d + ' jour' + (d > 1 ? 's' : '')));
-  var cdIcon = d < 0 ? 'lock' : (d === 0 ? 'triangle-alert' : 'clock');
-  var countdown = result ? '' :
-    '<div class="countdown-card' + (d < 0 ? ' is-closed' : '') + '"><i data-icon="' + cdIcon + '" data-size="22"></i><div class="cd-label">' + cdLabel + '</div><div class="cd-date">' + V(m.deadline_raw, window.fmtDate(m.deadline)) + ' · ' + V(m.deadline_time, '09:00 TU') + '</div><div class="countdown-boxes"><div class="cd-box"><b>' + Math.max(0, d) + '</b><small>JOURS</small></div><div class="cd-box"><b>' + (d < 0 ? 0 : hh) + '</b><small>H</small></div><div class="cd-box"><b>' + (d < 0 ? 0 : mm) + '</b><small>MIN</small></div></div></div>';
+        var linkedBtn = m.linked_market_tok
+          ? '<a class="button" href="/fiche?t=' + encodeURIComponent(m.linked_market_tok) + '"><i data-icon="external-link" data-size="14"></i> Voir le marché associé</a>'
+          : '';
 
-  // Chronologie
-  var steps = [
-    { label: 'Publication de l’avis', sub: V(m.pub_raw, window.fmtDate(m.pub)), state: 'done' },
-    { label: result ? 'Résultat publié' : 'Dépôt des offres', sub: V(m.deadline_raw, window.fmtDate(m.deadline)) + ' · ' + V(m.deadline_time, '09:00 TU'), state: result ? 'done' : 'current' },
-    { label: 'Ouverture des plis', sub: V(m.opening_datetime, 'Juste après le dépôt'), state: result ? 'done' : 'todo' },
-    { label: 'Évaluation & attribution', sub: (m.delai_validite && (''+m.delai_validite).toLowerCase()!=='null') ? (m.delai_validite + ' jours de validité') : 'À venir', state: result ? 'current' : 'todo' }
-  ];
-  var timeline = '<div class="panel"><div style="font-size:13px;font-weight:700;margin-bottom:12px">Les grandes étapes</div><div class="timeline">'
-    + steps.map(function(s){ var ic=s.state==='done'?'check':(s.state==='current'?'clock':'circle'); return '<div class="tl-step"><div class="tl-dot '+s.state+'"><i data-icon="'+ic+'" data-size="12"></i></div><div><div class="tl-label">'+s.label+'</div><div class="tl-sub">'+s.sub+'</div></div></div>'; }).join('')
-    + '</div></div>';
-
-  // Lots
-  var lots = m.detail_lots || [];
-  var nbLots = lots.length || m.lots || 1;
-  var lotsHtml;
-  if (lots.length > 0) {
-    lotsHtml = '<div style="margin-bottom:10px;font-size:13px;color:var(--muted)">Ce marché comporte <strong>' + lots.length + ' lot' + (lots.length>1?'s':'') + '</strong>.</div>'
-      + '<table class="lot-table"><thead><tr><th>Lot</th><th>Prestation</th><th>Montant prévu</th><th>Caution</th></tr></thead><tbody>'
-      + lots.map(function(lot,i){ return '<tr><td style="font-weight:700;color:var(--primary);white-space:nowrap">'+V(lot.numero_lot,'Lot '+(i+1))+'</td>'
-        + '<td>'+V(lot.titre, V(m.title,'Prestation'))+'</td>'
-        + '<td style="font-weight:600;white-space:nowrap">'+window.fmtAmount(lot.montant_fcfa)+'</td>'
-        + '<td style="color:var(--muted);white-space:nowrap">'+(lot.caution_fcfa?window.fmtAmount(lot.caution_fcfa):'—')+'</td></tr>'; }).join('')
-      + '</tbody></table>';
-  } else {
-    lotsHtml = '<div class="lot-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="val-pill info">Lot unique</span><strong>'+window.fmtAmount(m.amount)+'</strong></div><p style="margin:10px 0 0">'+V(m.title,'Avis de marché public')+'</p></div>';
-  }
-
-  // L'essentiel pour soumissionner
-  function essRow(ico, k, v, warn){ return '<div class="ess-row"><div class="ess-ico'+(warn?' warn':'')+'"><i data-icon="'+ico+'" data-size="16"></i></div><div><div class="ess-k">'+k+'</div><div class="ess-v">'+v+'</div></div></div>'; }
-  var essential = '<div class="essential">'
-    + essRow('calendar-days', 'Date & heure limite de dépôt', (result ? 'Marché clôturé — résultat publié' : V(m.deadline_raw, window.fmtDate(m.deadline)) + ' à ' + V(m.deadline_time, '09:00 TU')), !result)
-    + essRow('map-pin', 'Où déposer votre offre', V(m.deposit_place, 'Voir le dossier d’appel d’offres (DAO)'))
-    + essRow('shield', 'Garantie de soumission (caution)', (m.caution ? window.fmtAmount(m.caution) : 'Non exigée / selon le dossier'))
-    + essRow('wallet', 'Retrait du dossier (DAO)', (m.cost_dao ? window.fmtAmount(m.cost_dao) : 'Gratuit / non précisé'))
-    + essRow('phone', 'Renseignements & contacts', V(m.contacts, 'Voir le dossier d’appel d’offres'))
-    + '</div>';
-
-  // Tableau complet (sans jargon qualité)
-  function row(k, v){ return '<tr><td style="font-weight:600">'+k+'</td><td>'+v+'</td></tr>'; }
-  var fullTable = '<table class="mkt-info-table">'
-    + row('Objet complet', V(m.title,'Avis de marché public'))
-    + row('Autorité contractante', '<strong>'+V(m.authority,'Autorité contractante')+'</strong>')
-    + row('Ministère de tutelle', V(m.ministry,'Non rattaché'))
-    + row('Référence du dossier', '<strong style="color:var(--primary)">'+V(m.ref,'Non spécifiée')+'</strong>')
-    + row('Type de procédure', V(m.typeLabel,'Avis de marché'))
-    + row('Secteur d’activité', '<strong>'+V(m.sector,'Services divers')+'</strong>')
-    + row('Catégorie', '<span class="val-pill info">'+V(m.category,'Général')+'</span>')
-    + row('Budget prévisionnel', '<strong style="color:var(--primary)">'+window.fmtAmount(m.amount)+'</strong>')
-    + row('Allotissement', (lots.length>1 ? lots.length+' lots' : 'Lot unique'))
-    + row('Garantie de soumission', (m.caution?window.fmtAmount(m.caution):'Sans objet / non précisée'))
-    + row('Coût du dossier (DAO)', (m.cost_dao?window.fmtAmount(m.cost_dao):'Gratuit / non précisé'))
-    + row('Source de financement', V(m.financing,'Budget de l’État')+' (Exercice '+V(m.fiscal_year,'2026')+')')
-    + row('Date & heure limites', '<strong>'+V(m.deadline_raw, window.fmtDate(m.deadline))+' à '+V(m.deadline_time,'09:00 TU')+'</strong>')
-    + row('Lieu de dépôt', V(m.deposit_place,'Selon le dossier'))
-    + row('Ouverture des plis', V(m.opening_datetime,'À la date limite')+(m.opening_place && (''+m.opening_place).toLowerCase()!=='null' ? ' — '+m.opening_place : ''))
-    + row('Délai d’exécution', (m.delai_execution && (''+m.delai_execution).toLowerCase()!=='null') ? m.delai_execution+' jours' : 'Selon le dossier')
-    + row('Validité des offres', (m.delai_validite && (''+m.delai_validite).toLowerCase()!=='null') ? m.delai_validite+' jours' : '90 jours par défaut')
-    + row('Marché réservé', V(m.reserved,'Ouvert à toute entreprise éligible'))
-    + row('Qualifications / agréments', V(m.qualifications,'Agrément et conformité administrative exigés'))
-    + row('Signataire', V(m.signataire,'La Personne Responsable de la Commande Publique'))
-    + row('Publication source', V(m.bulletin,'Quotidien officiel')+' ('+V(m.pages,'—')+') · Paru le '+V(m.pub_raw, window.fmtDate(m.pub)))
-    + '</table>';
-
-  var html =
-    '<div class="mkt-layout"><div style="min-width:0">'
-    + '<section class="mkt-hero">'
-    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">'
-    + '<span class="mk-type '+window.typeCls(m.type)+'" style="font-size:12px;padding:4px 11px"><i data-icon="tag" data-size="12"></i> '+V(m.typeLabel,'Avis de marché')+'</span>'
-    + window.sectorChip(m.sector)
-    + '</div>'
-    + '<h1>'+V(m.title,'Avis de marché public')+'</h1>'
-    + '<p class="mkt-ref"><strong>Réf. '+V(m.ref,'non spécifiée')+'</strong> · '+V(m.bulletin,'Quotidien officiel')+' ('+V(m.pages,'—')+') · Paru le '+V(m.pub_raw, window.fmtDate(m.pub))+'</p>'
-    + '<div class="mkt-actions">'
-    + '<button class="button" id="follow-btn"><i data-icon="bookmark" data-size="14"></i> Suivre ce marché</button>'
-    + '<button class="button secondary-button" onclick="window.print()"><i data-icon="printer" data-size="14"></i> Imprimer</button>'
-    + '<button class="button secondary-button" onclick="navigator.clipboard.writeText(location.href);window.toast(\'Lien copié\')"><i data-icon="share2" data-size="14"></i> Partager</button>'
-    + '<button class="button secondary-button" onclick="navigator.clipboard.writeText(\''+V(m.ref,m.id)+'\');window.toast(\'Référence copiée\')"><i data-icon="copy" data-size="14"></i> Copier la réf.</button>'
-    + '</div></section>'
-
-    + countdown.replace('countdown-card', 'countdown-card mkt-mob-only')
-
-    + '<div class="mkt-kpis" style="margin-top:4px">'
-    + '<div class="mkt-kpi"><div class="k"><i data-icon="coins" data-size="13"></i>Budget prévisionnel</div><div class="v" style="font-size:15px">'+window.fmtAmount(m.amount)+'</div></div>'
-    + '<div class="mkt-kpi"><div class="k"><i data-icon="calendar-days" data-size="13"></i>'+(result?'Statut':'Échéance')+'</div><div class="v" style="font-size:13.5px">'+(result?'Résultat publié':(d<0?'Clôturé':V(m.deadline_raw,window.fmtDate(m.deadline))))+'</div></div>'
-    + '<div class="mkt-kpi"><div class="k"><i data-icon="layers" data-size="13"></i>Allotissement</div><div class="v">'+nbLots+' lot'+(nbLots>1?'s':'')+'</div></div>'
-    + '<div class="mkt-kpi"><div class="k"><i data-icon="shield" data-size="13"></i>Caution</div><div class="v" style="font-size:13.5px">'+(m.caution?window.fmtAmount(m.caution):'Non exigée')+'</div></div>'
-    + '</div>'
-
-    + '<div id="scoring-panel"></div>'
-    + '<div id="dossier-panel"></div>'
-    + '<div id="groupe-panel"></div>'
-
-    + '<div class="panel" style="margin-top:16px"><h2 style="display:flex;align-items:center;gap:8px;font-size:15px"><i data-icon="target" data-size="16" style="color:var(--primary)"></i> L’essentiel pour soumissionner</h2>'+essential+'</div>'
-
-    + '<div class="mkt-tabs" style="margin-top:18px">'
-    + '<button class="mkt-tab active" data-tab="infos"><i data-icon="file-text" data-size="14"></i> Toutes les informations</button>'
-    + '<button class="mkt-tab" data-tab="lots"><i data-icon="layers" data-size="14"></i> Lots ('+nbLots+')</button>'
-    + '</div>'
-    + '<div class="panel" style="border-radius:0 0 12px 12px;border-top:none;padding:18px">'
-    + '<div data-pane="infos">'+fullTable+'</div>'
-    + '<div data-pane="lots" hidden>'+lotsHtml+'</div>'
-    + '</div>'
-    + '</div>'
-
-    + '<div class="mkt-sidebar" style="display:flex;flex-direction:column;gap:14px">'
-    + countdown.replace('countdown-card', 'countdown-card mkt-desk-only')
-    + '<a class="button" href="markets.html?sector='+encodeURIComponent(m.sector||'')+'" style="justify-content:center"><i data-icon="layout-dashboard" data-size="15"></i> Voir d’autres marchés du secteur</a>'
-    + timeline
-    + '<div class="panel src-card"><div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px;display:flex;align-items:center;gap:7px"><i data-icon="book-open" data-size="15" style="color:var(--primary)"></i> Source officielle</div>'
-    + 'Avis extrait du <b>'+V(m.bulletin,'Quotidien officiel')+'</b> ('+V(m.pages,'—')+'), publié par la DGCMEF le '+V(m.pub_raw, window.fmtDate(m.pub))+'.</div>'
-    + '</div></div>';
-
-  document.getElementById('detail').innerHTML = html;
-
-  // Fil d'Ariane avec secteur
-  if(m.sector){
-    document.getElementById('crumb').innerHTML = '<a class="link" href="markets.html">Marchés</a><i data-icon="chevron-right" data-size="13"></i><a class="link" href="markets.html?sector='+encodeURIComponent(m.sector)+'">'+sMeta.short+'</a><i data-icon="chevron-right" data-size="13"></i><span>Détail</span>';
-  }
-
-  document.querySelectorAll('.mkt-tab').forEach(function(t){
-    t.addEventListener('click', function(){
-      document.querySelectorAll('.mkt-tab').forEach(function(x){ x.classList.remove('active'); });
-      t.classList.add('active');
-      document.querySelectorAll('[data-pane]').forEach(function(p){ p.hidden = p.dataset.pane !== t.dataset.tab; });
-    });
-  });
-  window.renderIcons(document.getElementById('main-content'));
-
-  // ---- Suivre ce marché (favori + socle de l'alerte résultat) ----
-  (function(){
-    var btn = document.getElementById('follow-btn');
-    if(!btn || !window.VBF) return;
-    var AVIS_ID = m.id, following = false, busy = false;
-    function paint(){
-      btn.innerHTML = '<i data-icon="'+(following?'check':'bookmark')+'" data-size="14"></i> '+(following?'Marché suivi':'Suivre ce marché');
-      btn.classList.toggle('secondary-button', following);
-      window.renderIcons(btn);
-    }
-    window.VBF.api('/api/suivis/ids').then(function(ids){
-      following = Array.isArray(ids) && ids.indexOf(AVIS_ID) > -1; paint();
-    }).catch(function(){ paint(); });
-    btn.addEventListener('click', function(){
-      if(busy) return;
-      window.VBF.me().then(function(u){
-        if(!u){ location.href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search); return; }
-        busy = true;
-        var req = following
-          ? window.VBF.api('/api/suivis/' + encodeURIComponent(AVIS_ID), {method:'DELETE'})
-          : window.VBF.api('/api/suivis', {body:{avis_id:AVIS_ID}});
-        req.then(function(){
-          following = !following; paint();
-          if(window.toast) window.toast(following ? 'Marché suivi ✓' : 'Retiré de vos suivis');
-        }).catch(function(){
-          if(window.toast) window.toast('Action impossible pour le moment');
-        }).then(function(){ busy = false; });
-      });
-    });
-  })();
-
-  // ---- Scoring « Mes chances » (prouvé par les attributions comparables) ----
-  (function(){
-    var host = document.getElementById('scoring-panel');
-    if(!host) return;
-    var fcfa = window.fmtAmount || function(n){ return (Number(n)||0).toLocaleString('fr-FR')+' FCFA'; };
-    function esc(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-    fetch('/api/scoring/'+encodeURIComponent(m.id), {credentials:'include'})
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(d){
-        if(!d || !d.score){ host.innerHTML=''; return; }
-        var cls = d.verdict==='GO'?'go':(d.verdict==='ETUDE'?'etude':'nogo');
-        var sc = d.verdict==='GO'?'#10b981':(d.verdict==='ETUDE'?'#f59e0b':'#dc2626');
-        var zp = d.zone_prix||{};
-        var zone = (zp.q1&&zp.q3) ? (fcfa(zp.q1)+' – '+fcfa(zp.q3)) : (zp.median?fcfa(zp.median):'—');
-        var metrics = [
-          ['Concurrents attendus', d.concurrents_attendus!=null?('~'+d.concurrents_attendus):'—'],
-          ['Montant probable', d.montant_probable?fcfa(d.montant_probable):'—'],
-          ['Zone de prix gagnante', zone],
-          ['Infructueux (secteur)', d.taux_infructueux_secteur!=null?(d.taux_infructueux_secteur+' %'):'—']
-        ].map(function(x){ return '<div><span>'+x[0]+'</span><b>'+x[1]+'</b></div>'; }).join('');
-        var forts = (d.points_forts||[]).map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('');
-        var vig = (d.points_vigilance||[]).map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('');
-        var proof = (d.comparables||[]).map(function(c){
-          return '<tr><td>'+esc((c.objet||'').slice(0,46))+'</td><td>'+esc(c.gagnant||'—')+'</td><td style="white-space:nowrap">'+(c.montant?fcfa(c.montant):'—')+'</td><td>'+(c.plis||'—')+'</td></tr>';
-        }).join('');
-        var cta = d.personnalise ? '' : '<div class="score-cta"><i data-icon="info" data-size="13"></i> Score générique. <a href="profil.html">Complétez votre profil</a> pour un score adapté à votre entreprise.</div>';
-        host.innerHTML =
-          '<section class="panel score-card">'
-          + '<div class="score-head">'
-          + '<div class="score-gauge" style="--v:'+d.score+';--sc:'+sc+'"><div class="score-num">'+d.score+'<small>/100</small></div></div>'
-          + '<div class="score-verdict"><span class="verdict-badge '+cls+'">'+esc(d.verdict_label)+'</span>'
-          + '<h2>Vos chances sur ce marché</h2>'
-          + '<p class="muted" style="font-size:12.5px;margin:0">'+(d.personnalise?'Estimation adaptée à votre profil.':'Estimation générique (non personnalisée).')+'</p></div>'
+        var txtSafe = (m.texte || 'Texte intégral non disponible.').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        document.getElementById('detail').innerHTML =
+          '<section class="mkt-hero">'
+          + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">'
+          + '<span class="mk-type ' + window.typeCls(m.type, m.communique_type) + '" style="font-size:12px;padding:4px 11px"><i data-icon="megaphone" data-size="12"></i> ' + V(m.typeLabel, 'Communiqué') + '</span>'
+          + window.sectorChip(m.sector)
+          + (m.deadline ? window.deadlinePill(m) : '')
           + '</div>'
-          + cta
-          + '<div class="score-metrics">'+metrics+'</div>'
-          + '<div class="score-cols"><ul class="forts">'+forts+'</ul><ul class="vigilance">'+vig+'</ul></div>'
-          + (proof ? '<details class="score-proof"><summary>Preuve : '+ d.comparables.length +' attributions comparables réelles</summary><table><thead><tr><th>Objet</th><th>Gagnant</th><th>Montant</th><th>Plis</th></tr></thead><tbody>'+proof+'</tbody></table></details>' : '')
-          + '<p class="score-disclaimer">'+esc(d.disclaimer||'')+'</p>'
-          + '</section>';
-        window.renderIcons(host);
-      }).catch(function(){ host.innerHTML=''; });
-  })();
+          + '<h1>' + V(m.title, 'Communiqué officiel') + '</h1>'
+          + '<p class="mkt-ref"><strong>Réf. ' + V(m.ref, 'non spécifiée') + '</strong> · ' + V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, 'p. 1') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '</p>'
+          + '<div class="mkt-actions">'
+          + linkedBtn
+          + '<button class="button secondary-button" onclick="window.print()"><i data-icon="printer" data-size="14"></i> Imprimer</button>'
+          + '<button class="button secondary-button" onclick="navigator.clipboard.writeText(location.href);window.toast(\'Lien copié\')"><i data-icon="share2" data-size="14"></i> Partager</button>'
+          + '</div></section>'
+          + '<div class="panel" style="padding:20px;margin-top:16px"><h2 style="font-size:16px;margin:0 0 12px">Informations du communiqué</h2>' + comTable + '</div>'
+          + '<div class="panel" style="padding:20px;margin-top:16px"><h2 style="font-size:16px;margin:0 0 12px">Texte intégral du communiqué</h2><pre style="white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.65;margin:0;color:var(--ink)">' + txtSafe + '</pre></div>';
+        if (window.renderIcons) window.renderIcons(document.getElementById('main-content'));
+        return;
+      }
 
-  // ---- Préparer ma soumission (checklist de dossier) ----
-  (function(){
-    var host = document.getElementById('dossier-panel');
-    if(!host || !window.VBF) return;
-    var AVIS = m.id;
-    function esc(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-    window.VBF.me().then(function(u){ if(!u){ host.innerHTML=''; return; } shell(); });
-    function shell(){
-      host.innerHTML = '<section class="panel" style="margin-top:16px"><h2 style="display:flex;align-items:center;gap:8px;font-size:15px"><i data-icon="check" data-size="16" style="color:var(--primary)"></i> Préparer ma soumission</h2>'
-        + '<div id="dossier-inner"><button class="button secondary-button" id="dossier-start"><i data-icon="plus" data-size="14"></i> Créer ma checklist de pièces</button></div>'
-        + '<a class="button secondary-button" style="margin-top:10px" href="/api/dossiers/'+encodeURIComponent(AVIS)+'/pdf"><i data-icon="receipt" data-size="14"></i> Télécharger la fiche PDF</a>'
-        + '</section>';
-      window.renderIcons(host);
-      var b=document.getElementById('dossier-start');
-      if(b) b.addEventListener('click', function(){ window.VBF.api('/api/dossiers',{body:{avis_id:AVIS}}).then(function(){ load(); }); });
-      load(true);
-    }
-    function load(){
-      window.VBF.api('/api/dossiers').then(function(d){
-        var dos=(d.results||[]).filter(function(x){ return x.avis_id===AVIS; })[0];
-        var inner=document.getElementById('dossier-inner'); if(!inner || !dos) return;
-        var pieces=dos.pieces||[];
-        inner.innerHTML='<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">'+dos.pieces_cochees+'/'+dos.pieces_total+' pièces prêtes</div>'
-          + pieces.map(function(p){ return '<label style="display:flex;gap:9px;align-items:center;padding:6px 0;font-size:13.5px;cursor:pointer"><input type="checkbox" data-piece="'+p.id+'"'+(p.coche?' checked':'')+'> '+esc(p.libelle)+'</label>'; }).join('');
-        inner.querySelectorAll('[data-piece]').forEach(function(cb){ cb.addEventListener('change', function(){
-          window.VBF.api('/api/dossiers/pieces/'+cb.getAttribute('data-piece'),{method:'PATCH',body:{coche:cb.checked}}).then(function(){ load(); });
-        }); });
+      var result = m.status === 'result';
+      var st = window.deadlineStatus ? window.deadlineStatus(m) : { status: 'open', daysLeft: 0 };
+      var d = result ? 0 : (st.daysLeft != null ? st.daysLeft : 0);
+      var sMeta = window.sectorMeta(m.sector);
+
+      // Variables clés (sans valeurs fictives)
+      var varMarcheReserve = V(m.reserved, 'Ouvert à tous les candidats éligibles');
+      var varQualifications = V(m.qualifications, 'Voir DPAO / Dossier d’appel d’offres');
+      if (varQualifications.length < 3) {
+        varQualifications = 'Voir DPAO / Dossier d’appel d’offres';
+      }
+
+      // Calcul du budget ou fourchette pour la Carte 1
+      var amt = Number(m.amount) || 0;
+      var envelopeText = 'Selon DAO';
+      if (amt > 0) {
+        envelopeText = window.fmtAmount(amt);
+      }
+
+      // Lots
+      var lots = m.detail_lots || [];
+      var nbLots = lots.length || m.lots || 1;
+
+      // Caution provisoire (Carte 2) — gestion intelligente multi-lots vs lot unique
+      var lotCautions = lots.map(function (l) { return Number(l.caution_fcfa) || 0; }).filter(function (v) { return v > 0; });
+      var cautionVal, cautionSub, cautionTableText;
+      if (nbLots > 1) {
+        if (lotCautions.length >= 2) {
+          var minC = Math.min.apply(null, lotCautions);
+          var maxC = Math.max.apply(null, lotCautions);
+          cautionVal = (minC === maxC)
+            ? window.fmtAmount(minC)
+            : (window.fmtAmount(minC).replace(/\s*FCFA$/i, '') + ' – ' + window.fmtAmount(maxC));
+          cautionSub = 'Par lot (' + nbLots + ' lots) · Voir onglet Détail des lots';
+          cautionTableText = cautionVal + ' (par lot, selon les lots soumissionnés)';
+        } else if (lotCautions.length === 1) {
+          cautionVal = window.fmtAmount(lotCautions[0]);
+          cautionSub = 'Par lot (' + nbLots + ' lots) · Voir détail';
+          cautionTableText = cautionVal + ' (par lot)';
+        } else if (m.caution) {
+          cautionVal = window.fmtAmount(m.caution);
+          cautionSub = 'Montant cumulé (' + nbLots + ' lots) · Voir détail par lot';
+          cautionTableText = window.fmtAmount(m.caution) + ' (cumul ' + nbLots + ' lots)';
+        } else {
+          cautionVal = 'Selon lot(s)';
+          cautionSub = 'Caution définie par lot (' + nbLots + ' lots) · Voir DAO';
+          cautionTableText = 'Définie par lot (' + nbLots + ' lots) · Voir DAO';
+        }
+      } else {
+        cautionVal = m.caution ? window.fmtAmount(m.caution) : (amt > 0 ? ('~' + window.fmtAmount(Math.round(amt * 0.02))) : 'Selon DAO');
+        cautionSub = m.caution
+          ? ((m.delai_validite && Number(m.delai_validite) > 0) ? ('Validité ' + (Number(m.delai_validite) + 30) + ' jours') : 'Garantie de soumission requise')
+          : (amt > 0 ? 'Estimation indicative (~2%)' : 'Voir dossier DAO');
+        cautionTableText = m.caution ? window.fmtAmount(m.caution) : 'Selon le dossier (DAO)';
+      }
+
+      // Coût DAO (Carte 3)
+      var costDaoVal = m.cost_dao ? window.fmtAmount(m.cost_dao) : 'Selon DAO';
+
+      // Zone d'exécution (Carte 4)
+      var zoneRegion = V(m.region, 'Burkina Faso');
+      var zoneLoc = 'Zone administrative & sites rattachés';
+      if (m.region && m.region.toLowerCase().indexOf('guiriko') > -1) {
+        zoneRegion = 'Guiriko';
+        zoneLoc = 'Bobo-Dioulasso & Hauts-Bassins';
+      } else if (m.region && m.region.toLowerCase().indexOf('centre') > -1) {
+        zoneRegion = 'Centre / Kadiogo';
+        zoneLoc = 'Ouagadougou & périphérie';
+      } else if (m.region && m.region.toLowerCase().indexOf('toutes') > -1) {
+        zoneRegion = 'Toutes régions';
+        zoneLoc = 'Déploiement national (Burkina Faso)';
+      }
+
+      // Détail des lots HTML
+      var lotsHtml;
+      if (lots.length > 0) {
+        lotsHtml = '<div style="margin-bottom:10px;font-size:13px;color:var(--muted)">Ce marché comporte <strong>' + lots.length + ' lot' + (lots.length > 1 ? 's' : '') + '</strong>.</div>'
+          + '<table class="lot-table"><thead><tr><th>Lot</th><th>Prestation</th><th>Montant prévu</th><th>Caution</th></tr></thead><tbody>'
+          + lots.map(function (lot, i) {
+            return '<tr><td style="font-weight:700;color:var(--primary);white-space:nowrap">' + V(lot.numero_lot, 'Lot ' + (i + 1)) + '</td>'
+              + '<td>' + V(lot.titre, V(m.title, 'Prestation')) + '</td>'
+              + '<td style="font-weight:600;white-space:nowrap">' + window.fmtAmount(lot.montant_fcfa) + '</td>'
+              + '<td style="color:var(--muted);white-space:nowrap">' + (lot.caution_fcfa ? window.fmtAmount(lot.caution_fcfa) : '—') + '</td></tr>';
+          }).join('')
+          + '</tbody></table>';
+      } else {
+        lotsHtml = '<div class="lot-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="val-pill info">Lot unique</span><strong>' + window.fmtAmount(m.amount) + '</strong></div><p style="margin:10px 0 0">' + V(m.title, 'Avis de marché public') + '</p></div>';
+      }
+
+      // Chronologie
+      var steps = [
+        { label: 'Publication de l’avis', sub: V(m.pub_raw, window.fmtDate(m.pub)), state: 'done' },
+        { label: result ? 'Résultat publié' : 'Dépôt des offres', sub: V(m.deadline_raw, window.fmtDate(m.deadline)) + ' · ' + V(m.deadline_time, '09:00 TU'), state: result ? 'done' : 'current' },
+        { label: 'Ouverture des plis', sub: V(m.opening_datetime, 'Juste après le dépôt'), state: result ? 'done' : 'todo' },
+        { label: 'Évaluation & attribution', sub: (m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? (m.delai_validite + ' jours de validité') : 'À venir', state: result ? 'current' : 'todo' }
+      ];
+      var timeline = '<div class="panel"><div style="font-size:13px;font-weight:700;margin-bottom:12px">Les grandes étapes</div><div class="timeline">'
+        + steps.map(function (s) { var ic = s.state === 'done' ? 'check' : (s.state === 'current' ? 'clock' : 'circle'); return '<div class="tl-step"><div class="tl-dot ' + s.state + '"><i data-icon="' + ic + '" data-size="12"></i></div><div><div class="tl-label">' + s.label + '</div><div class="tl-sub">' + s.sub + '</div></div></div>'; }).join('')
+        + '</div></div>';
+
+      // Tableau complet toutes informations
+      function row(k, v) { return '<tr><td style="font-weight:600">' + k + '</td><td>' + v + '</td></tr>'; }
+      var delaiInfo = m.delai_soumission_jours != null
+        ? (m.delai_soumission_jours + ' jours de préparation' + (m.delai_soumission_qualif ? ' · ' + m.delai_soumission_qualif : ''))
+        : 'Délai selon le dossier';
+
+      var fullTable = '<table class="mkt-info-table">'
+        + row('Objet complet', V(m.title, 'Avis de marché public'))
+        + row('Autorité contractante', '<strong>' + V(m.authority, 'Autorité contractante') + '</strong>')
+        + row('Ministère de tutelle', V(m.ministry, 'Non rattaché'))
+        + row('Référence du dossier', '<strong style="color:var(--primary)">' + V(m.ref, 'Non spécifiée') + '</strong>')
+        + (m.delai_soumission_jours != null ? row('Délai de soumission imparti', '<strong>' + m.delai_soumission_jours + ' jours</strong> (du ' + V(m.pub_raw, window.fmtDate(m.pub)) + ' au ' + V(m.deadline_raw, window.fmtDate(m.deadline)) + ' à ' + V(m.deadline_time, '09:00 TU') + ')') : '')
+        + row('Type de procédure', V(m.typeLabel, 'Avis de marché'))
+        + row('Secteur d’activité', '<strong>' + V(m.sector, 'Services divers') + '</strong>')
+        + row('Catégorie', '<span class="val-pill info">' + V(m.category, 'Général') + '</span>')
+        + row('Budget prévisionnel', '<strong style="color:var(--primary)">' + window.fmtAmount(m.amount) + '</strong>')
+        + row('Allotissement', (lots.length > 1 ? lots.length + ' lots' : 'Lot unique'))
+        + row('Garantie de soumission', cautionTableText)
+        + row('Coût du dossier (DAO)', (m.cost_dao ? window.fmtAmount(m.cost_dao) : 'Gratuit / non précisé'))
+        + row('Source de financement', V(m.financing, 'Budget de l’État') + ' (Exercice ' + V(m.fiscal_year, '2026') + ')')
+        + row('Date & heure limites', '<strong>' + V(m.deadline_raw, window.fmtDate(m.deadline)) + ' à ' + V(m.deadline_time, '09:00 TU') + '</strong>')
+        + row('Lieu de dépôt', V(m.deposit_place, 'Selon le dossier'))
+        + row('Ouverture des plis', V(m.opening_datetime, 'À la date limite') + (m.opening_place && ('' + m.opening_place).toLowerCase() !== 'null' ? ' — ' + m.opening_place : ''))
+        + row('Délai d’exécution', (m.delai_execution && ('' + m.delai_execution).toLowerCase() !== 'null') ? m.delai_execution + ' jours' : 'Selon le dossier')
+        + row('Validité des offres', (m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? m.delai_validite + ' jours' : '90 jours par défaut')
+        + row('Marché réservé', '<strong>' + varMarcheReserve + '</strong>')
+        + row('Qualifications / agréments', '<strong>' + varQualifications + '</strong>')
+        + row('Signataire', V(m.signataire, 'La Personne Responsable de la Commande Publique'))
+        + row('Publication source', V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, '—') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)))
+        + '</table>';
+
+      // Assemblage de l'interface
+      var html =
+        '<div class="mkt-layout"><div style="min-width:0">'
+
+        // Hero En-tête
+        + '<section class="mkt-hero">'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">'
+        + '<span class="mk-type ' + window.typeCls(m.type) + '" style="font-size:12px;padding:4px 11px"><i data-icon="tag" data-size="12"></i> ' + V(m.typeLabel, 'Avis de marché') + '</span>'
+        + window.sectorChip(m.sector)
+        + '</div>'
+        + '<h1>' + V(m.title, 'Avis de marché public') + '</h1>'
+        + '<p class="mkt-ref"><strong>Réf. ' + V(m.ref, 'non spécifiée') + '</strong> · ' + V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, '—') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '</p>'
+        + '<div class="mkt-actions">'
+        + '<button class="button" id="follow-btn"><i data-icon="bookmark" data-size="14"></i> Suivre ce marché</button>'
+        + '<button class="button secondary-button" onclick="window.print()"><i data-icon="printer" data-size="14"></i> Imprimer</button>'
+        + '<button class="button secondary-button" onclick="navigator.clipboard.writeText(location.href);window.toast(\'Lien copié\')"><i data-icon="share2" data-size="14"></i> Partager</button>'
+        + '<button class="button secondary-button" onclick="navigator.clipboard.writeText(\'' + V(m.ref, m.tok || '') + '\');window.toast(\'Référence copiée\')"><i data-icon="copy" data-size="14"></i> Copier la réf.</button>'
+        + '<button class="button secondary-button" id="report-btn" style="color:#b45309;border-color:#fde68a"><i data-icon="flag" data-size="14"></i> Signaler un problème</button>'
+        + '</div></section>'
+
+        // 1. LES 4 GRANDES INFOS CLÉS (RUBAN DE CARTES - IMAGE 1)
+        + '<section class="mk-hero-kpi-grid">'
+        // Carte 1 : Enveloppe prévisionnelle
+        + '<div class="mk-hero-kpi-card">'
+        + '<div class="mk-hk-head"><span class="mk-hk-label">Enveloppe<br>Prévisionnelle</span><div class="mk-hk-icon cash"><i data-icon="coins" data-size="18"></i></div></div>'
+        + '<div><div class="mk-hk-val">' + envelopeText + '</div><div class="mk-hk-sub">FCFA TTC (Tous droits compris)</div></div>'
+        + '</div>'
+        // Carte 2 : Caution provisoire
+        + '<div class="mk-hero-kpi-card">'
+        + '<div class="mk-hk-head"><span class="mk-hk-label">Caution Provisoire</span><div class="mk-hk-icon wallet"><i data-icon="wallet" data-size="18"></i></div></div>'
+        + '<div><div class="mk-hk-val">' + cautionVal + '</div><div class="mk-hk-sub">' + cautionSub + '</div></div>'
+        + '</div>'
+        // Carte 3 : Coût d'achat DAO
+        + '<div class="mk-hero-kpi-card">'
+        + '<div class="mk-hk-head"><span class="mk-hk-label">Coût d\'Achat DAO</span><div class="mk-hk-icon dao"><i data-icon="receipt" data-size="18"></i></div></div>'
+        + '<div><div class="mk-hk-val">' + costDaoVal + '</div><div class="mk-hk-sub">Quittance DGBF / Trésor Public</div></div>'
+        + '</div>'
+        // Carte 4 : Zone d'exécution
+        + '<div class="mk-hero-kpi-card">'
+        + '<div class="mk-hk-head"><span class="mk-hk-label">Zone d\'Exécution</span><div class="mk-hk-icon map"><i data-icon="map" data-size="18"></i></div></div>'
+        + '<div><div class="mk-hk-val">' + zoneRegion + '</div><div class="mk-hk-sub">' + zoneLoc + '</div></div>'
+        + '</div>'
+        + '</section>'
+
+        // 2. SCORE PME À GAUCHE & CHRONO / CLÔTURE À DROITE
+        + '<section class="mk-chrono-score-grid">'
+        // Bloc Gauche : Score d'adéquation PME Émeraude
+        + '<div class="mk-pme-score-card">'
+        + '<div class="mk-pme-head">'
+        + '<span class="mk-pme-title"><i data-icon="sparkles" data-size="15"></i> Score d\'adéquation PME</span>'
+        + '<span class="mk-pme-verdict" id="pme-verdict-tag">Très Élevé</span>'
+        + '</div>'
+        + '<div class="mk-pme-body">'
+        + '<div class="mk-pme-gauge-wrap">'
+        + '<svg viewBox="0 0 86 86">'
+        + '<circle class="mk-pme-gauge-track" cx="43" cy="43" r="38"></circle>'
+        + '<circle class="mk-pme-gauge-bar" id="pme-gauge-ring" cx="43" cy="43" r="38"></circle>'
+        + '</svg>'
+        + '<div class="mk-pme-gauge-text"><b id="pme-gauge-num">50</b><span>/ 100</span></div>'
+        + '</div>'
+        + '<div class="mk-pme-info">'
+        + '<h3 id="pme-score-title">Analyse prédictive &amp; adéquation</h3>'
+        + '<p id="pme-score-desc">Calcul des prévisions IA et seuils DGCMEF…</p>'
+        + '</div>'
+        + '</div>'
+        + '<div id="pme-ai-extras" style="margin-top:12px;display:flex;flex-direction:column;gap:10px"></div>'
+        + '<div class="mk-pme-foot" style="margin-top:12px">'
+        + '<div class="mk-pme-foot-item"><i data-icon="check-circle" data-size="15"></i> <span id="pme-foot-stat">Prévision IA DGCMEF</span></div>'
+        + '<a class="mk-pme-foot-badge" href="/espace" title="Optimiser mon profil d\'entreprise">Compléter mon profil</a>'
+        + '</div>'
+        + '</div>'
+
+        // Bloc Droite : Chrono / Clôture en temps réel + Seuils DGCMEF
+        + '<div style="display:flex;flex-direction:column;gap:14px">'
+        + '<div class="mk-chrono-card" id="chrono-card">'
+        + '<div class="mk-chrono-top">'
+        + '<div class="mk-chrono-badge" id="chrono-badge"><span class="dot"></span> Clôture du dépôt des plis</div>'
+        + '<div class="mk-chrono-date"><i data-icon="calendar-days" data-size="14" style="color:var(--muted)"></i> <span id="chrono-datestr">' + V(m.deadline_raw, window.fmtDate(m.deadline)) + (m.deadline || m.deadline_raw ? ' à ' + V(m.deadline_time, '09h00 GMT') : '') + '</span></div>'
+        + '</div>'
+        + '<div class="mk-chrono-boxes" id="chrono-boxes-wrap">'
+        + '<div class="mk-chrono-box"><span class="mk-chrono-num" id="cd-days">14</span><span class="mk-chrono-unit">Jours</span></div>'
+        + '<div class="mk-chrono-box"><span class="mk-chrono-num" id="cd-hours">08</span><span class="mk-chrono-unit">Heures</span></div>'
+        + '<div class="mk-chrono-box"><span class="mk-chrono-num" id="cd-mins">22</span><span class="mk-chrono-unit">Minutes</span></div>'
+        + '<div class="mk-chrono-box"><span class="mk-chrono-num" id="cd-secs">22</span><span class="mk-chrono-unit">Secondes</span></div>'
+        + '</div>'
+        + '<div class="mk-chrono-strip">'
+        + '<div class="mk-chrono-strip-item"><i data-icon="map-pin" data-size="15" style="color:#d97706;flex-shrink:0"></i><div><span class="k">Dépôt physique: </span><span class="v">' + V(m.deposit_place, 'Secrétariat de la PRCP / Direction Régionale') + '</span></div></div>'
+        + '<div class="mk-chrono-strip-item"><i data-icon="clock" data-size="14" style="color:var(--muted);flex-shrink:0"></i><div><span class="k">Horaires: </span><span class="v">07h30-15h30</span></div></div>'
+        + '</div>'
+        + '</div>'
+        + '</div>'
+        + '</section>'
+
+        // 3. L'ESSENTIEL POUR SOUMISSIONNER (3 DOSSIER THEMATIC CARDS — FUSIONNÉ SANS DUPLICATION)
+        + '<section class="panel" style="margin-top:20px">'
+        + '<h2 style="display:flex;align-items:center;gap:8px;font-size:16px;margin-bottom:14px"><i data-icon="target" data-size="18" style="color:var(--primary)"></i> L’essentiel pour soumissionner</h2>'
+        + '<div class="mk-thematic-grid">'
+        // Carte 1 : Calendrier & Modalités de dépôt
+        + '<div class="mk-thematic-card">'
+        + '<h3 class="mk-thematic-title"><i data-icon="calendar-clock" data-size="16" style="color:var(--primary)"></i> Calendrier & Dépôt</h3>'
+        + '<div class="mk-thematic-rows">'
+        + '<div class="mk-t-row"><span class="mk-t-k">Date & Heure Limites</span><span class="mk-t-v" style="color:var(--primary);font-weight:700">' + (result ? 'Marché clôturé' : V(m.deadline_raw, window.fmtDate(m.deadline)) + ' à ' + V(m.deadline_time, '09:00 TU')) + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Délai accordé</span><span class="mk-t-v">' + delaiInfo + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Lieu de dépôt physique</span><span class="mk-t-v">' + V(m.deposit_place, 'Secrétariat de la PRCP') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Horaires de réception</span><span class="mk-t-v">07h30 - 15h30 GMT (Jours ouvrés)</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Ouverture des plis</span><span class="mk-t-v">' + V(m.opening_datetime, 'À la clôture') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Quittance d’achat DAO</span><span class="mk-t-v">' + (m.cost_dao ? window.fmtAmount(m.cost_dao) : 'Gratuit / non précisé') + '</span></div>'
+        + '</div>'
+        + '</div>'
+
+        // Carte 2 : Conditions, Agréments & Éligibilité
+        + '<div class="mk-thematic-card">'
+        + '<h3 class="mk-thematic-title"><i data-icon="award" data-size="16" style="color:var(--primary)"></i> Conditions & Éligibilité</h3>'
+        + '<div class="mk-thematic-rows">'
+        + '<div class="mk-t-box-highlight emerald">'
+        + '<span class="mk-t-k" style="color:#065f46">Qualifications / Agréments</span>'
+        + '<b>' + varQualifications + '</b>'
+        + '<span>Validité en cours certifiée par le ministère de tutelle</span>'
+        + '</div>'
+        + '<div class="mk-t-box-highlight amber">'
+        + '<span class="mk-t-k" style="color:#92400e">Marché Réservé</span>'
+        + '<b>' + varMarcheReserve + '</b>'
+        + '<span>Application stricte du quota PME décret N°2023-0273</span>'
+        + '</div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Garantie de soumission</span><span class="mk-t-v">' + (m.caution ? window.fmtAmount(m.caution) : 'Non exigée / selon DAO') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Délai d’exécution</span><span class="mk-t-v">' + ((m.delai_execution && ('' + m.delai_execution).toLowerCase() !== 'null') ? m.delai_execution + ' jours' : 'Selon DAO') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Validité des offres</span><span class="mk-t-v">' + ((m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? m.delai_validite + ' jours' : '90 jours') + '</span></div>'
+        + '<a class="mk-elig-link" href="/espace" style="margin-top:6px;display:inline-block">Mettre à jour mon profil entreprise →</a>'
+        + '</div>'
+        + '</div>'
+
+        // Carte 3 : Autorité contractante, Financement & Contacts
+        + '<div class="mk-thematic-card">'
+        + '<h3 class="mk-thematic-title"><i data-icon="building-2" data-size="16" style="color:var(--primary)"></i> Autorité & Financement</h3>'
+        + '<div class="mk-thematic-rows">'
+        + '<div class="mk-t-row"><span class="mk-t-k">Autorité contractante</span><span class="mk-t-v"><strong>' + V(m.authority, 'Autorité contractante') + '</strong></span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Ministère de tutelle</span><span class="mk-t-v">' + V(m.ministry, 'Non rattaché') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Financement</span><span class="mk-t-v">' + V(m.financing, 'Budget de l’État') + ' (' + V(m.fiscal_year, '2026') + ')</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Contacts & Renseignements</span><span class="mk-t-v">' + V(m.contacts, 'Voir dossier DAO') + '</span></div>'
+        + '</div>'
+        + '</div>'
+        + '</div>'
+        + '</section>'
+
+        // 5. ESTIMATEUR PRÉDICTIF DGCMEF (0,85M & TOLÉRANCE 5%)
+        + '<div id="threshold-panel" style="margin-top:20px"></div>'
+
+        // 6. SCORING DÉTAILLÉ & HISTORIQUE DES ATTRIBUTIONS
+        + '<div id="scoring-panel"></div>'
+
+        // Onglets détails complets & Lots
+        + '<div class="mkt-tabs" style="margin-top:20px">'
+        + '<button class="mkt-tab active" data-tab="infos"><i data-icon="file-text" data-size="14"></i> Toutes les informations administratives</button>'
+        + '<button class="mkt-tab" data-tab="lots"><i data-icon="layers" data-size="14"></i> Détail des lots (' + nbLots + ')</button>'
+        + '</div>'
+        + '<div class="panel" style="border-radius:0 0 14px 14px;border-top:none;padding:20px">'
+        + '<div data-pane="infos">' + fullTable + '</div>'
+        + '<div data-pane="lots" hidden>' + lotsHtml + '</div>'
+        + '</div>'
+
+        // Marchés similaires encore ouverts
+        + '<div id="similar-open-panel" style="margin-top:24px"></div>'
+        + '</div>'
+
+        // Barre latérale droite (Sticky)
+        + '<div class="mkt-sidebar" style="display:flex;flex-direction:column;gap:16px">'
+        + '<a class="button" href="/marches?sector=' + encodeURIComponent(m.sector || '') + '" style="justify-content:center"><i data-icon="layout-dashboard" data-size="15"></i> Voir d’autres marchés du secteur</a>'
+        + timeline
+        + '<div class="panel src-card"><div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px;display:flex;align-items:center;gap:7px"><i data-icon="book-open" data-size="15" style="color:var(--primary)"></i> Source officielle</div>'
+        + 'Avis extrait du <b>' + V(m.bulletin, 'Quotidien officiel') + '</b> (' + V(m.pages, '—') + '), publié par la DGCMEF le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '.</div>'
+        + '</div></div>';
+
+      document.getElementById('detail').innerHTML = html;
+
+      // Fil d'Ariane dynamique
+      if (m.sector) {
+        document.getElementById('crumb').innerHTML = '<a class="link" href="/marches">Marchés</a><i data-icon="chevron-right" data-size="13"></i><a class="link" href="/marches?sector=' + encodeURIComponent(m.sector) + '">' + sMeta.short + '</a><i data-icon="chevron-right" data-size="13"></i><span>Détail</span>';
+      }
+
+      // Bascule des onglets
+      document.querySelectorAll('.mkt-tab').forEach(function (t) {
+        t.addEventListener('click', function () {
+          document.querySelectorAll('.mkt-tab').forEach(function (x) { x.classList.remove('active'); });
+          t.classList.add('active');
+          document.querySelectorAll('[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== t.dataset.tab; });
+        });
       });
-    }
-  })();
 
-  // ---- Partenaires pour un groupement ----
-  (function(){
-    var host=document.getElementById('groupe-panel'); if(!host||!window.VBF) return;
-    function esc(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
-    window.VBF.me().then(function(u){ if(!u){ host.innerHTML=''; return; } load(); });
-    function row(inner){ return '<div style="padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px">'+inner+'</div>'; }
-    function load(){
-      window.VBF.api('/api/groupements?avis_id='+encodeURIComponent(m.id)).then(function(d){
-        var mem=(d.membres||[]), sug=(d.suggestions||[]).slice(0,8);
-        if(!mem.length && !sug.length){ host.innerHTML=''; return; }
-        var memHtml=mem.map(function(x){ return row('<b>'+esc(x.organisation||x.nom||'Membre')+'</b> <span class="muted">'+esc(x.contact||'')+'</span>'+(x.message?'<div class="muted" style="font-size:12px">'+esc(x.message)+'</div>':'')); }).join('');
-        var sugHtml=sug.map(function(x){ return row('<b>'+esc(x.nom)+'</b> <span class="muted">'+(x.marches_gagnes||0)+' gagné(s) · '+(x.soumissions||0)+' soumission(s)</span>'); }).join('');
-        host.innerHTML='<section class="panel" style="margin-top:16px"><h2 style="display:flex;align-items:center;gap:8px;font-size:15px"><i data-icon="users" data-size="16" style="color:var(--primary)"></i> Partenaires pour un groupement</h2>'
-          +'<p class="muted" style="font-size:12.5px;margin:0 0 10px">Entreprises actives dans ce secteur — répondez ensemble si vous n\'avez pas tous les agréments.</p>'
-          +(memHtml?'<div style="margin-bottom:10px"><strong style="font-size:11.5px;text-transform:uppercase;color:var(--muted)">Membres ouverts aux groupements</strong>'+memHtml+'</div>':'')
-          +sugHtml
-          +'<p class="muted" style="font-size:11.5px;margin-top:10px">Rendez votre entreprise visible depuis <a href="profil.html">Mon espace</a>.</p></section>';
-        window.renderIcons(host);
-      }).catch(function(){ host.innerHTML=''; });
-    }
-  })();
-})();
-</script>
-<script src="assets/shell.js"></script>
+      window.renderIcons(document.getElementById('main-content'));
+
+      // ---- COMPTE À REBOURS EN TEMPS RÉEL (SECONDES ACTIVES) ----
+      (function () {
+        var elDays = document.getElementById('cd-days');
+        var elHours = document.getElementById('cd-hours');
+        var elMins = document.getElementById('cd-mins');
+        var elSecs = document.getElementById('cd-secs');
+        var elBadge = document.getElementById('chrono-badge');
+        var elBoxesWrap = document.getElementById('chrono-boxes-wrap');
+        var elCard = document.getElementById('chrono-card');
+        if (!elDays || !elHours || !elMins || !elSecs) return;
+
+        function showClosedStamp() {
+          if (elBadge) {
+            elBadge.className = 'mk-chrono-badge closed';
+            elBadge.innerHTML = '<span class="dot"></span> Dépôt clôturé';
+          }
+          if (elCard) {
+            elCard.style.borderColor = 'rgba(220,38,38,.28)';
+            elCard.style.background = 'linear-gradient(180deg, rgba(254,242,242,.75) 0%, var(--surface) 100%)';
+          }
+          if (elBoxesWrap) {
+            var reason = result
+              ? 'Résultat publié — Soumission terminée'
+              : 'Date limite de dépôt dépassée';
+            elBoxesWrap.style.display = 'flex';
+            elBoxesWrap.style.flexDirection = 'column';
+            elBoxesWrap.style.alignItems = 'center';
+            elBoxesWrap.style.justifyContent = 'center';
+            elBoxesWrap.style.padding = '12px 10px';
+            elBoxesWrap.innerHTML =
+              '<div style="border:4px double #dc2626;color:#dc2626;padding:8px 26px;border-radius:10px;font-size:24px;font-weight:900;letter-spacing:3px;text-transform:uppercase;transform:rotate(-4deg);background:rgba(220,38,38,.06);box-shadow:0 4px 14px rgba(220,38,38,.1);user-select:none">CLÔTURÉ</div>'
+              + '<div style="margin-top:10px;font-size:12px;font-weight:700;color:#991b1b;text-align:center">' + reason + '</div>';
+          }
+        }
+
+        var targetIso = m.deadline_full || (m.deadline ? (m.deadline + 'T09:00:00Z') : null);
+        var isAlreadyClosed = !!result || m.status === 'result' || (targetIso && new Date(targetIso).getTime() <= Date.now());
+        if (isAlreadyClosed) {
+          showClosedStamp();
+          return;
+        }
+        if (!targetIso) {
+          if (elBoxesWrap) {
+            elBoxesWrap.style.display = 'flex';
+            elBoxesWrap.style.alignItems = 'center';
+            elBoxesWrap.style.justifyContent = 'center';
+            elBoxesWrap.style.padding = '24px 12px';
+            elBoxesWrap.innerHTML = '<div style="font-size:13px;font-weight:600;color:var(--muted);text-align:center">Date limite exacte non précisée — consultez le DAO officiel.</div>';
+          }
+          return;
+        }
+
+        var targetMs = new Date(targetIso).getTime();
+
+        function pad(n) { return n < 10 ? '0' + n : '' + n; }
+
+        var timerId = null;
+        function tick() {
+          var now = Date.now();
+          var diff = targetMs - now;
+          if (diff <= 0) {
+            showClosedStamp();
+            if (timerId) clearInterval(timerId);
+            return;
+          }
+          var totalSec = Math.floor(diff / 1000);
+          var days = Math.floor(totalSec / 86400);
+          var hours = Math.floor((totalSec % 86400) / 3600);
+          var mins = Math.floor((totalSec % 3600) / 60);
+          var secs = totalSec % 60;
+
+          elDays.textContent = pad(days);
+          elHours.textContent = pad(hours);
+          elMins.textContent = pad(mins);
+          elSecs.textContent = pad(secs);
+        }
+
+        tick();
+        timerId = setInterval(tick, 1000);
+      })();
+
+      // ---- SUIVRE CE MARCHÉ ----
+      (function () {
+        var btn = document.getElementById('follow-btn');
+        if (!btn || !window.VBF || !m.tok) return;
+        var AVIS_TOK = m.tok, following = false, busy = false;
+        function paint() {
+          btn.innerHTML = '<i data-icon="' + (following ? 'check' : 'bookmark') + '" data-size="14"></i> ' + (following ? 'Marché suivi' : 'Suivre ce marché');
+          btn.classList.toggle('secondary-button', following);
+          window.renderIcons(btn);
+        }
+        window.VBF.api('/api/suivis/ids').then(function (ids) {
+          following = Array.isArray(ids) && ids.indexOf(AVIS_TOK) > -1; paint();
+        }).catch(function () { paint(); });
+        btn.addEventListener('click', function () {
+          if (busy) return;
+          window.VBF.me().then(function (u) {
+            if (!u) { location.href = '/connexion?next=' + encodeURIComponent(location.pathname + location.search); return; }
+            busy = true;
+            var req = following
+              ? window.VBF.api('/api/suivis/' + encodeURIComponent(AVIS_TOK), { method: 'DELETE' })
+              : window.VBF.api('/api/suivis', { body: { tok: AVIS_TOK } });
+            req.then(function () {
+              following = !following; paint();
+              if (window.toast) window.toast(following ? 'Marché suivi ✓' : 'Retiré de vos suivis');
+            }).catch(function () {
+              if (window.toast) window.toast('Action impossible pour le moment');
+            }).then(function () { busy = false; });
+          });
+        });
+      })();
+
+      // ---- SCORING PME, PRÉVISIONS IA & SEUILS DGCMEF UNIFIÉS ----
+      (function () {
+        var gaugeRing = document.getElementById('pme-gauge-ring');
+        var gaugeNum = document.getElementById('pme-gauge-num');
+        var verdictTag = document.getElementById('pme-verdict-tag');
+        var scoreTitle = document.getElementById('pme-score-title');
+        var scoreDesc = document.getElementById('pme-score-desc');
+        var extras = document.getElementById('pme-ai-extras');
+        var fcfa = window.fmtAmount || function (n) { return (Number(n) || 0).toLocaleString('fr-FR') + ' FCFA'; };
+        function esc(s) { return (s == null ? '' : ('' + s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+        fetch('/api/scoring/' + encodeURIComponent(m.tok || ''), { credentials: 'include' })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            var score = (d && d.score) ? d.score : 50;
+            if (gaugeNum) gaugeNum.textContent = score;
+            if (gaugeRing) {
+              var offset = Math.max(0, 238.7 - (238.7 * score / 100));
+              gaugeRing.style.strokeDashoffset = offset;
+            }
+            if (d && d.verdict_label && verdictTag) verdictTag.textContent = d.verdict_label;
+            if (scoreTitle) scoreTitle.textContent = (d && d.personnalise) ? 'Score personnalisé PME' : 'Score générique (non personnalisé)';
+            if (d && d.points_forts && d.points_forts.length && scoreDesc) {
+              scoreDesc.textContent = d.points_forts.slice(0, 2).join(' · ');
+            }
+
+            if (!extras) return;
+            var persNote = (d && d.personnalise)
+              ? ''
+              : '<div style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:7px 10px;font-size:11.5px;color:#d1fae5">Score générique. <a href="/espace" style="color:#fff;font-weight:700;text-decoration:underline">Complétez votre profil</a> pour un score adapté à votre entreprise.</div>';
+
+            var threshHtml = '';
+            if (amt > 0) {
+              var estM = Math.round(amt * 0.934);
+              var borneInf = Math.round(estM * 0.85);
+              var tol5 = Math.round(borneInf * 0.95);
+              var borneSup = Math.round(estM * 1.15);
+              var concTxt = (d && d.concurrents_attendus != null) ? ('~' + d.concurrents_attendus) : '—';
+              threshHtml = '<div style="background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px">'
+                + '<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#a7f3d0;margin-bottom:7px">Estimation prédictive du seuil DGCMEF (Projection indicative)</div>'
+                + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11.5px">'
+                + '<div><span style="opacity:.75">Concurrents :</span> <strong>' + concTxt + '</strong></div>'
+                + '<div><span style="opacity:.75">Borne inf. (~0,85M) :</span> <strong>~' + fcfa(borneInf) + '</strong></div>'
+                + '<div><span style="opacity:.75">Plancher tol. 5% :</span> <strong>~' + fcfa(tol5) + '</strong></div>'
+                + '<div><span style="opacity:.75">Borne sup. (1,15M) :</span> <strong>~' + fcfa(borneSup) + '</strong></div>'
+                + '</div>'
+                + '<div style="font-size:10px;opacity:.75;margin-top:6px;line-height:1.35">Calcul prédictif basé sur M = 0,5·P + 0,5·E, Borne inf. = 0,85·M et Tolérance 5% = 0,95 × Borne inf. (médiane P/E ≈ 87%).</div>'
+                + '</div>';
+            }
+
+            extras.innerHTML = persNote + threshHtml;
+          }).catch(function () {
+            if (gaugeRing) gaugeRing.style.strokeDashoffset = '119';
+          });
+      })();
+
+      (function () {
+        var repBtn = document.getElementById('report-btn');
+        if (repBtn && window.openReportModal) {
+          repBtn.addEventListener('click', function () {
+            window.openReportModal({ type: 'avis', id: m.tok || '', title: V(m.title, m.ref || 'Avis') });
+          });
+        }
+      })();
+
+      // ---- MARCHÉS SIMILAIRES ENCORE OUVERTS ----
+      (function () {
+        var host = document.getElementById('similar-open-panel');
+        if (!host || !window.renderSimilarOpenMarkets) return;
+        window.renderSimilarOpenMarkets(m, host);
+      })();
+      }).catch(function () {});
+    })();
+  </script>
+  <script src="/assets/shell.js?v=20261202"></script>
 </body>
+
 </html>

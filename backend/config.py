@@ -9,10 +9,20 @@ fournies pour le développement local.
 """
 
 import os
+import secrets
 from pathlib import Path
 
 # Racine du projet (…/ScrapperBF)
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# --- Chargement du fichier .env en local ---
+# En prod (Vercel), aucun .env n'est présent : les vraies variables d'environnement
+# de la plateforme sont utilisées. load_dotenv n'écrase pas une variable déjà définie.
+try:
+    from dotenv import load_dotenv
+    load_dotenv(BASE_DIR / ".env", override=False)
+except Exception:
+    pass
 
 # --- Base de données ---
 # Postgres (Supabase) en production/SaaS : chaîne de connexion libpq ou URI.
@@ -27,8 +37,28 @@ DB_PATH = Path(os.getenv("VEILLEBF_DB", BASE_DIR / "marches_publics_burkina.db")
 WEB_DIR = Path(os.getenv("VEILLEBF_WEB_DIR", BASE_DIR / "web" / "app"))
 
 # --- Sécurité / JWT ---
-# IMPORTANT : en production, définir VEILLEBF_JWT_SECRET (chaîne longue et aléatoire).
-JWT_SECRET = os.getenv("VEILLEBF_JWT_SECRET", "dev-secret-CHANGEZ-MOI-en-production")
+# Si VEILLEBF_JWT_SECRET n'est pas défini, génère et persiste un secret aléatoire local (64 octets).
+def _load_or_create_secret() -> str:
+    env_sec = os.getenv("VEILLEBF_JWT_SECRET", "").strip()
+    if env_sec and "CHANGEZ-MOI" not in env_sec:
+        return env_sec
+    key_file = BASE_DIR / ".vbf_secret.key"
+    try:
+        if key_file.exists():
+            val = key_file.read_text(encoding="utf-8").strip()
+            if len(val) >= 32:
+                return val
+        val = secrets.token_urlsafe(64)
+        key_file.write_text(val, encoding="utf-8")
+        try:
+            os.chmod(key_file, 0o600)
+        except Exception:
+            pass
+        return val
+    except Exception:
+        return secrets.token_urlsafe(64)
+
+JWT_SECRET = _load_or_create_secret()
 JWT_ALGO = "HS256"
 JWT_TTL_SECONDS = int(os.getenv("VEILLEBF_JWT_TTL", str(60 * 60 * 24 * 7)))  # 7 jours
 
@@ -42,9 +72,9 @@ COOKIE_SAMESITE = os.getenv("VEILLEBF_COOKIE_SAMESITE", "lax")
 PUBLIC_URL = os.getenv("VEILLEBF_PUBLIC_URL", "http://127.0.0.1:8000")
 
 # --- CORS ---
-# Liste d'origines séparées par des virgules. "*" déconseillé avec cookies.
+# Liste d'origines séparées par des virgules. Jamais "*" avec cookies.
 _cors = os.getenv("VEILLEBF_CORS_ORIGINS", PUBLIC_URL)
-CORS_ORIGINS = [o.strip() for o in _cors.split(",") if o.strip()]
+CORS_ORIGINS = [o.strip() for o in _cors.split(",") if o.strip() and o.strip() != "*"]
 
 # --- Fournisseur de paiement ---
 # "leekpay" (Mobile Money & Carte), "sandbox" (simulation), "manual" (activation manuelle).
@@ -65,3 +95,8 @@ PROVIDER_SECRET = os.getenv("VEILLEBF_PROVIDER_SECRET", LEEKPAY_WEBHOOK_SECRET)
 
 # --- Divers ---
 IS_DEV = os.getenv("VEILLEBF_ENV", "dev").lower() in ("dev", "development", "local")
+
+# --- Supabase Auth (OAuth Google & gestion de session) ---
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://xuuxlgfarskzrttugrkh.supabase.co").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
+SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "").strip()

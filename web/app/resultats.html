@@ -1,146 +1,1228 @@
 <!doctype html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Résultats · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<style>
-.res-card{gap:8px}
-.res-lot{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted)}
-.res-winner{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:11px;background:var(--primary-light);margin-top:2px}
-.res-winner .rw-ico{width:32px;height:32px;border-radius:9px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.res-winner .rw-k{display:block;font-size:10.5px;font-weight:700;color:var(--primary);text-transform:uppercase;letter-spacing:.3px}
-.res-winner .rw-v{display:block;font-size:14px;font-weight:700;line-height:1.3}
-.res-winner.infr{background:var(--bg-alt);color:var(--muted);font-size:12.5px}
-.res-link{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--primary);margin-top:2px}
-.res-link:hover{gap:8px}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Résultats · VEILLE BF</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/app.css?v=20261202">
+  <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+  <style>
+    .res-card {
+      gap: 8px;
+      cursor: pointer;
+      transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease;
+      position: relative
+    }
+
+    .res-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, .06);
+      border-color: var(--primary)
+    }
+
+    .res-card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--line)
+    }
+
+    .res-btn-detail {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      background: var(--primary-light);
+      border: none;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background .15s ease
+    }
+
+    .res-btn-detail:hover {
+      background: var(--primary);
+      color: #fff
+    }
+
+    .res-lot {
+      margin-left: auto;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted)
+    }
+
+    .res-winner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 11px;
+      background: var(--primary-light);
+      margin-top: 2px
+    }
+
+    .res-winner .rw-ico {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--primary);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0
+    }
+
+    .res-winner .rw-k {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: .3px
+    }
+
+    .res-winner .rw-v {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.3
+    }
+
+    .res-winner.infr {
+      background: var(--bg-alt);
+      color: var(--muted);
+      font-size: 12.5px
+    }
+
+    .res-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--primary);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 4px 6px;
+      border-radius: 6px
+    }
+
+    .res-link:hover {
+      background: var(--primary-light);
+      text-decoration: underline
+    }
+
+    .res-meta-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 2px
+    }
+
+    .res-mini-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: var(--bg-alt);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px
+    }
+
+    .res-info-box span {
+          display: block;
+          font-size: 10.5px;
+          color: var(--muted);
+          text-transform: uppercase;
+          letter-spacing: .3px;
+          font-weight: 700
+        }
+
+        .res-info-box b {
+          font-size: 13px;
+          color: var(--ink)
+        }
+
+        .res-lot-tabs {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          padding-bottom: 6px;
+          border-bottom: 1px solid var(--line);
+          margin-bottom: 6px
+        }
+
+        .res-lot-tab {
+          padding: 6px 14px;
+          border-radius: 8px;
+          border: 1px solid var(--line);
+          background: var(--surface);
+          font-size: 12.5px;
+          font-weight: 700;
+          color: var(--muted);
+          cursor: pointer;
+          white-space: nowrap
+        }
+
+        .res-lot-tab.active {
+          background: var(--primary);
+          color: #fff;
+          border-color: var(--primary)
+        }
+
+        .res-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px
+        }
+
+        .res-table th,
+        .res-table td {
+          padding: 9px 11px;
+          text-align: left;
+          border-bottom: 1px solid var(--line);
+          vertical-align: top
+        }
+
+        .res-table tr.winner-row {
+          background: #ecfdf5
+        }
+
+        .res-table tr.silver-row {
+          border-left: 3px solid #94a3b8
+        }
+
+        .res-table tr.bronze-row {
+          border-left: 3px solid #d97706
+        }
+
+        :root[data-theme="dark"] .res-table tr.winner-row {
+          background: #122b20
+        }
+
+        .res-table tr.winner-row td {
+          font-weight: 600
+        }
+
+        .res-badge-ret {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 5px;
+          font-size: 11px;
+          font-weight: 700;
+          background: #d1fae5;
+          color: #065f46
+        }
+
+        .res-badge-rej {
+          display: inline-block;
+          padding: 2px 8px;
+          border-radius: 5px;
+          font-size: 11px;
+          font-weight: 600;
+          background: var(--bg-alt);
+          color: var(--muted)
+        }
+
+        .res-split-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 8px;
+          border: 1px solid var(--primary);
+          background: var(--surface);
+          color: var(--primary);
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all .15s
+        }
+
+        .res-split-btn.active,
+        .res-split-btn:hover {
+          background: var(--primary);
+          color: #fff
+        }
+
+        .avis-kv-row {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 7px 0;
+          border-bottom: 1px solid var(--line);
+          font-size: 12.5px
+        }
+
+        .avis-kv-row span {
+          color: var(--muted);
+          font-weight: 600
+        }
+
+        .avis-kv-row b {
+          color: var(--ink);
+          text-align: right;
+          max-width: 65%
+        }
+
+        @media (max-width: 640px) {
+          .res-info-grid {
+            grid-template-columns: 1fr 1fr;
+          }
+
+          .res-table {
+            font-size: 11.5px;
+          }
+
+          .res-table th,
+          .res-table td {
+            padding: 8px 6px;
+          }
+        }
+
+        @media (max-width: 420px) {
+          .res-info-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+
+        .filterbar {
+          flex-wrap: wrap;
+        }
+        .filterbar .search-box {
+          flex: 1 1 260px;
+          min-width: 220px;
+        }
+        .filterbar select {
+          max-width: 210px;
+        }
+        .mk-filter-extras {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          flex-wrap: wrap;
+          gap: 12px 16px;
+          padding: 11px 14px;
+          margin: 10px 0 12px;
+          background: var(--surface);
+          border: 1px solid var(--line);
+          border-radius: 12px;
+        }
+        .mk-toggles-row {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 10px 16px;
+        }
+        .mk-hide-closed {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 12.5px;
+          font-weight: 600;
+          color: var(--ink);
+          cursor: pointer;
+          user-select: none;
+        }
+        .mk-hide-closed input[type="checkbox"] {
+          width: 15px;
+          height: 15px;
+          accent-color: var(--primary);
+          cursor: pointer;
+        }
+        .mk-range-wrap {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+          font-size: 12.5px;
+        }
+        .mk-range-wrap label {
+          font-weight: 600;
+          color: var(--ink);
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .mk-range-wrap input[type="range"] {
+          width: 150px;
+          accent-color: var(--primary);
+          cursor: pointer;
+        }
+        .mk-range-badge {
+          background: var(--primary-light, #dcfce7);
+          color: var(--primary, #15803d);
+          font-weight: 700;
+          font-size: 11.5px;
+          padding: 3px 10px;
+          border-radius: 999px;
+          white-space: nowrap;
+        }
+        .mk-presets {
+          display: inline-flex;
+          gap: 4px;
+          align-items: center;
+          flex-wrap: wrap;
+        }
+        .mk-preset-btn {
+          padding: 4px 9px;
+          border: 1px solid var(--line);
+          border-radius: 999px;
+          background: var(--bg);
+          color: var(--muted);
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all .15s;
+        }
+        .mk-preset-btn:hover {
+          border-color: var(--primary);
+          color: var(--primary);
+        }
+        .mk-preset-btn.active {
+          background: var(--primary);
+          border-color: var(--primary);
+          color: #fff;
+        }
+        .mk-reset-btn {
+          padding: 5px 10px;
+          border: 1px solid var(--line);
+          border-radius: 8px;
+          background: var(--bg);
+          color: var(--muted);
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: all .15s;
+        }
+        .mk-reset-btn:hover {
+          border-color: var(--danger, #dc2626);
+          color: var(--danger, #dc2626);
+        }
+  </style>
 </head>
+
 <body>
-<div id="app" data-page="resultats" data-requires="resultats"></div>
-<main class="main" id="main-content">
-  <section class="markets-hero" style="margin-bottom:16px">
-    <p class="eyebrow">Attributions & délibérations</p>
-    <h1>Résultats des marchés</h1>
-    <p class="hero-copy">Qui a remporté quel marché, pour quel montant. Résultats provisoires publiés au Burkina Faso.</p>
-  </section>
+  <div id="app" data-page="resultats" data-requires="resultats"></div>
+  <main class="main" id="main-content">
+    <section class="markets-hero" style="margin-bottom:16px">
+      <p class="eyebrow">Attributions &amp; délibérations</p>
+      <h1>Résultats des marchés</h1>
+      <p class="hero-copy">Qui a remporté quel marché, budgets prévus, seuils 0,85M / tolérance 5%, classement podium et
+        lien direct avec l’avis d’origine.</p>
+    </section>
 
-  <section class="stat-band" id="stats"></section>
+    <section class="stat-band" id="stats"></section>
 
-  <div class="filterbar">
-    <div class="search-box"><i data-icon="search" data-size="18"></i><input id="q" placeholder="Rechercher un objet, un attributaire, une autorité…"></div>
-    <select id="f-sector"><option value="">Tous les secteurs</option></select>
-    <select id="sort">
-      <option value="recent">Plus récents</option>
-      <option value="amount">Montant attribué le plus élevé</option>
-      <option value="plis">Plus de concurrents</option>
-    </select>
-  </div>
-  <div class="chip-row" id="chips">
-    <span class="chip-label">Statut</span>
-    <button class="chip-btn active" data-v="all">Tous</button>
-    <button class="chip-btn" data-v="won"><i data-icon="trophy" data-size="13"></i> Attribués</button>
-    <button class="chip-btn" data-v="infr">Infructueux</button>
-  </div>
+    <div class="filterbar">
+      <div class="search-box"><i data-icon="search" data-size="18"></i><input id="q"
+          placeholder="Rechercher un objet, un attributaire, une autorité, une référence…"></div>
+      <select id="f-sector">
+        <option value="">Tous les secteurs</option>
+      </select>
+      <select id="f-montant">
+        <option value="">Tous les montants</option>
+        <option value="chif">Montant chiffré uniquement</option>
+        <option value="lt15">Moins de 15 M FCFA</option>
+        <option value="15_50">15 M – 50 M FCFA</option>
+        <option value="50_250">50 M – 250 M FCFA</option>
+        <option value="gt250">Plus de 250 M FCFA</option>
+      </select>
+      <select id="f-methode">
+        <option value="">Toutes les procédures</option>
+      </select>
+      <select id="sort">
+        <option value="recent">Plus récents</option>
+        <option value="amount">Montant attribué le plus élevé</option>
+        <option value="amount_asc">Montant attribué le plus bas</option>
+        <option value="plis">Plus de concurrents</option>
+        <option value="plis_asc">Moins de concurrents (faible concurrence)</option>
+      </select>
+    </div>
+    <div class="mk-filter-extras">
+      <div class="mk-toggles-row">
+        <label class="mk-hide-closed" title="Exclure les marchés sans montant chiffré (répertoires / N.C.)">
+          <input type="checkbox" id="f-has-amount">
+          <span>Montant attribué chiffré</span>
+        </label>
+        <label class="mk-hide-closed" title="Afficher uniquement les résultats reliés à l'avis d'origine (DAO)">
+          <input type="checkbox" id="f-has-avis">
+          <span>Avec avis d’origine</span>
+        </label>
+        <label class="mk-hide-closed" title="Marchés avec au plus 3 plis déposés">
+          <input type="checkbox" id="f-low-comp">
+          <span>Faible concurrence (≤ 3 plis)</span>
+        </label>
+        <label class="mk-hide-closed" title="Marchés composés de plusieurs lots">
+          <input type="checkbox" id="f-multilot">
+          <span>Multi-lots</span>
+        </label>
+      </div>
+      <div class="mk-range-wrap">
+        <label for="f-range-months"><i data-icon="calendar" data-size="14"></i> Période :</label>
+        <input type="range" id="f-range-months" min="1" max="12" value="6" step="1">
+        <span class="mk-range-badge" id="range-label">6 derniers mois</span>
+        <div class="mk-presets" id="range-presets">
+          <button type="button" class="mk-preset-btn" data-rm="1">1m</button>
+          <button type="button" class="mk-preset-btn" data-rm="3">3m</button>
+          <button type="button" class="mk-preset-btn active" data-rm="6">6m</button>
+          <button type="button" class="mk-preset-btn" data-rm="12">12m</button>
+          <button type="button" class="mk-preset-btn" data-rm="999">Tout</button>
+        </div>
+        <button type="button" class="mk-reset-btn" id="btn-reset-filters" title="Réinitialiser tous les filtres">
+          <i data-icon="rotate-ccw" data-size="13"></i> Réinitialiser
+        </button>
+      </div>
+    </div>
+    <div class="chip-row" id="chips">
+      <span class="chip-label">Statut</span>
+      <button class="chip-btn active" data-v="all">Tous</button>
+      <button class="chip-btn" data-v="won"><i data-icon="trophy" data-size="13"></i> Attribués</button>
+      <button class="chip-btn" data-v="infr">Infructueux</button>
+    </div>
 
-  <div class="results-bar"><div class="rb-count" id="count">—</div></div>
-  <section class="mk-grid" id="grid"></section>
-  <div id="more-wrap" style="text-align:center;margin-top:18px" hidden><button class="button secondary-button" id="btn-more">Afficher plus</button></div>
+    <div class="results-bar">
+      <div class="rb-count" id="count">—</div>
+    </div>
+    <section class="mk-grid" id="grid"></section>
+    <div id="more-wrap" style="text-align:center;margin-top:18px" hidden><button class="button secondary-button"
+        id="btn-more">Afficher plus</button></div>
 
-  <div class="app-footer"><span>Résultats provisoires issus des bulletins officiels de la DGCMEF.</span><span>© 2026 Veille BF</span></div>
-</main>
+    <!-- Tiroir latéral glissant (Slide-Over Drawer + Split-View Avis) -->
+    <div id="res-drawer-overlay" class="vbf-drawer-overlay" aria-hidden="true">
+      <aside id="res-drawer" class="vbf-drawer" role="dialog" aria-modal="true"
+        aria-label="Aperçu détaillé du résultat">
+        <div class="vbf-drawer-head">
+          <div style="flex:1;min-width:0">
+            <div id="res-drawer-tags" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"></div>
+            <h2 class="vbf-drawer-title" id="res-drawer-title">Détail du résultat</h2>
+            <div class="vbf-drawer-sub" id="res-drawer-auth"></div>
+          </div>
+          <div class="vbf-drawer-head-btns">
+            <button type="button" class="res-split-btn" id="res-split-toggle"
+              title="Afficher côte à côte le résultat et l’avis d’origine (DAO)"><i data-icon="columns-2"
+                data-size="14"></i> <span>Vue scindée (Avis)</span></button>
+            <button class="vbf-drawer-close" id="res-drawer-close-btn" type="button" title="Fermer (Échap)">✕</button>
+          </div>
+        </div>
+        <div class="vbf-drawer-body" id="res-drawer-body"></div>
+        <div class="vbf-drawer-foot" id="res-drawer-footer"></div>
+      </aside>
+    </div>
 
-<script src="assets/data.js"></script>
-<script src="assets/data_resultats.js"></script>
-<script src="assets/icons.js"></script>
-<script src="assets/ui.js"></script>
-<script>
-(function(){
-  function initPage(DR){
-  DR = DR || {resultats:[],entreprises:[],stats:{},ready:false};
-  var list0 = DR.resultats || [], LIMIT = 60;
-  var state = {q:'', sector:'', sort:'recent', status:'all'};
+    <div class="app-footer"><span>Résultats provisoires issus des bulletins officiels de la DGCMEF.</span><span>© 2026
+        Veille BF</span></div>
+  </main>
 
-  if(!list0.length){
-    document.getElementById('stats').innerHTML='';
-    document.getElementById('grid').innerHTML='<div class="empty-soft"><div class="es-ico"><i data-icon="trophy" data-size="26"></i></div><strong>Résultats en cours d’extraction</strong>Les attributions seront disponibles ici très bientôt.</div>';
-    document.querySelector('.filterbar').style.display='none';
-    document.getElementById('chips').style.display='none';
-    document.getElementById('count').textContent='';
-    window.renderIcons(document.getElementById('main-content'));
-    return;
-  }
+  <script src="/assets/session.js?v=20261202"></script>
+  <script src="/assets/live-data.js?v=20261202"></script>
+  <script src="/assets/icons.js?v=20261202"></script>
+  <script src="/assets/ui.js?v=20261202"></script>
+  <script>
+    (function () {
+      function bnum(r) {
+        if (r.b_num) return Number(r.b_num);
+        var m = ((r.bulletin || '') + ' ' + (r.reference || '')).match(/(\d{4})/);
+        return m ? parseInt(m[1], 10) : 0;
+      }
 
-  // Stats
-  var s = DR.stats || {};
-  document.getElementById('stats').innerHTML = [
-    ['', 'trophy', (s.nb_attributions||0).toLocaleString('fr-FR'), 'Marchés attribués'],
-    ['blue', 'coins', window.fmtAmount(s.montant_total), 'Montant total attribué'],
-    ['amber', 'building2', (s.nb_entreprises||0).toLocaleString('fr-FR'), 'Entreprises retenues']
-  ].map(function(x){ return '<div class="stat-tile '+x[0]+'"><div class="st-ico"><i data-icon="'+x[1]+'" data-size="22"></i></div><div><div class="st-val">'+x[2]+'</div><div class="st-lbl">'+x[3]+'</div></div></div>'; }).join('');
+      function findAvisLocal(avisTok) {
+        if (!avisTok || !window.DATA || !window.DATA.markets) return null;
+        return window.DATA.markets.filter(function (m) { return m.tok === avisTok; })[0] || null;
+      }
 
-  // Secteurs
-  var secs = {}; list0.forEach(function(r){ if(r.secteur) secs[r.secteur]=(secs[r.secteur]||0)+1; });
-  var selSec = document.getElementById('f-sector');
-  Object.keys(secs).sort(function(a,b){return secs[b]-secs[a];}).forEach(function(n){ var o=document.createElement('option'); o.value=n; o.textContent=n+' ('+secs[n]+')'; selSec.appendChild(o); });
+      function renderAvisPaneHtml(avis, rawAvisFromApi, fallbackSector) {
+        var a = rawAvisFromApi || avis;
+        if (!a) {
+          return '<div class="vbf-drawer-avis-pane">'
+            + '<div style="display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px;color:var(--ink)"><i data-icon="file-text" data-size="16" style="color:var(--primary)"></i> Avis d’origine (DAO)</div>'
+            + '<p class="muted" style="font-size:12.5px;margin:0;line-height:1.5">L’avis d’appel d’offres complet associé à ce résultat n’est pas encore indexé dans les bulletins récents (ex. antérieur au N°4503 ou procédure restreinte).</p>'
+            + (fallbackSector ? '<a class="button secondary-button" style="font-size:12px;width:fit-content" href="/marches?sector=' + encodeURIComponent(fallbackSector) + '"><i data-icon="search" data-size="13"></i> Explorer les avis du secteur</a>' : '')
+            + '</div>';
+        }
+        var avisTok = a.tok || a.avis_tok || null;
+        var title = a.objet_marche || a.title || 'Avis de marché';
+        var ref = a.reference_dossier || a.ref || '—';
+        var bull = a.numero_bulletin || a.bulletin || '—';
+        var dPub = a.date_parution || a.pub_raw || a.pub || '—';
+        var dLim = a.date_limite_depot || a.deadline_raw || a.deadline || '—';
+        var hLim = a.heure_limite_depot || a.deadline_time || '09:00 TU';
+        var budget = a.budget_previsionnel_fcfa || a.amount;
+        var caution = a.garantie_soumission_fcfa || a.caution;
+        var coutDao = a.cout_acquisition_dossier_fcfa || a.cost_dao;
+        var lieu = a.lieu_depot_offres || a.deposit_place || 'Selon le DAO';
+        var fin = a.source_financement || a.financing || '—';
+        var qual = a.qualifications_ou_agrement || a.qualifications || '—';
+        var lots = a.lots || a.detail_lots || [];
 
-  function card(r){
-    var tag = r.infructueux
-      ? '<span class="deadline-pill closed"><i data-icon="x" data-size="12"></i> Infructueux</span>'
-      : '<span class="deadline-pill result"><i data-icon="trophy" data-size="12"></i> Attribué</span>';
-    var winner = r.infructueux
-      ? '<div class="res-winner infr"><i data-icon="info" data-size="14"></i> '+window.cleanVal(r.motif,'Aucune offre retenue')+'</div>'
-      : '<div class="res-winner"><div class="rw-ico"><i data-icon="trophy" data-size="15"></i></div><div style="min-width:0"><span class="rw-k">Attributaire</span><span class="rw-v">'+window.cleanVal(r.attributaire,'—')+'</span></div></div>';
-    var right = r.infructueux ? '<span class="mk-card-amount" style="color:var(--muted)">—</span>' : '<span class="mk-card-amount">'+(r.montant?window.fmtAmount(r.montant):'—')+'</span>';
-    var meta = '<span class="deadline-pill '+(r.infructueux?'closed':'result')+'"><i data-icon="calendar-days" data-size="12"></i> '+window.cleanVal(r.date,'—')+(r.nb_plis?' · '+r.nb_plis+' plis':'')+'</span>';
-    var link = r.avis_id ? '<a class="res-link" href="market.html?id='+encodeURIComponent(r.avis_id)+'">Voir l’avis d’origine <i data-icon="arrow-right" data-size="13"></i></a>' : '';
-    return '<div class="mk-card res-card">'
-      +'<div class="mk-card-top">'+window.sectorChip(r.secteur)+tag+(r.lot?'<span class="res-lot">Lot '+r.lot+'</span>':'')+'</div>'
-      +'<div class="mk-card-title">'+window.cleanVal(r.objet,'Résultat de marché')+'</div>'
-      +'<div class="mk-card-auth"><i data-icon="landmark" data-size="13"></i><span>'+window.cleanVal(r.autorite,'Autorité contractante')+'</span></div>'
-      +winner
-      +'<div class="mk-card-bottom">'+meta+right+'</div>'+link+'</div>';
-  }
+        var lotsMini = Array.isArray(lots) && lots.length
+          ? '<div style="margin-top:6px"><strong style="font-size:11px;text-transform:uppercase;color:var(--muted)">Lots prévus dans l’avis (' + lots.length + ')</strong>'
+          + lots.slice(0, 6).map(function (l, i) {
+            var mLot = l.montant_fcfa ? ' — <b>' + window.fmtAmount(l.montant_fcfa) + '</b>' : '';
+            return '<div style="font-size:11.5px;padding:4px 0;border-bottom:1px dashed var(--line)"><b>' + window.cleanVal(l.numero_lot, 'Lot ' + (i + 1)) + '</b> : ' + window.cleanVal(l.titre, '').slice(0, 75) + mLot + '</div>';
+          }).join('')
+          + '</div>'
+          : '';
 
-  function filtered(){
-    var l = list0.filter(function(r){
-      if(state.status==='won' && (r.infructueux || !r.attributaire)) return false;
-      if(state.status==='infr' && !r.infructueux) return false;
-      if(state.sector && r.secteur!==state.sector) return false;
-      if(state.q){ var q=state.q.toLowerCase(); if((''+(r.objet||'')+(r.attributaire||'')+(r.autorite||'')+(r.reference||'')).toLowerCase().indexOf(q)<0) return false; }
-      return true;
-    });
-    if(state.sort==='amount') l.sort(function(a,b){return (b.montant||0)-(a.montant||0);});
-    else if(state.sort==='plis') l.sort(function(a,b){return (b.nb_plis||0)-(a.nb_plis||0);});
-    return l;
-  }
+        return '<div class="vbf-drawer-avis-pane">'
+          + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+          + '<span style="display:inline-flex;align-items:center;gap:6px;font-weight:800;font-size:14px;color:var(--primary)"><i data-icon="file-text" data-size="16"></i> Avis d’origine (DAO)</span>'
+          + '<span class="res-mini-pill">' + window.cleanVal(bull, 'Bulletin') + '</span>'
+          + '</div>'
+          + '<div style="font-size:13.5px;font-weight:700;line-height:1.35">' + title + '</div>'
+          + '<div>'
+          + '<div class="avis-kv-row"><span>Référence avis</span><b>' + ref + '</b></div>'
+          + '<div class="avis-kv-row"><span>Publié le</span><b>' + dPub + '</b></div>'
+          + '<div class="avis-kv-row"><span>Clôture prévue</span><b>' + dLim + ' · ' + hLim + '</b></div>'
+          + '<div class="avis-kv-row"><span>Budget prévu (avis)</span><b style="color:var(--primary)">' + (budget ? window.fmtAmount(budget) : 'Selon dossier') + '</b></div>'
+          + '<div class="avis-kv-row"><span>Caution exigée</span><b>' + (caution ? window.fmtAmount(caution) : 'Non précisée') + '</b></div>'
+          + '<div class="avis-kv-row"><span>Coût du DAO</span><b>' + (coutDao ? window.fmtAmount(coutDao) : 'Non précisé') + '</b></div>'
+          + '<div class="avis-kv-row"><span>Financement</span><b>' + fin + '</b></div>'
+          + '<div class="avis-kv-row"><span>Lieu de dépôt</span><b>' + lieu + '</b></div>'
+          + '<div class="avis-kv-row" style="border-bottom:none"><span>Qualifications</span><b>' + String(qual).slice(0, 120) + '</b></div>'
+          + '</div>'
+          + lotsMini
+          + (avisTok ? '<a class="button secondary-button" style="justify-content:center;font-size:12.5px;margin-top:4px" href="/fiche?t=' + encodeURIComponent(avisTok) + '"><i data-icon="external-link" data-size="13"></i> Ouvrir la fiche complète du marché</a>' : '')
+          + '</div>';
+      }
 
-  function render(){
-    var l = filtered(), show = l.slice(0, LIMIT);
-    document.getElementById('count').innerHTML = '<b>'+l.length.toLocaleString('fr-FR')+'</b> résultat'+(l.length>1?'s':'');
-    document.getElementById('grid').innerHTML = l.length ? show.map(card).join('')
-      : '<div class="empty-soft"><div class="es-ico"><i data-icon="search" data-size="26"></i></div><strong>Aucun résultat</strong>Modifiez votre recherche.</div>';
-    document.getElementById('more-wrap').hidden = show.length>=l.length;
-    window.renderIcons(document.getElementById('main-content'));
-  }
+      function initPage(DR) {
+        DR = DR || { resultats: [], entreprises: [], stats: {}, ready: false };
+        var rawList = DR.resultats || [], LIMIT = 60;
+        var groupedMap = {};
+        var list0 = [];
+        rawList.forEach(function (r, idx) {
+          var mid = r.tok || r.marche_id || String(idx);
+          if (!groupedMap[mid]) {
+            var copy = Object.assign({}, r, {
+              _rkey: 'res_' + list0.length,
+              _lots: [r],
+              _winners: r.attributaire ? [r.attributaire] : [],
+              _searchText: ('' + (r.objet || '') + ' ' + (r.intitule || '') + ' ' + (r.attributaire || '') + ' ' + (r.autorite || '') + ' ' + (r.reference || '') + ' ' + (r.bulletin || '')).toLowerCase()
+            });
+            groupedMap[mid] = copy;
+            list0.push(copy);
+          } else {
+            var g = groupedMap[mid];
+            g._lots.push(r);
+            if (r.attributaire && g._winners.indexOf(r.attributaire) < 0) g._winners.push(r.attributaire);
+            if (!r.infructueux) g.infructueux = false;
+            if (!g.avis_tok && r.avis_tok) g.avis_tok = r.avis_tok;
+            if (!g.attr_tok && r.attr_tok) g.attr_tok = r.attr_tok;
+            if (r.montant) g.montant = (g.montant || 0) + r.montant;
+            if (r.nb_plis && (!g.nb_plis || r.nb_plis > g.nb_plis)) g.nb_plis = r.nb_plis;
+            if (!g.avis_id && r.avis_id) g.avis_id = r.avis_id;
+            if (!g.budget_prev && r.budget_prev) g.budget_prev = r.budget_prev;
+            g._searchText += (' ' + (r.intitule || '') + ' ' + (r.attributaire || '')).toLowerCase();
+          }
+        });
+        list0.forEach(function (g) {
+          g.lots_count = g._lots.length;
+          if (g._winners.length > 0) g.attributaire = g._winners.join(' ; ');
+        });
+        var state = {
+          q: '',
+          sector: '',
+          montant: '',
+          methode: '',
+          hasAmount: false,
+          hasAvis: false,
+          lowComp: false,
+          multilot: false,
+          rangeMonths: 6,
+          sort: 'recent',
+          status: 'all'
+        };
 
-  document.getElementById('q').addEventListener('input',function(){state.q=this.value;LIMIT=60;render();});
-  selSec.addEventListener('change',function(){state.sector=this.value;LIMIT=60;render();});
-  document.getElementById('sort').addEventListener('change',function(){state.sort=this.value;render();});
-  document.getElementById('chips').addEventListener('click',function(e){var b=e.target.closest('.chip-btn');if(!b)return;this.querySelectorAll('.chip-btn').forEach(function(x){x.classList.remove('active');});b.classList.add('active');state.status=b.dataset.v;LIMIT=60;render();});
-  document.getElementById('btn-more').addEventListener('click',function(){LIMIT+=60;render();});
-  render();
-  }
+        if (!list0.length) {
+          document.getElementById('stats').innerHTML = '';
+          document.getElementById('grid').innerHTML = '<div class="empty-soft"><div class="es-ico"><i data-icon="trophy" data-size="26"></i></div><strong>Résultats en cours d’extraction</strong>Les attributions seront disponibles ici très bientôt.</div>';
+          document.querySelector('.filterbar').style.display = 'none';
+          document.getElementById('chips').style.display = 'none';
+          document.getElementById('count').textContent = '';
+          window.renderIcons(document.getElementById('main-content'));
+          return;
+        }
 
-  fetch('/api/data/resultats-live')
-    .then(function(res){ if(!res.ok) throw new Error('HTTP '+res.status); return res.json(); })
-    .then(initPage)
-    .catch(function(){ initPage(window.DATA_RESULTATS || {resultats:[],entreprises:[],stats:{},ready:false}); });
-})();
-</script>
-<script src="assets/shell.js"></script>
+        // Stats
+        var s = DR.stats || {};
+        document.getElementById('stats').innerHTML = [
+          ['', 'trophy', (s.nb_attributions || 0).toLocaleString('fr-FR'), 'Marchés attribués'],
+          ['blue', 'coins', window.fmtAmount(s.montant_total), 'Montant total attribué'],
+          ['amber', 'building2', (s.nb_entreprises || 0).toLocaleString('fr-FR'), 'Entreprises retenues']
+        ].map(function (x) { return '<div class="stat-tile ' + x[0] + '"><div class="st-ico"><i data-icon="' + x[1] + '" data-size="22"></i></div><div><div class="st-val">' + x[2] + '</div><div class="st-lbl">' + x[3] + '</div></div></div>'; }).join('');
+
+        // Secteurs
+        var secs = {}; list0.forEach(function (r) { if (r.secteur) secs[r.secteur] = (secs[r.secteur] || 0) + 1; });
+        var selSec = document.getElementById('f-sector');
+        Object.keys(secs).sort(function (a, b) { return secs[b] - secs[a]; }).forEach(function (n) { var o = document.createElement('option'); o.value = n; o.textContent = n + ' (' + secs[n] + ')'; selSec.appendChild(o); });
+
+        // Procédures / Méthodes de sélection
+        var meths = {}; list0.forEach(function (r) { var m = (r.methode_selection || '').trim(); if (m) meths[m] = (meths[m] || 0) + 1; });
+        var selMeth = document.getElementById('f-methode');
+        Object.keys(meths).sort(function (a, b) { return meths[b] - meths[a]; }).forEach(function (m) {
+          var o = document.createElement('option');
+          o.value = m;
+          var lbl = m.length > 34 ? m.slice(0, 32) + '…' : m;
+          o.textContent = lbl + ' (' + meths[m] + ')';
+          o.title = m + ' (' + meths[m] + ')';
+          selMeth.appendChild(o);
+        });
+
+        // Plage de dates dynamique (slider + préréglages)
+        var minDateIso = '2026-01-01', maxDateIso = '2026-12-31';
+        (function () {
+          var minD = '', maxD = '';
+          list0.forEach(function (r) {
+            var d = r.date_iso || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+              if (!minD || d < minD) minD = d;
+              if (!maxD || d > maxD) maxD = d;
+            }
+          });
+          if (minD) minDateIso = minD;
+          if (maxD) maxDateIso = maxD;
+        })();
+        var maxDParts = maxDateIso.split('-'), minDParts = minDateIso.split('-');
+        var totalSpanMonths = Math.max(6, (parseInt(maxDParts[0], 10) - parseInt(minDParts[0], 10)) * 12 + (parseInt(maxDParts[1], 10) - parseInt(minDParts[1], 10)) + 1);
+        var rangeInput = document.getElementById('f-range-months');
+        var rangeLabel = document.getElementById('range-label');
+        rangeInput.max = totalSpanMonths;
+        if (state.rangeMonths > totalSpanMonths) state.rangeMonths = totalSpanMonths;
+        rangeInput.value = state.rangeMonths;
+
+        function computeCutoffIso(monthsBack) {
+          if (monthsBack >= totalSpanMonths) return '';
+          var y = parseInt(maxDParts[0], 10), m = parseInt(maxDParts[1], 10);
+          var totalM = y * 12 + (m - 1) - (monthsBack - 1);
+          var cy = Math.floor(totalM / 12), cm = (totalM % 12) + 1;
+          return cy + '-' + (cm < 10 ? '0' + cm : '' + cm) + '-01';
+        }
+
+        function updateRangeUI() {
+          var cutoff = computeCutoffIso(state.rangeMonths);
+          if (!cutoff) {
+            rangeLabel.textContent = "Tout l'historique (" + minDParts[1] + "/" + minDParts[0] + " – " + maxDParts[1] + "/" + maxDParts[0] + ")";
+          } else {
+            var cp = cutoff.split('-');
+            var lbl = state.rangeMonths === 1 ? 'Dernier mois' : (state.rangeMonths + ' derniers mois');
+            rangeLabel.textContent = lbl + ' (' + cp[1] + '/' + cp[0] + ' – ' + maxDParts[1] + '/' + maxDParts[0] + ')';
+          }
+          var presets = document.getElementById('range-presets');
+          if (presets) {
+            presets.querySelectorAll('.mk-preset-btn').forEach(function (b) {
+              var rm = parseInt(b.getAttribute('data-rm'), 10);
+              var isActive = (rm >= 999 && state.rangeMonths >= totalSpanMonths) || (rm === state.rangeMonths);
+              b.classList.toggle('active', isActive);
+            });
+          }
+        }
+        updateRangeUI();
+
+        function fmtAttr(raw) {
+          if (!raw) return 'Voir bulletin / non précisé';
+          var s = String(raw).trim();
+          var parts = s.split(/\s*;\s*/).filter(Boolean);
+          if (parts.length > 2) {
+            return 'Répertoire : ' + parts.length + ' entreprises retenues';
+          }
+          if (s.length > 85) return s.slice(0, 82) + '…';
+          return s;
+        }
+
+        function cleanObj(r) {
+          var badRx = /^(portant\s+[«"]|pour\s+(l[’']ouverture|un\s+montant|une\s+dur[ée]e|la\s+p[ée]riode|un\s+d[ée]lai|le\s+d[ée]lai|l[’']analyse|les\s+[ée]l[èe]ves|la\s+p[ée]pini[èe]re))/i;
+          var o = (r.objet || '').trim();
+          var it = (r.intitule || '').trim();
+          if (!o || o.length < 15 || badRx.test(o)) {
+            if (it && it.length >= 15 && !badRx.test(it)) return it;
+            return 'Délibération — ' + window.cleanVal(r.autorite, 'Marché public');
+          }
+          return o;
+        }
+
+        function card(r) {
+          var tag = r.infructueux
+            ? '<span class="deadline-pill closed"><i data-icon="x" data-size="12"></i> Infructueux</span>'
+            : (r.attributaire ? '<span class="deadline-pill result"><i data-icon="trophy" data-size="12"></i> Attribué</span>' : '<span class="deadline-pill" style="background:var(--bg-alt);color:var(--muted)"><i data-icon="file-text" data-size="12"></i> Délibération</span>');
+          var winner = r.infructueux
+            ? '<div class="res-winner infr"><i data-icon="info" data-size="14"></i> ' + window.cleanVal(r.motif, 'Aucune offre retenue') + '</div>'
+            : '<div class="res-winner"><div class="rw-ico"><i data-icon="trophy" data-size="15"></i></div><div style="min-width:0"><span class="rw-k">Attributaire</span><span class="rw-v" title="' + String(r.attributaire || '').replace(/"/g, '&quot;') + '">' + fmtAttr(r.attributaire) + '</span></div></div>';
+          var right = r.infructueux
+            ? (r.budget_prev ? '<span class="mk-card-amount" style="color:var(--muted);font-size:12px">Prévu : ' + window.fmtAmount(r.budget_prev) + '</span>' : '<span class="mk-card-amount" style="color:var(--muted)">—</span>')
+            : '<span class="mk-card-amount">' + (r.montant ? window.fmtAmount(r.montant) : '—') + '</span>';
+          var meta = '<span class="deadline-pill ' + (r.infructueux ? 'closed' : 'result') + '"><i data-icon="calendar-days" data-size="12"></i> ' + window.cleanVal(r.date, '—') + (r.nb_plis ? ' · ' + r.nb_plis + ' plis' : '') + '</span>';
+
+          var extraChips = '';
+          if (!r.infructueux && r.budget_prev) {
+            extraChips += '<span class="res-mini-pill"><i data-icon="coins" data-size="11"></i> Prévu : ' + window.fmtAmount(r.budget_prev) + '</span>';
+          }
+          if (r.borne_inf) {
+            extraChips += '<span class="res-mini-pill"><i data-icon="calculator" data-size="11"></i> Seuil tol. : ' + window.fmtAmount(r.seuil_tol || Math.round(r.borne_inf * 0.95)) + '</span>';
+          }
+          if (r.reference) {
+            extraChips += '<span class="res-mini-pill" title="' + r.reference + '">' + String(r.reference).slice(0, 28) + '</span>';
+          }
+
+          var link = r.avis_tok
+            ? '<button type="button" class="res-link" data-split-rid="' + (r._rkey || '') + '"><i data-icon="columns-2" data-size="12"></i> Avis d’origine</button>'
+            : '<span></span>';
+
+          var lotBadge = (r.lots_count && r.lots_count > 1)
+            ? '<span class="res-lot">' + r.lots_count + ' lots</span>'
+            : (r.lot ? '<span class="res-lot">Lot ' + r.lot + '</span>' : '');
+
+          return '<div class="mk-card res-card" data-rid="' + (r._rkey || '') + '">'
+            + '<div class="mk-card-top">' + window.sectorChip(r.secteur) + tag + lotBadge + '</div>'
+            + '<div class="mk-card-title">' + cleanObj(r) + '</div>'
+            + '<div class="mk-card-auth"><i data-icon="landmark" data-size="13"></i><span>' + window.cleanVal(r.autorite, 'Autorité contractante') + '</span></div>'
+            + (extraChips ? '<div class="res-meta-chips">' + extraChips + '</div>' : '')
+            + winner
+            + '<div class="mk-card-bottom">' + meta + right + '</div>'
+            + '<div class="res-card-actions">'
+            + '<button type="button" class="res-btn-detail" data-rid="' + (r._rkey || '') + '"><i data-icon="panel-right-open" data-size="13"></i> Aperçu rapide</button>'
+            + '<button type="button" class="res-btn-detail" data-report-rid="' + (r._rkey || '') + '" style="background:var(--accent-light,#fef3c7);color:#b45309"><i data-icon="flag" data-size="13"></i> Signaler</button>'
+            + link
+            + '</div></div>';
+        }
+
+        function qualityRank(r) {
+          return (r.attributaire && r.montant) ? 3 : ((r.attributaire || r.infructueux) ? 2 : 1);
+        }
+
+        function filtered() {
+          var cutoff = computeCutoffIso(state.rangeMonths);
+          var l = list0.filter(function (r) {
+            if (state.status === 'won' && (r.infructueux || !r.attributaire)) return false;
+            if (state.status === 'infr' && !r.infructueux) return false;
+            if (state.sector && r.secteur !== state.sector) return false;
+            if (state.methode && (r.methode_selection || '').trim() !== state.methode) return false;
+            var mnt = r.montant || 0;
+            if (state.hasAmount && mnt <= 0) return false;
+            if (state.montant === 'chif' && mnt <= 0) return false;
+            if (state.montant === 'lt15' && !(mnt > 0 && mnt < 15000000)) return false;
+            if (state.montant === '15_50' && !(mnt >= 15000000 && mnt <= 50000000)) return false;
+            if (state.montant === '50_250' && !(mnt > 50000000 && mnt <= 250000000)) return false;
+            if (state.montant === 'gt250' && !(mnt > 250000000)) return false;
+            if (state.hasAvis && !r.avis_tok) return false;
+            if (state.lowComp && !((r.nb_plis || 0) > 0 && r.nb_plis <= 3)) return false;
+            if (state.multilot && !((r.lots_count || 1) > 1)) return false;
+            if (cutoff && (!r.date_iso || r.date_iso < cutoff)) return false;
+            if (state.q) { var q = state.q.toLowerCase(); if ((r._searchText || '').indexOf(q) < 0) return false; }
+            return true;
+          });
+          if (state.sort === 'amount') l.sort(function (a, b) { return (b.montant || 0) - (a.montant || 0); });
+          else if (state.sort === 'amount_asc') l.sort(function (a, b) {
+            var ma = a.montant || 0, mb = b.montant || 0;
+            if (!ma && !mb) return 0;
+            if (!ma) return 1;
+            if (!mb) return -1;
+            return ma - mb;
+          });
+          else if (state.sort === 'plis') l.sort(function (a, b) { return (b.nb_plis || 0) - (a.nb_plis || 0); });
+          else if (state.sort === 'plis_asc') l.sort(function (a, b) {
+            var pa = a.nb_plis || 0, pb = b.nb_plis || 0;
+            if (!pa && !pb) return 0;
+            if (!pa) return 1;
+            if (!pb) return -1;
+            return pa - pb;
+          });
+          else l.sort(function (a, b) {
+            var qa = qualityRank(a), qb = qualityRank(b);
+            if ((qa === 1) !== (qb === 1)) return (qa === 1) ? 1 : -1;
+            var da = a.date_iso || '', db = b.date_iso || '';
+            if (db !== da) return db.localeCompare(da);
+            if (qb !== qa) return qb - qa;
+            return bnum(b) - bnum(a);
+          });
+          return l;
+        }
+
+        function render() {
+          var l = filtered(), show = l.slice(0, LIMIT);
+          document.getElementById('count').innerHTML = '<b>' + l.length.toLocaleString('fr-FR') + '</b> résultat' + (l.length > 1 ? 's' : '');
+          document.getElementById('grid').innerHTML = l.length ? show.map(card).join('')
+            : '<div class="empty-soft"><div class="es-ico"><i data-icon="search" data-size="26"></i></div><strong>Aucun résultat</strong>Modifiez votre recherche.</div>';
+          document.getElementById('more-wrap').hidden = show.length >= l.length;
+          window.renderIcons(document.getElementById('main-content'));
+        }
+
+        // --- TIROIR LATÉRAL GLISSANT (SLIDE-OVER DRAWER) ---
+        var overlay = document.getElementById('res-drawer-overlay');
+        var drawer = document.getElementById('res-drawer');
+        var dTags = document.getElementById('res-drawer-tags');
+        var dTitle = document.getElementById('res-drawer-title');
+        var dAuth = document.getElementById('res-drawer-auth');
+        var dBody = document.getElementById('res-drawer-body');
+        var dFooter = document.getElementById('res-drawer-footer');
+        var splitBtn = document.getElementById('res-split-toggle');
+        var isSplit = false;
+
+        function setSplit(val) {
+          isSplit = !!val;
+          drawer.classList.toggle('split-mode', isSplit);
+          splitBtn.classList.toggle('active', isSplit);
+        }
+
+        function closeDrawer() {
+          overlay.classList.remove('open');
+          overlay.setAttribute('aria-hidden', 'true');
+          document.body.style.overflow = '';
+        }
+
+        splitBtn.addEventListener('click', function () { setSplit(!isSplit); });
+        document.getElementById('res-drawer-close-btn').addEventListener('click', closeDrawer);
+        overlay.addEventListener('click', function (e) { if (e.target === overlay) closeDrawer(); });
+        window.addEventListener('keydown', function (e) { if (e.key === 'Escape' && overlay.classList.contains('open')) closeDrawer(); });
+
+        function openDetailDrawer(r, forceSplit) {
+          if (!r) return;
+          document.body.style.overflow = 'hidden';
+          setSplit(!!forceSplit);
+
+          var tag = r.infructueux
+            ? '<span class="deadline-pill closed"><i data-icon="x" data-size="12"></i> Infructueux</span>'
+            : '<span class="deadline-pill result"><i data-icon="trophy" data-size="12"></i> Attribué</span>';
+
+          function buildWinnerBoxHtml(isInfr, motif, attrName, attrCanon, montant) {
+            if (isInfr) {
+              return '<div class="panel" style="background:var(--bg-alt);border-left:4px solid var(--danger);padding:14px">'
+                + '<strong style="color:var(--danger);font-size:14px;display:flex;align-items:center;gap:6px"><i data-icon="triangle-alert" data-size="15"></i> Marché déclaré infructueux</strong>'
+                + '<p style="margin:4px 0 0;font-size:13px;color:var(--muted)">' + window.cleanVal(motif, 'Aucune offre n’a été retenue par la commission d’attribution.') + '</p></div>';
+            }
+            var attrLink = (r.attr_tok && attrName) ? '<a class="button secondary-button" style="padding:5px 11px;font-size:12px;margin-left:auto" href="/entreprises?t=' + encodeURIComponent(r.attr_tok) + '"><i data-icon="building2" data-size="13"></i> Fiche Entreprise</a>' : '';
+            return '<div class="panel" style="background:#ecfdf5;border:1.5px solid #10b981;border-radius:12px;padding:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">'
+              + '<div style="width:40px;height:40px;border-radius:10px;background:#059669;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0"><i data-icon="trophy" data-size="20"></i></div>'
+              + '<div style="min-width:180px">'
+              + '<span style="font-size:11px;font-weight:700;color:#047857;text-transform:uppercase;letter-spacing:.3px">Attributaire retenu</span>'
+              + '<div style="font-size:15px;font-weight:800;color:#064e3b">' + window.cleanVal(attrName, '—') + '</div>'
+              + '</div>'
+              + '<div style="margin-left:auto;text-align:right">'
+              + '<span style="font-size:11px;color:#047857;text-transform:uppercase;font-weight:700">Montant attribué</span>'
+              + '<div style="font-size:17px;font-weight:800;color:#064e3b">' + (montant ? window.fmtAmount(montant) : '<span style="font-size:13px">Répertoire / N.C.</span>') + '</div>'
+              + '</div>'
+              + attrLink
+              + '</div>';
+          }
+
+          dTags.innerHTML = window.sectorChip(r.secteur) + tag + (r.lot ? '<span id="res-drawer-lot-badge" class="res-lot" style="background:var(--line);padding:2px 8px;border-radius:6px">Lot ' + r.lot + '</span>' : '<span id="res-drawer-lot-badge"></span>');
+          dTitle.textContent = r.objet || 'Résultat de marché public';
+          dAuth.innerHTML = '<i data-icon="landmark" data-size="14"></i> <span>' + window.cleanVal(r.autorite, 'Autorité contractante non spécifiée') + '</span>';
+
+          var winnerBox = '<div id="res-winner-box">' + buildWinnerBoxHtml(r.infructueux, r.motif, r.attributaire, r.attributaire_canon, r.montant) + '</div>';
+
+          var threshInitial = window.renderThresholdBox ? window.renderThresholdBox(r.budget_prev, {
+            budget_prev: r.budget_prev,
+            moyenne_offres: r.moyenne_offres,
+            borne_inf: r.borne_inf,
+            seuil_tol: r.seuil_tol,
+            borne_sup: r.borne_sup
+          }) : '';
+
+          var infoBoxes = '<div class="res-info-grid">'
+            + '<div class="res-info-box"><span>Bulletin officiel</span><b>' + window.cleanVal(r.bulletin, '—') + (r.pages ? ' (p. ' + r.pages + ')' : '') + '</b></div>'
+            + '<div class="res-info-box"><span>Date de parution</span><b>' + window.cleanVal(r.date, '—') + '</b></div>'
+            + '<div class="res-info-box"><span>Dépouillement / Délib.</span><b>' + window.cleanVal(r.date_depouillement || r.date_deliberation, '—') + '</b></div>'
+            + '<div class="res-info-box"><span>Plis reçus</span><b id="res-plis-val">' + (r.nb_plis ? r.nb_plis + ' offres reçues' : '—') + '</b></div>'
+            + '<div class="res-info-box"><span>Montant prévu (E)</span><b id="res-budget-val" style="color:var(--primary)">' + (r.budget_prev ? window.fmtAmount(r.budget_prev) : 'Non communiqué') + '</b></div>'
+            + '<div class="res-info-box"><span>Financement</span><b>' + window.cleanVal(r.financement || r.methode_selection, '—') + '</b></div>'
+            + '<div class="res-info-box" style="grid-column:1/-1"><span>Référence du dossier</span><b>' + window.cleanVal(r.reference, '—') + '</b></div>'
+            + (r.delai ? '<div class="res-info-box"><span>Délai d’exécution</span><b id="res-delai-val">' + r.delai + '</b></div>' : '')
+            + '<div id="res-lot-intitule-box" class="res-info-box" style="grid-column:1/-1;' + (r.intitule ? '' : 'display:none') + '"><span>Intitulé du lot</span><b id="res-lot-intitule-val">' + (r.intitule || '') + '</b></div>'
+            + '</div>';
+
+          var localAvis = findAvisLocal(r.avis_tok);
+          var avisPaneHtml = renderAvisPaneHtml(localAvis, null, r.secteur);
+
+          dBody.innerHTML =
+            '<div class="vbf-drawer-split">'
+            + '<div class="vbf-drawer-main-pane" style="display:flex;flex-direction:column;gap:14px;min-width:0">'
+            + winnerBox
+            + infoBoxes
+            + '<div id="res-thresh-box">' + threshInitial + '</div>'
+            + '<div id="res-deliberation-section">'
+            + '<div class="empty-soft" style="padding:20px;text-align:center"><i data-icon="loader" data-size="20"></i> Chargement du classement et des offres détaillées...</div>'
+            + '</div>'
+            + '</div>'
+            + '<div id="res-avis-pane-host">' + avisPaneHtml + '</div>'
+            + '</div>';
+
+          var avisBtn = r.avis_tok ? '<a class="button secondary-button" href="/fiche?t=' + encodeURIComponent(r.avis_tok) + '"><i data-icon="external-link" data-size="14"></i> Aller à la fiche marché complète</a>' : '<span></span>';
+          dFooter.innerHTML = avisBtn + '<button class="button" type="button" id="res-footer-close">Fermer</button>';
+          document.getElementById('res-footer-close').addEventListener('click', closeDrawer);
+
+          overlay.classList.add('open');
+          overlay.setAttribute('aria-hidden', 'false');
+          window.renderIcons(overlay);
+
+          fetch('/api/data/resultat?t=' + encodeURIComponent(r.tok || '') + (r.lot ? '&lot=' + encodeURIComponent(r.lot) : ''), { credentials: 'include' })
+            .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+            .then(function (data) {
+              var container = document.getElementById('res-deliberation-section');
+              if (!container) return;
+
+              // Mettre à jour le panneau Avis d'origine depuis l'API si présent
+              var avisHost = document.getElementById('res-avis-pane-host');
+              if (avisHost && (data.avis || localAvis)) {
+                avisHost.innerHTML = renderAvisPaneHtml(localAvis, data.avis, r.secteur);
+              }
+
+              var mFull = data.marche || {};
+              var lots = data.lots || [];
+              if (!lots.length) {
+                container.innerHTML = '<p class="muted" style="font-size:13px;padding:8px 0">Aucun détail supplémentaire sur les soumissionnaires n’a été répertorié pour ce résultat.</p>';
+                window.renderIcons(overlay);
+                return;
+              }
+
+              var curLotIndex = 0;
+              if (r.lot) {
+                for (var i = 0; i < lots.length; i++) {
+                  if (String(lots[i].numero_lot) === String(r.lot)) { curLotIndex = i; break; }
+                }
+              }
+
+              function renderLotSection(idx) {
+                var curLot = lots[idx];
+                var soums = window.sortSoumissionnaires(curLot.soumissionnaires || []);
+                var hasScores = soums.some(function (sm) { return sm.score_technique != null; });
+                var plisEl = document.getElementById('res-plis-val');
+                if (plisEl) {
+                  var plisCount = curLot.nombre_plis_recus || soums.length || r.nb_plis || 0;
+                  plisEl.textContent = plisCount ? plisCount + ' offres reçues' : '—';
+                }
+
+                var lotBadgeEl = document.getElementById('res-drawer-lot-badge');
+                if (lotBadgeEl && curLot.numero_lot) {
+                  lotBadgeEl.textContent = 'Lot ' + curLot.numero_lot;
+                }
+
+                var winnerHost = document.getElementById('res-winner-box');
+                if (winnerHost) {
+                  var winSoum = soums.find(function (sm) { return sm.est_attributaire; });
+                  var lotAttr = curLot.attributaire_nom || (winSoum ? winSoum.nom_soumissionnaire : '');
+                  var lotAttrCanon = (winSoum && winSoum.nom_canonique && winSoum.nom_canonique !== 'INCONNU') ? winSoum.nom_canonique : lotAttr;
+                  var lotAmt = curLot.montant_attribue_max_fcfa || curLot.montant_attribue_min_fcfa
+                    || (winSoum ? (winSoum.montant_corrige_ttc_max || winSoum.montant_corrige_ttc_min || winSoum.montant_lu_ttc_max || winSoum.montant_lu_ttc_min || winSoum.montant_corrige_htva_max || winSoum.montant_corrige_htva_min) : 0);
+                  winnerHost.innerHTML = buildWinnerBoxHtml(!!curLot.est_infructueux, curLot.motif_infructueux, lotAttr, lotAttrCanon, lotAmt);
+                }
+
+                var intitBox = document.getElementById('res-lot-intitule-box');
+                var intitVal = document.getElementById('res-lot-intitule-val');
+                if (intitBox && intitVal) {
+                  if (curLot.intitule_lot) {
+                    intitVal.textContent = curLot.intitule_lot;
+                    intitBox.style.display = '';
+                  } else {
+                    intitBox.style.display = 'none';
+                  }
+                }
+
+                var delaiEl = document.getElementById('res-delai-val');
+                if (delaiEl && curLot.delai_execution) {
+                  delaiEl.textContent = curLot.delai_execution;
+                }
+
+                // Mettre à jour seuils exacts du lot sélectionné
+                var lotBudgetE = curLot.budget_lot_max_fcfa || curLot.budget_lot_min_fcfa
+                  || mFull.budget_previsionnel_max_fcfa || mFull.budget_previsionnel_min_fcfa
+                  || (data.avis && data.avis.budget_previsionnel_fcfa) || r.budget_prev;
+                var budgetEl = document.getElementById('res-budget-val');
+                if (budgetEl) {
+                  budgetEl.textContent = lotBudgetE ? window.fmtAmount(lotBudgetE) : 'Non communiqué';
+                }
+                var threshHost = document.getElementById('res-thresh-box');
+                if (threshHost && window.renderThresholdBox) {
+                  threshHost.innerHTML = window.renderThresholdBox(lotBudgetE, {
+                    budget_prev: lotBudgetE,
+                    moyenne_offres: curLot.moyenne_offres_fcfa,
+                    borne_inf: curLot.borne_inf_basse_fcfa,
+                    seuil_tol: curLot.seuil_tolerance_5pct_fcfa,
+                    borne_sup: curLot.borne_sup_elevee_fcfa
+                  });
+                }
+
+                var tabsHtml = '';
+                if (lots.length > 1) {
+                  tabsHtml = '<div class="res-lot-tabs">' + lots.map(function (l, i) {
+                    var lPlis = l.nombre_plis_recus || (l.soumissionnaires ? l.soumissionnaires.length : 0);
+                    return '<button class="res-lot-tab ' + (i === idx ? 'active' : '') + '" type="button" data-lidx="' + i + '">Lot ' + (l.numero_lot || (i + 1)) + (lPlis ? ' (' + lPlis + ' plis)' : '') + '</button>';
+                  }).join('') + '</div>';
+                }
+
+                var podiumHtml = window.renderPodiumHtml ? window.renderPodiumHtml(soums, curLot.est_infructueux) : '';
+
+                var rowsHtml = '';
+                if (soums.length) {
+                  rowsHtml = soums.map(function (sm) {
+                    var rankNum = window.parseRankNumber(sm);
+                    var isWin = sm.est_attributaire || rankNum === 1;
+                    var rankCls = rankNum === 1 ? 'r1' : (rankNum === 2 ? 'r2' : (rankNum === 3 ? 'r3' : 'ro'));
+                    var rowCls = isWin ? 'winner-row' : (rankNum === 2 ? 'silver-row' : (rankNum === 3 ? 'bronze-row' : ''));
+                    var rawCls = (sm.classement || '').trim();
+                    var rangLabel = (rawCls && !/^non\s*class[ée]$/i.test(rawCls))
+                      ? rawCls
+                      : (rankNum < 9999 ? (rankNum === 1 ? '1er' : rankNum + 'e') : (rawCls || '—'));
+
+                    var stBadge = sm.est_attributaire
+                      ? '<span class="res-badge-ret"><i data-icon="trophy" data-size="11"></i> Retenu</span>'
+                      : (sm.conformite ? '<span class="res-badge-rej">' + sm.conformite + '</span>' : '<span class="res-badge-rej">Non retenu</span>');
+
+                    var amountsHtml = window.formatOfferAmounts(sm);
+                    var obs = sm.observations_motifs ? '<div style="color:var(--muted);font-size:11.5px;margin-top:3px;font-style:italic">' + sm.observations_motifs + '</div>' : '';
+                    var coords = [];
+                    if (sm.ifu) coords.push('IFU: ' + sm.ifu);
+                    if (sm.telephone) coords.push('Tél: ' + sm.telephone);
+                    var coordsHtml = coords.length ? ' <span style="font-size:10.5px;color:var(--muted);font-weight:normal">(' + coords.join(' · ') + ')</span>' : '';
+                    var hasValidCanon = sm.ent_tok && sm.nom_canonique && sm.nom_canonique !== 'INCONNU';
+                    var entLink = hasValidCanon ? '<a href="/entreprises?t=' + encodeURIComponent(sm.ent_tok) + '" style="color:var(--ink);font-weight:700;text-decoration:none">' + sm.nom_soumissionnaire + '</a>' : '<b>' + sm.nom_soumissionnaire + '</b>';
+
+                    return '<tr class="' + rowCls + '">'
+                      + '<td style="width:58px"><span class="res-rank-pill ' + rankCls + '">' + rangLabel + '</span></td>'
+                      + '<td>' + entLink + coordsHtml + obs + '</td>'
+                      + (hasScores ? '<td style="white-space:nowrap;font-weight:700;color:var(--primary)">' + (sm.score_technique != null ? sm.score_technique + ' pts' : '—') + '</td>' : '')
+                      + '<td style="white-space:nowrap">' + amountsHtml + '</td>'
+                      + '<td>' + stBadge + '</td>'
+                      + '</tr>';
+                  }).join('');
+                } else {
+                  rowsHtml = '<tr><td colspan="' + (hasScores ? 5 : 4) + '" class="muted" style="padding:16px;text-align:center">Liste nominative des soumissionnaires non détaillée dans le bulletin.</td></tr>';
+                }
+
+                container.innerHTML = tabsHtml
+                  + '<div style="margin-top:4px">'
+                  + '<h3 style="font-size:14px;font-weight:800;margin:0 0 8px;display:flex;align-items:center;gap:6px"><i data-icon="award" data-size="16" style="color:var(--primary)"></i> Podium &amp; classement des offres (' + soums.length + ' concurrent' + (soums.length > 1 ? 's' : '') + ')</h3>'
+                  + podiumHtml
+                  + '<div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px">'
+                  + '<table class="res-table">'
+                  + '<thead><tr><th>Rang</th><th>Soumissionnaire</th>' + (hasScores ? '<th>Note tech.</th>' : '') + '<th>Offres (Lu / Corrigé)</th><th>Statut</th></tr></thead>'
+                  + '<tbody>' + rowsHtml + '</tbody>'
+                  + '</table></div></div>';
+
+                window.renderIcons(overlay);
+
+                container.querySelectorAll('.res-lot-tab').forEach(function (tb) {
+                  tb.addEventListener('click', function () { renderLotSection(parseInt(this.getAttribute('data-lidx'), 10)); });
+                });
+              }
+
+              renderLotSection(curLotIndex);
+            })
+            .catch(function () {
+              var container = document.getElementById('res-deliberation-section');
+              if (container) {
+                container.innerHTML = '<p class="muted" style="font-size:12.5px;padding:8px 0">Délibération détaillée consultable dans le bulletin papier officiel.</p>';
+              }
+            });
+        }
+
+        document.getElementById('grid').addEventListener('click', function (e) {
+          var repTrigger = e.target.closest('[data-report-rid]');
+          if (repTrigger) {
+            e.stopPropagation();
+            var rrid = repTrigger.getAttribute('data-report-rid');
+            var itemR = list0.filter(function (x) { return String(x._rkey) === String(rrid); })[0];
+            if (itemR && window.openReportModal) {
+              window.openReportModal({ type: 'resultat', id: itemR.tok || '', title: itemR.objet || itemR.bulletin || 'Résultat' });
+            }
+            return;
+          }
+          var splitTrigger = e.target.closest('[data-split-rid]');
+          if (splitTrigger) {
+            e.stopPropagation();
+            var srid = splitTrigger.getAttribute('data-split-rid');
+            var itemS = list0.filter(function (x) { return String(x._rkey) === String(srid); })[0];
+            if (itemS) openDetailDrawer(itemS, true);
+            return;
+          }
+          var cardEl = e.target.closest('.res-card');
+          if (!cardEl) return;
+          if (e.target.closest('a')) return;
+          var rid = cardEl.getAttribute('data-rid');
+          var item = list0.filter(function (x) { return String(x._rkey) === String(rid); })[0];
+          if (item) openDetailDrawer(item, false);
+        });
+
+        document.getElementById('q').addEventListener('input', function () { state.q = this.value; LIMIT = 60; render(); });
+        selSec.addEventListener('change', function () { state.sector = this.value; LIMIT = 60; render(); });
+        document.getElementById('f-montant').addEventListener('change', function () { state.montant = this.value; LIMIT = 60; render(); });
+        selMeth.addEventListener('change', function () { state.methode = this.value; LIMIT = 60; render(); });
+        document.getElementById('f-has-amount').addEventListener('change', function () { state.hasAmount = this.checked; LIMIT = 60; render(); });
+        document.getElementById('f-has-avis').addEventListener('change', function () { state.hasAvis = this.checked; LIMIT = 60; render(); });
+        document.getElementById('f-low-comp').addEventListener('change', function () { state.lowComp = this.checked; LIMIT = 60; render(); });
+        document.getElementById('f-multilot').addEventListener('change', function () { state.multilot = this.checked; LIMIT = 60; render(); });
+        rangeInput.addEventListener('input', function () {
+          state.rangeMonths = parseInt(this.value, 10) || totalSpanMonths;
+          updateRangeUI();
+          LIMIT = 60;
+          render();
+        });
+        document.getElementById('range-presets').addEventListener('click', function (e) {
+          var b = e.target.closest('.mk-preset-btn');
+          if (!b) return;
+          var rm = parseInt(b.getAttribute('data-rm'), 10);
+          state.rangeMonths = (rm >= 999 || rm > totalSpanMonths) ? totalSpanMonths : rm;
+          rangeInput.value = state.rangeMonths;
+          updateRangeUI();
+          LIMIT = 60;
+          render();
+        });
+        document.getElementById('btn-reset-filters').addEventListener('click', function () {
+          state.q = ''; state.sector = ''; state.montant = ''; state.methode = '';
+          state.hasAmount = false; state.hasAvis = false; state.lowComp = false; state.multilot = false;
+          state.rangeMonths = Math.min(6, totalSpanMonths);
+          state.sort = 'recent'; state.status = 'all';
+          document.getElementById('q').value = '';
+          selSec.value = '';
+          document.getElementById('f-montant').value = '';
+          selMeth.value = '';
+          document.getElementById('f-has-amount').checked = false;
+          document.getElementById('f-has-avis').checked = false;
+          document.getElementById('f-low-comp').checked = false;
+          document.getElementById('f-multilot').checked = false;
+          rangeInput.value = state.rangeMonths;
+          document.getElementById('sort').value = 'recent';
+          document.getElementById('chips').querySelectorAll('.chip-btn').forEach(function (x) {
+            x.classList.toggle('active', x.dataset.v === 'all');
+          });
+          updateRangeUI();
+          LIMIT = 60;
+          render();
+        });
+        document.getElementById('sort').addEventListener('change', function () { state.sort = this.value; render(); });
+        document.getElementById('chips').addEventListener('click', function (e) { var b = e.target.closest('.chip-btn'); if (!b) return; this.querySelectorAll('.chip-btn').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active'); state.status = b.dataset.v; LIMIT = 60; render(); });
+        document.getElementById('btn-more').addEventListener('click', function () { LIMIT += 60; render(); });
+        render();
+      }
+
+      Promise.all([
+        window.VBF_LIVE.ready().catch(function () { return null; }),
+        window.VBF_LIVE.resultats()
+      ]).then(function (pair) {
+        initPage(pair[1]);
+      }).catch(function () {
+        initPage({ resultats: [], entreprises: [], stats: {}, ready: false });
+      });
+    })();
+  </script>
+  <script src="/assets/shell.js?v=20261202"></script>
 </body>
+
 </html>

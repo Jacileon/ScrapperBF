@@ -16,7 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import require_user
+from backend.deps import require_user, resolve_opaque_str
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/groupements", tags=["groupements"])
 
@@ -80,25 +81,28 @@ def delete_optin(user: dict = Depends(require_user)):
 
 @router.get("")
 def trouver_partenaires(
+    t: Optional[str] = Query(None),
     avis_id: Optional[str] = Query(None),
     secteur: Optional[str] = Query(None),
     user: dict = Depends(require_user),
 ):
     """Partenaires potentiels pour un marché (par secteur)."""
+    ref_tok = t or avis_id
+    resolved_avis_id = resolve_opaque_str(ref_tok, "mkt", "Marché introuvable.") if (ref_tok and not secteur) else None
     conn = get_db()
     try:
         sec = secteur
         objet = None
-        if avis_id and not sec:
+        if resolved_avis_id and not sec:
             row = conn.execute(
-                "SELECT secteur_activite, objet_marche FROM annonces_avis WHERE id = ?", (avis_id,)
+                "SELECT secteur_activite, objet_marche FROM annonces_avis WHERE id = ?", (resolved_avis_id,)
             ).fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="Marché introuvable.")
             sec = row["secteur_activite"]
             objet = row["objet_marche"]
         if not sec:
-            raise HTTPException(status_code=400, detail="secteur ou avis_id requis.")
+            raise HTTPException(status_code=400, detail="secteur ou t requis.")
 
         # 1) Membres inscrits ouverts aux groupements dans ce secteur
         membres = [dict(r) for r in conn.execute(
@@ -134,6 +138,11 @@ def trouver_partenaires(
                GROUP BY s.nom_canonique ORDER BY gagnes DESC, soumissions DESC LIMIT 8""",
             (sec,),
         ).fetchall()]
+
+        for p in partenaires_groupement:
+            p["tok"] = encode_opaque_id("ent", p["nom"]) if p.get("nom") else None
+        for c in concurrents_potentiels:
+            c["tok"] = encode_opaque_id("ent", c["nom"]) if c.get("nom") else None
 
         return {
             "secteur": sec,

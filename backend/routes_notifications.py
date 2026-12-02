@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from backend import jobs
 from backend.db import get_db
 from backend.deps import require_user
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
@@ -46,6 +47,11 @@ def list_notifications(user: dict = Depends(require_user)):
         out = []
         for r in rows:
             d = dict(r)
+            d["tok"] = encode_opaque_id("ntf", d["id"], owner_id=user["id"])
+            if d.get("avis_id"):
+                d["avis_tok"] = encode_opaque_id("mkt", d["avis_id"])
+            if d.get("resultat_id"):
+                d["resultat_tok"] = encode_opaque_id("res", d["resultat_id"])
             try:
                 d["payload"] = json.loads(d.pop("payload_json") or "{}")
             except Exception:

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entreprises · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
 <style>
 .ent-card{gap:12px}
 .ent-head{display:flex;align-items:center;gap:12px}
@@ -32,6 +32,9 @@
 .ent-contact a:hover{text-decoration:underline}
 .ent-copy{margin-left:auto;cursor:pointer;color:var(--muted);background:none;border:none;padding:4px;border-radius:6px;display:flex}
 .ent-copy:hover{background:var(--primary-light);color:var(--primary)}
+.ent-stat-band{grid-template-columns:repeat(4,1fr)}
+@media (max-width:900px){.ent-stat-band{grid-template-columns:1fr 1fr}}
+@media (max-width:480px){.ent-stat-band{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -45,9 +48,18 @@
     </section>
     <section class="stat-band" id="stats"></section>
     <div class="filterbar" style="flex-wrap:wrap">
-      <div class="search-box"><i data-icon="search" data-size="18"></i><input id="q" placeholder="Nom, IFU, RCCM, téléphone, ville…"></div>
+      <div class="search-box"><i data-icon="search" data-size="18"></i><input id="q" placeholder="Nom, IFU, RCCM, téléphone, email, ville…"></div>
       <select id="filter-secteur"><option value="">Tous les secteurs</option></select>
       <select id="filter-ville"><option value="">Toutes les villes</option></select>
+      <select id="filter-contact">
+        <option value="">Tous les contacts</option>
+        <option value="tel">Avec téléphone (15 413)</option>
+        <option value="email">Avec email direct (176)</option>
+        <option value="ifu">Avec IFU / RCCM fiscal (11 487)</option>
+        <option value="adresse">Avec adresse postale / BP (1 335)</option>
+        <option value="any">Avec contact (tél ou email)</option>
+        <option value="both">Tél + Email (coordonnées complètes)</option>
+      </select>
       <select id="sort">
         <option value="gagnes">Plus de marchés gagnés</option>
         <option value="montant">Montant total remporté</option>
@@ -59,7 +71,10 @@
       <span class="chip-label">Afficher</span>
       <button class="chip-btn active" data-v="all">Toutes</button>
       <button class="chip-btn" data-v="won"><i data-icon="trophy" data-size="13"></i> Attributaires</button>
-      <button class="chip-btn" data-v="tel"><i data-icon="phone" data-size="13"></i> Avec contact</button>
+      <button class="chip-btn" data-v="tel"><i data-icon="phone" data-size="13"></i> Avec téléphone</button>
+      <button class="chip-btn" data-v="email"><i data-icon="mail" data-size="13"></i> Avec email</button>
+      <button class="chip-btn" data-v="ifu"><i data-icon="badge-check" data-size="13"></i> Avec IFU</button>
+      <button class="chip-btn" data-v="both"><i data-icon="sparkles" data-size="13"></i> Tél + Email</button>
       <button class="chip-btn" data-v="group"><i data-icon="users" data-size="13"></i> Groupements</button>
     </div>
     <div class="results-bar"><div class="rb-count" id="count">—</div></div>
@@ -70,16 +85,16 @@
   <div id="view-detail" hidden></div>
 </main>
 
-<script src="assets/data.js"></script>
-<script src="assets/data_resultats.js"></script>
-<script src="assets/icons.js"></script>
-<script src="assets/ui.js"></script>
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/live-data.js?v=20261202"></script>
+<script src="/assets/icons.js?v=20261202"></script>
+<script src="/assets/ui.js?v=20261202"></script>
 <script>
 (function(){
   function initPage(DR){
   DR = DR || {resultats:[],entreprises:[],stats:{},ready:false};
   var ents = DR.entreprises || [], resultats = DR.resultats || [], LIMIT = 48;
-  var state = {q:'', ville:'', secteur:'', sort:'gagnes', scope:'all'};
+  var state = {q:'', ville:'', secteur:'', contact:'', sort:'gagnes', scope:'all'};
 
   function initials(n){ return (n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0];}).join('').toUpperCase(); }
 
@@ -105,6 +120,33 @@
     var sh=(window.sectorMeta?window.sectorMeta(s).short:s)||s; var opt=document.createElement('option'); opt.value=s; opt.textContent=sh+' ('+secCount[s]+')'; selSec.appendChild(opt);
   });
 
+  // Mise à jour dynamique des compteurs de contacts
+  var selContact = document.getElementById('filter-contact');
+  if(selContact){
+    var cCounts = {tel:0, email:0, ifu:0, adresse:0, any:0, both:0};
+    ents.forEach(function(e){
+      var hasTel = !!(e.tel && e.tel.trim());
+      var hasEmail = !!(e.email && e.email.trim());
+      var hasIfu = !!(e.ifu && e.ifu.trim());
+      var hasAdr = !!(e.adresse && e.adresse.trim());
+      if(hasTel) cCounts.tel++;
+      if(hasEmail) cCounts.email++;
+      if(hasIfu) cCounts.ifu++;
+      if(hasAdr) cCounts.adresse++;
+      if(hasTel || hasEmail) cCounts.any++;
+      if(hasTel && hasEmail) cCounts.both++;
+    });
+    var optTel = selContact.querySelector('option[value="tel"]'); if(optTel) optTel.textContent = 'Avec téléphone ('+cCounts.tel.toLocaleString('fr-FR')+')';
+    var optEmail = selContact.querySelector('option[value="email"]'); if(optEmail) optEmail.textContent = 'Avec email direct ('+cCounts.email.toLocaleString('fr-FR')+')';
+    var optIfu = selContact.querySelector('option[value="ifu"]'); if(optIfu) optIfu.textContent = 'Avec IFU / RCCM fiscal ('+cCounts.ifu.toLocaleString('fr-FR')+')';
+    var optAdr = selContact.querySelector('option[value="adresse"]'); if(optAdr) optAdr.textContent = 'Avec adresse postale / BP ('+cCounts.adresse.toLocaleString('fr-FR')+')';
+    var optAny = selContact.querySelector('option[value="any"]'); if(optAny) optAny.textContent = 'Avec contact (tél ou email) ('+cCounts.any.toLocaleString('fr-FR')+')';
+    var optBoth = selContact.querySelector('option[value="both"]'); if(optBoth) optBoth.textContent = 'Tél + Email ('+cCounts.both.toLocaleString('fr-FR')+')';
+
+    var chipEmail = document.querySelector('#chips .chip-btn[data-v="email"]');
+    if(chipEmail) chipEmail.innerHTML = '<i data-icon="mail" data-size="13"></i> Avec email ('+cCounts.email.toLocaleString('fr-FR')+')';
+  }
+
   var s = DR.stats || {};
   document.getElementById('stats').innerHTML = [
     ['', 'building2', (s.nb_entreprises||ents.length).toLocaleString('fr-FR'), 'Entreprises recensées'],
@@ -115,19 +157,22 @@
   function card(e){
     var sec = e.secteurs && e.secteurs.length ? window.sectorChip(e.secteurs[0]) : '';
     var villeBadge = e.ville ? '<span class="ent-ville-badge"><i data-icon="map-pin" data-size="11"></i> '+e.ville+'</span>' : '';
+    var emailBadge = (e.email && e.email.trim()) ? '<span class="ent-ville-badge" style="background:#dbeafe;color:#1e40af" title="'+e.email+'"><i data-icon="mail" data-size="11"></i> Email</span>' : '';
     var strip = '';
-    if(e.tel || e.ifu){
+    if(e.tel || e.email || e.ifu){
       strip = '<div class="ent-strip">'
         +(e.tel?'<div class="ent-strip-row"><i data-icon="phone" data-size="14"></i><b>'+e.tel+'</b></div>':'')
+        +(e.email?'<div class="ent-strip-row"><i data-icon="mail" data-size="14"></i><span class="ent-email-link" data-email="'+e.email+'" onclick="event.preventDefault();event.stopPropagation();window.location.href=\'mailto:\'+this.getAttribute(\'data-email\')" style="color:var(--primary);font-weight:700;cursor:pointer;text-decoration:underline" title="Envoyer un email">'+e.email+'</span></div>':'')
         +(e.ifu?'<div class="ent-strip-row"><i data-icon="badge-check" data-size="14"></i><em>IFU</em><b>'+e.ifu+'</b></div>':'')
         +'</div>';
     }
-    return '<a class="mk-card ent-card" href="entreprises.html?nom='+encodeURIComponent(e.nom)+'">'
+    return '<a class="mk-card ent-card" href="/entreprises?t='+encodeURIComponent(e.tok || '')+'">'
       +'<div class="ent-head"><div class="ent-avatar">'+initials(e.nom)+'</div><div class="ent-name">'+e.nom+'</div></div>'
       +'<div class="ent-meta">'
       +(sec || '')
       +(e.groupement?' <span class="sector-chip" style="--sec:#64748b"><i data-icon="users" data-size="11"></i> Groupement</span>':'')
       +villeBadge
+      +emailBadge
       +'</div>'
       +'<div class="ent-kpis">'
       +'<div class="ent-kpi"><b class="ent-win">'+e.gagnes+'</b><span>gagné'+(e.gagnes>1?'s':'')+'</span></div>'
@@ -146,6 +191,7 @@
                    || (e.adresse && e.adresse.toLowerCase().indexOf(qLower)>-1)
                    || (e.ville && e.ville.toLowerCase().indexOf(qLower)>-1)
                    || (e.tel && e.tel.toLowerCase().indexOf(qLower)>-1)
+                   || (e.email && e.email.toLowerCase().indexOf(qLower)>-1)
                    || (e.ifu && e.ifu.toLowerCase().indexOf(qLower)>-1)
                    || (e.rccm && e.rccm.toLowerCase().indexOf(qLower)>-1);
       if(!matchQ) return false;
@@ -153,8 +199,17 @@
                        || (e.adresse && e.adresse.toLowerCase().indexOf(state.ville.toLowerCase())>-1))) return false;
       if(state.secteur && (!e.secteurs || e.secteurs.indexOf(state.secteur)<0)) return false;
       if(state.scope==='won' && !(e.gagnes>0)) return false;
-      if(state.scope==='tel' && !e.tel) return false;
       if(state.scope==='group' && !e.groupement) return false;
+
+      // Filtre contact (par select ou par chip)
+      var cFilt = state.contact || (['tel','email','ifu','adresse','any','both'].indexOf(state.scope)>-1 ? state.scope : '');
+      if(cFilt==='tel' && (!e.tel || !e.tel.trim())) return false;
+      if(cFilt==='email' && (!e.email || !e.email.trim())) return false;
+      if(cFilt==='ifu' && (!e.ifu || !e.ifu.trim())) return false;
+      if(cFilt==='adresse' && (!e.adresse || !e.adresse.trim())) return false;
+      if(cFilt==='any' && (!e.tel || !e.tel.trim()) && (!e.email || !e.email.trim())) return false;
+      if(cFilt==='both' && ((!e.tel || !e.tel.trim()) || (!e.email || !e.email.trim()))) return false;
+
       return true;
     });
 
@@ -176,7 +231,7 @@
 
   function renderDetail(nom, liveDetail){
     var e = (liveDetail && liveDetail.entreprise) || ents.filter(function(x){return x.nom===nom || x.nom.toUpperCase()===nom.toUpperCase();})[0];
-    if(!e){ location.href='entreprises.html'; return; }
+    if(!e){ location.href='/entreprises'; return; }
     var wins = (liveDetail && liveDetail.wins) ? liveDetail.wins : resultats.filter(function(r){
       if(r.infructueux) return false;
       if(r.attributaires_canons && r.attributaires_canons.indexOf(e.nom) >= 0) return true;
@@ -204,7 +259,7 @@
       return '<tr><td><strong>'+window.cleanVal(r.objet,'Marché')+'</strong><div class="muted" style="font-size:11px">'+window.cleanVal(r.autorite,'')+lotInfo+refInfo+'</div></td>'
         +'<td style="white-space:nowrap">'+window.cleanVal(r.date,'—')+'</td>'
         +'<td class="amount-cell">'+(r.montant?window.fmtAmount(r.montant):'<span class="muted" style="font-size:11px">Répertoire / N.C.</span>')+'</td>'
-        +'<td>'+(r.avis_id?'<a class="button secondary-button" style="padding:4px 10px;font-size:12px" href="market.html?id='+encodeURIComponent(r.avis_id)+'">Avis</a>':'')+'</td></tr>';
+        +'<td>'+(r.avis_tok?'<a class="button secondary-button" style="padding:4px 10px;font-size:12px" href="/fiche?t='+encodeURIComponent(r.avis_tok)+'">Avis</a>':'')+'</td></tr>';
     }).join('') : '<tr><td colspan="4" class="muted" style="padding:16px">Aucun marché remporté recensé.</td></tr>';
 
     var soumSection = '';
@@ -223,11 +278,11 @@
     document.getElementById('view-list').hidden = true;
     var dv = document.getElementById('view-detail'); dv.hidden = false;
     dv.innerHTML =
-      '<div class="breadcrumb"><a class="link" href="entreprises.html">Entreprises</a><i data-icon="chevron-right" data-size="13"></i><span>Fiche</span></div>'
+      '<div class="breadcrumb"><a class="link" href="/entreprises">Entreprises</a><i data-icon="chevron-right" data-size="13"></i><span>Fiche</span></div>'
       +'<div class="panel" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-bottom:16px">'
       +'<div class="ent-avatar" style="width:58px;height:58px;border-radius:14px;font-size:20px">'+initials(nom)+'</div>'
       +'<div style="flex:1;min-width:240px"><h1 style="margin:0 0 6px;font-size:21px">'+nom+'</h1><div style="display:flex;gap:6px;flex-wrap:wrap">'+(e.secteurs||[]).map(window.sectorChip).join('')+(e.groupement?'<span class="sector-chip" style="--sec:#64748b"><i data-icon="users" data-size="11"></i> Groupement</span>':'')+(e.ville?'<span class="ent-ville-badge"><i data-icon="map-pin" data-size="11"></i> '+e.ville+'</span>':'')+'</div></div></div>'
-      +'<section class="stat-band" style="grid-template-columns:repeat(4,1fr)">'
+      +'<section class="stat-band ent-stat-band">'
       +'<div class="stat-tile"><div class="st-ico"><i data-icon="trophy" data-size="20"></i></div><div><div class="st-val">'+e.gagnes+'</div><div class="st-lbl">Marchés gagnés</div></div></div>'
       +'<div class="stat-tile blue"><div class="st-ico"><i data-icon="coins" data-size="20"></i></div><div><div class="st-val" style="font-size:'+(e.montant_gagne?'19px':'14px')+'">'+(e.montant_gagne?window.fmtAmount(e.montant_gagne):(e.gagnes>0?'Répertoires / N.C.':'—'))+'</div><div class="st-lbl">Total remporté</div></div></div>'
       +'<div class="stat-tile amber"><div class="st-ico"><i data-icon="file-text" data-size="20"></i></div><div><div class="st-val">'+e.soumissions+'</div><div class="st-lbl">Soumissions</div></div></div>'
@@ -247,31 +302,89 @@
     });
   }
 
-  var nom = (location.search.match(/nom=([^&]+)/)||[])[1];
-  if(nom){
-    var decodedNom = decodeURIComponent(nom.replace(/\+/g,' '));
-    fetch('/api/data/entreprise?nom=' + encodeURIComponent(decodedNom))
+  var tEnt = new URLSearchParams(location.search).get('t');
+  if(tEnt){
+    fetch('/api/data/entreprise?t=' + encodeURIComponent(tEnt), { credentials: 'include' })
       .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(detail){ renderDetail(decodedNom, detail); })
-      .catch(function(){ renderDetail(decodedNom, null); });
+      .then(function(detail){
+        var nomResolved = (detail && detail.entreprise && detail.entreprise.nom) || '';
+        renderDetail(nomResolved, detail);
+      })
+      .catch(function(){ location.href = '/entreprises'; });
   }
   else {
+    var urlParams = new URLSearchParams(location.search);
+    var pContact = urlParams.get('contact') || urlParams.get('scope') || urlParams.get('filtre');
+    if(pContact){
+      state.contact = pContact;
+      state.scope = pContact;
+      var selContactInit = document.getElementById('filter-contact');
+      if(selContactInit) selContactInit.value = pContact;
+      document.querySelectorAll('#chips .chip-btn').forEach(function(x){x.classList.remove('active');});
+      var mChip = document.querySelector('#chips .chip-btn[data-v="'+pContact+'"]');
+      if(mChip) mChip.classList.add('active');
+    }
+    var pQ = urlParams.get('q');
+    if(pQ){
+      state.q = pQ;
+      var inpQ = document.getElementById('q');
+      if(inpQ) inpQ.value = pQ;
+    }
+    var pVille = urlParams.get('ville');
+    if(pVille){
+      state.ville = pVille;
+      var selV = document.getElementById('filter-ville');
+      if(selV) selV.value = pVille;
+    }
+    var pSecteur = urlParams.get('secteur');
+    if(pSecteur){
+      state.secteur = pSecteur;
+      var selS = document.getElementById('filter-secteur');
+      if(selS) selS.value = pSecteur;
+    }
+
     document.getElementById('q').addEventListener('input',function(){state.q=this.value;LIMIT=48;renderList();});
     document.getElementById('filter-ville').addEventListener('change',function(){state.ville=this.value;LIMIT=48;renderList();});
     document.getElementById('filter-secteur').addEventListener('change',function(){state.secteur=this.value;LIMIT=48;renderList();});
+    var selContact = document.getElementById('filter-contact');
+    if(selContact){
+      selContact.addEventListener('change',function(){
+        state.contact=this.value;
+        // Mettre à jour l'état visuel des chips si applicable
+        var chipMatch = document.querySelector('#chips .chip-btn[data-v="'+this.value+'"]');
+        document.querySelectorAll('#chips .chip-btn').forEach(function(x){x.classList.remove('active');});
+        if(chipMatch) chipMatch.classList.add('active');
+        else if(!this.value) { var allB = document.querySelector('#chips .chip-btn[data-v="all"]'); if(allB) allB.classList.add('active'); }
+        LIMIT=48;
+        renderList();
+      });
+    }
     document.getElementById('sort').addEventListener('change',function(){state.sort=this.value;renderList();});
-    document.getElementById('chips').addEventListener('click',function(e){var b=e.target.closest('.chip-btn');if(!b)return;this.querySelectorAll('.chip-btn').forEach(function(x){x.classList.remove('active');});b.classList.add('active');state.scope=b.dataset.v;LIMIT=48;renderList();});
+    document.getElementById('chips').addEventListener('click',function(e){
+      var b=e.target.closest('.chip-btn');if(!b)return;
+      this.querySelectorAll('.chip-btn').forEach(function(x){x.classList.remove('active');});
+      b.classList.add('active');
+      state.scope=b.dataset.v;
+      if(['tel','email','ifu','both'].indexOf(state.scope)>-1 && selContact){
+        selContact.value = state.scope;
+        state.contact = state.scope;
+      } else if(selContact && (state.scope==='all' || state.scope==='won' || state.scope==='group')){
+        selContact.value = '';
+        state.contact = '';
+      }
+      LIMIT=48;
+      renderList();
+    });
     document.getElementById('btn-more').addEventListener('click',function(){LIMIT+=48;renderList();});
     renderList();
   }
   }
 
-  fetch('/api/data/resultats-live')
-    .then(function(res){ if(!res.ok) throw new Error('HTTP '+res.status); return res.json(); })
+  window.VBF_LIVE.resultats()
     .then(initPage)
-    .catch(function(){ initPage(window.DATA_RESULTATS || {resultats:[],entreprises:[],stats:{},ready:false}); });
+    .catch(function(){ initPage({resultats:[],entreprises:[],stats:{},ready:false}); });
 })();
 </script>
-<script src="assets/shell.js"></script>
+<script src="/assets/shell.js?v=20261202"></script>
 </body>
 </html>

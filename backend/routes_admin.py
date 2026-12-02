@@ -17,9 +17,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from backend.db import get_db
-from backend.deps import require_admin
+from backend.db import IS_POSTGRES, get_db
+from backend.deps import require_admin, resolve_opaque_user_int
 from backend.plans import PLAN_ORDER
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -53,7 +54,11 @@ def admin_stats(admin: dict = Depends(require_admin)):
         subs_active = one("SELECT COUNT(*) FROM subscriptions WHERE statut = 'active'")
         revenus = one("SELECT COALESCE(SUM(montant_fcfa),0) FROM payments WHERE statut = 'paye'")
         paie_pending = one("SELECT COUNT(*) FROM payments WHERE statut = 'pending'")
-        nouveaux_7j = one("SELECT COUNT(*) FROM users WHERE cree_le >= now() - interval '7 days'")
+        nouveaux_7j = one(
+            "SELECT COUNT(*) FROM users WHERE cree_le >= now() - interval '7 days'"
+            if IS_POSTGRES else
+            "SELECT COUNT(*) FROM users WHERE cree_le >= datetime('now', '-7 days')"
+        )
         suivis_total = one("SELECT COUNT(*) FROM suivis")
         data = {
             "annonces": one("SELECT COUNT(*) FROM annonces_avis"),
@@ -97,13 +102,20 @@ def admin_users(q: str = "", limit: int = 100, admin: dict = Depends(require_adm
                 ORDER BY u.cree_le DESC LIMIT {limit}""",
             tuple(params),
         ).fetchall()
-        return {"results": [dict(r) for r in rows], "total": len(rows)}
+        out = []
+        for r in rows:
+            d = dict(r)
+            uid = d.pop("id", None)
+            d["tok"] = encode_opaque_id("usr", uid, owner_id=admin["id"]) if uid is not None else None
+            out.append(d)
+        return {"results": out, "total": len(out)}
     finally:
         conn.close()
 
 
-@router.patch("/users/{user_id}")
-def admin_update_user(user_id: int, body: UserPatch, admin: dict = Depends(require_admin)):
+@router.patch("/users/{user_ref}")
+def admin_update_user(user_ref: str, body: UserPatch, admin: dict = Depends(require_admin)):
+    user_id = resolve_opaque_user_int(user_ref, "usr", admin["id"], "Utilisateur introuvable.")
     conn = get_db()
     try:
         target = conn.execute("SELECT id, role FROM users WHERE id = ?", (user_id,)).fetchone()
@@ -137,8 +149,9 @@ def admin_update_user(user_id: int, body: UserPatch, admin: dict = Depends(requi
         conn.close()
 
 
-@router.delete("/users/{user_id}")
-def admin_delete_user(user_id: int, admin: dict = Depends(require_admin)):
+@router.delete("/users/{user_ref}")
+def admin_delete_user(user_ref: str, admin: dict = Depends(require_admin)):
+    user_id = resolve_opaque_user_int(user_ref, "usr", admin["id"], "Utilisateur introuvable.")
     if int(user_id) == int(admin["id"]):
         raise HTTPException(status_code=400, detail="Vous ne pouvez pas supprimer votre propre compte.")
     conn = get_db()
@@ -166,10 +179,16 @@ def admin_subscriptions(limit: int = 100, admin: dict = Depends(require_admin)):
     conn = get_db()
     try:
         rows = conn.execute(
-            f"""SELECT s.id, s.user_id, u.email, s.plan_id, s.statut, s.cycle, s.debut, s.fin
+            f"""SELECT s.id, u.email, s.plan_id, s.statut, s.cycle, s.debut, s.fin
                 FROM subscriptions s LEFT JOIN users u ON u.id = s.user_id
                 ORDER BY s.cree_le DESC LIMIT {limit}""").fetchall()
-        return {"results": [dict(r) for r in rows], "total": len(rows)}
+        out = []
+        for r in rows:
+            d = dict(r)
+            sid = d.pop("id", None)
+            d["tok"] = encode_opaque_id("sub", sid, owner_id=admin["id"]) if sid is not None else None
+            out.append(d)
+        return {"results": out, "total": len(out)}
     finally:
         conn.close()
 
@@ -180,17 +199,24 @@ def admin_payments(limit: int = 100, admin: dict = Depends(require_admin)):
     conn = get_db()
     try:
         rows = conn.execute(
-            f"""SELECT p.id, p.user_id, u.email, p.plan_id, p.cycle, p.montant_fcfa,
+            f"""SELECT p.id, u.email, p.plan_id, p.cycle, p.montant_fcfa,
                        p.provider, p.operateur, p.statut, p.reference_interne, p.cree_le
                 FROM payments p LEFT JOIN users u ON u.id = p.user_id
                 ORDER BY p.cree_le DESC LIMIT {limit}""").fetchall()
-        return {"results": [dict(r) for r in rows], "total": len(rows)}
+        out = []
+        for r in rows:
+            d = dict(r)
+            pid = d.pop("id", None)
+            d["tok"] = encode_opaque_id("pay", pid, owner_id=admin["id"]) if pid is not None else None
+            out.append(d)
+        return {"results": out, "total": len(out)}
     finally:
         conn.close()
 
 
-@router.patch("/payments/{payment_id}")
-def admin_update_payment(payment_id: int, body: PaymentPatch, admin: dict = Depends(require_admin)):
+@router.patch("/payments/{payment_ref}")
+def admin_update_payment(payment_ref: str, body: PaymentPatch, admin: dict = Depends(require_admin)):
+    payment_id = resolve_opaque_user_int(payment_ref, "pay", admin["id"], "Paiement introuvable.")
     if body.statut not in {"pending", "paye", "echec", "annule"}:
         raise HTTPException(status_code=400, detail="Statut invalide.")
     conn = get_db()
@@ -202,5 +228,130 @@ def admin_update_payment(payment_id: int, body: PaymentPatch, admin: dict = Depe
         if cur.rowcount == 0:
             raise HTTPException(status_code=404, detail="Paiement introuvable.")
         return {"ok": True}
+    finally:
+        conn.close()
+
+
+# ── Coupons de réduction ──────────────────────────────────────────────────────
+class CouponIn(BaseModel):
+    code: str
+    type_remise: str = "pourcent"  # 'pourcent' | 'montant'
+    valeur: int
+    plan_id: Optional[str] = None
+    max_utilisations: int = 0
+    expire_le: Optional[str] = None
+
+
+class CouponPatch(BaseModel):
+    actif: Optional[bool] = None
+
+
+@router.get("/coupons")
+def admin_list_coupons(admin: dict = Depends(require_admin)):
+    conn = get_db()
+    try:
+        rows = conn.execute("SELECT * FROM coupons ORDER BY id DESC").fetchall()
+        return {"results": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@router.post("/coupons")
+def admin_create_coupon(body: CouponIn, admin: dict = Depends(require_admin)):
+    code = (body.code or "").strip().upper()
+    if not code or len(code) < 3:
+        raise HTTPException(status_code=400, detail="Code coupon invalide (min 3 caractères).")
+    if body.type_remise not in {"pourcent", "montant"}:
+        raise HTTPException(status_code=400, detail="Type de remise invalide.")
+    if body.valeur <= 0:
+        raise HTTPException(status_code=400, detail="Valeur de remise doit être > 0.")
+    conn = get_db()
+    try:
+        conn.execute(
+            """INSERT INTO coupons (code, type_remise, valeur, plan_id, max_utilisations, expire_le)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (code, body.type_remise, body.valeur, body.plan_id or None, body.max_utilisations or 0, body.expire_le or None),
+        )
+        conn.commit()
+        return {"ok": True, "code": code}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Impossible de créer le coupon : {e}")
+    finally:
+        conn.close()
+
+
+@router.patch("/coupons/{coupon_id}")
+def admin_toggle_coupon(coupon_id: int, body: CouponPatch, admin: dict = Depends(require_admin)):
+    conn = get_db()
+    try:
+        if body.actif is not None:
+            conn.execute("UPDATE coupons SET actif = ? WHERE id = ?", (1 if body.actif else 0, coupon_id))
+            conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@router.delete("/coupons/{coupon_id}")
+def admin_delete_coupon(coupon_id: int, admin: dict = Depends(require_admin)):
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM coupons WHERE id = ?", (coupon_id,))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+# ── Messagerie Admin -> Clients ───────────────────────────────────────────────
+class AdminMessageIn(BaseModel):
+    user_id: Optional[int] = None  # None = broadcast à tous les utilisateurs
+    titre: str
+    message: str
+    type_notif: str = "info"
+
+
+@router.get("/messages")
+def admin_list_messages(limit: int = 50, admin: dict = Depends(require_admin)):
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """SELECT n.*, u.email AS user_email, u.nom AS user_nom
+               FROM notifications n LEFT JOIN users u ON u.id = n.user_id
+               ORDER BY n.id DESC LIMIT ?""",
+            (min(max(limit, 1), 200),),
+        ).fetchall()
+        return {"results": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@router.post("/messages")
+def admin_send_message(body: AdminMessageIn, admin: dict = Depends(require_admin)):
+    titre = (body.titre or "").strip()
+    msg = (body.message or "").strip()
+    if not titre or not msg:
+        raise HTTPException(status_code=400, detail="Titre et message requis.")
+    conn = get_db()
+    try:
+        if body.user_id:
+            u = conn.execute("SELECT id FROM users WHERE id = ?", (body.user_id,)).fetchone()
+            if not u:
+                raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+            conn.execute(
+                "INSERT INTO notifications (user_id, type, titre, message) VALUES (?, ?, ?, ?)",
+                (body.user_id, body.type_notif, titre, msg),
+            )
+            sent = 1
+        else:
+            users = conn.execute("SELECT id FROM users WHERE actif = 1").fetchall()
+            for u in users:
+                conn.execute(
+                    "INSERT INTO notifications (user_id, type, titre, message) VALUES (?, ?, ?, ?)",
+                    (u["id"], body.type_notif, titre, msg),
+                )
+            sent = len(users)
+        conn.commit()
+        return {"ok": True, "sent": sent}
     finally:
         conn.close()

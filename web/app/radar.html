@@ -4,140 +4,213 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radar concurrent · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
-<script src="assets/data.js"></script>
-<script src="assets/ui.js"></script>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+<link rel="stylesheet" href="/assets/saas.css?v=20261202">
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/live-data.js?v=20261202"></script>
+<script src="/assets/ui.js?v=20261202"></script>
 <style>
-/* ===== Radar concurrent — cockpit de surveillance ===== */
+/* ===== Radar concurrent — cockpit réorganisé par onglets ===== */
 .rd-head{margin-bottom:16px}
 .rd-eyebrow{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:var(--primary);background:var(--primary-light);padding:4px 11px;border-radius:999px}
 .rd-eyebrow .dot{width:7px;height:7px;border-radius:50%;background:var(--primary);animation:rdpulse 1.8s infinite}
 @keyframes rdpulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
 .rd-head h1{font-size:28px;margin:10px 0 6px;color:var(--primary)}
-.rd-head .sub{color:var(--muted);max-width:720px;font-size:14.5px;line-height:1.55}
+.rd-head .sub{color:var(--muted);max-width:740px;font-size:14px;line-height:1.55}
 
-/* Alerte radar */
-.rd-alert{border:1px solid var(--primary);border-radius:16px;background:linear-gradient(100deg,var(--primary-light),var(--accent-light) 70%,#fff);padding:14px 18px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;animation:rdfade .5s ease both}
-.rd-alert .ai{width:42px;height:42px;border-radius:12px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.rd-alert .am{flex:1;min-width:230px}
-.rd-alert .at{font-weight:800;font-size:14.5px;color:var(--primary);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.rd-alert .abadge{font-size:11px;font-weight:800;background:var(--accent);color:#fff;padding:2px 9px;border-radius:999px}
-.rd-alert .ax{font-size:13px;color:var(--ink);margin-top:2px}
+/* Alerte radar compacte */
+.rd-alert{border:1px solid var(--primary);border-radius:14px;background:linear-gradient(100deg,var(--primary-light),var(--surface) 75%);padding:12px 16px;margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;animation:rdfade .4s ease both}
+.rd-alert .ai{width:38px;height:38px;border-radius:10px;background:var(--primary);color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rd-alert .am{flex:1;min-width:220px}
+.rd-alert .at{font-weight:800;font-size:13.5px;color:var(--primary);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rd-alert .abadge{font-size:10px;font-weight:800;background:var(--accent);color:#fff;padding:2px 8px;border-radius:999px}
+.rd-alert .ax{font-size:12.5px;color:var(--ink);margin-top:2px}
 
-/* Grille : radar + liste */
-.rd-wrap{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
-@media(max-width:1000px){.rd-wrap{grid-template-columns:1fr}}
+/* KPIs */
+.rd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+@media(max-width:640px){.rd-stats{grid-template-columns:1fr}}
+.rd-stat{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow-sm)}
+.rd-stat .si{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--primary-light);color:var(--primary)}
+.rd-stat.gold .si{background:var(--accent-light);color:var(--accent)}
+.rd-stat .sv{font-size:20px;font-weight:800;line-height:1.1}
+.rd-stat .sl{font-size:11.5px;color:var(--muted)}
 
-/* Panneau radar (visuel animé) */
-.rd-scope{border:1px solid var(--line);border-radius:18px;background:radial-gradient(circle at 50% 42%,var(--primary-light),var(--surface) 70%);padding:18px;box-shadow:var(--shadow-sm);position:sticky;top:calc(var(--header-h) + 14px)}
-@media(max-width:1000px){.rd-scope{position:static}}
-.rd-svg{width:100%;max-width:360px;height:auto;display:block;margin:2px auto 6px;overflow:visible}
+/* Onglets principaux */
+.rd-tabs{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.rd-tab{display:inline-flex;align-items:center;gap:7px;padding:8px 15px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:13px;font-weight:700;cursor:pointer;transition:all .15s}
+.rd-tab:hover{border-color:var(--primary);color:var(--ink)}
+.rd-tab.active{background:var(--primary);border-color:var(--primary);color:#fff}
+.rd-tab-badge{font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;background:rgba(125,125,125,.16);color:inherit}
+.rd-tab.active .rd-tab-badge{background:rgba(255,255,255,.22);color:#fff}
+
+/* Grille Concurrents : radar (gauche) + liste filtrable (droite) */
+.rd-wrap{display:grid;grid-template-columns:minmax(0,4.5fr) minmax(0,7.5fr);gap:18px;align-items:start}
+@media(max-width:1024px){.rd-wrap{grid-template-columns:1fr}}
+
+/* Panneau radar (visuel animé + HUD interactif) */
+.rd-scope{border:1px solid var(--line);border-radius:18px;background:var(--surface);padding:15px;box-shadow:var(--shadow-sm);position:sticky;top:calc(var(--header-h) + 14px)}
+@media(max-width:1024px){.rd-scope{position:static}}
+.rd-scope-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.rd-live-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.35px;text-transform:uppercase;background:var(--primary-light);color:var(--primary)}
+.rd-live-pill .dot{width:7px;height:7px;border-radius:50%;background:var(--primary);animation:rdpulse 1.5s infinite}
+.rd-live-pill.paused .dot{animation:none;opacity:.45}
+.rd-scope-ctrls{display:inline-flex;align-items:center;gap:6px}
+.rd-mini-btn{border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:11px;font-weight:700;padding:4px 9px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;transition:all .15s}
+.rd-mini-btn:hover,.rd-mini-btn.active{border-color:var(--primary);color:var(--primary);background:var(--primary-light)}
+
+.rd-dial{position:relative;border-radius:16px;padding:10px;background:radial-gradient(circle at 50% 50%, #0d2b22 0%, #071914 70%, #04100d 100%);border:1px solid rgba(16,185,129,.25);box-shadow:inset 0 0 32px rgba(16,185,129,.12)}
+.rd-svg{width:100%;max-width:330px;height:auto;display:block;margin:0 auto;overflow:visible}
 .rd-bg{fill:url(#rdg)}
-.rd-ring{fill:none;stroke:var(--line);stroke-width:1}
-.rd-cross{stroke:var(--line);stroke-width:1;opacity:.7}
-.rd-center{fill:var(--primary)}
-.rd-sweep{transform-origin:150px 150px;animation:rdspin 4.5s linear infinite}
-@keyframes rdspin{to{transform:rotate(360deg)}}
-.rd-beam{fill:var(--primary);opacity:.12}
-.rd-line{stroke:var(--primary);stroke-width:2;opacity:.55}
-.rd-dot{fill:var(--primary);stroke:#fff;stroke-width:1.5;cursor:pointer;transition:r .15s}
+.rd-ring{fill:none;stroke:rgba(52,211,153,.2);stroke-width:1}
+.rd-ring.dashed{stroke-dasharray:3 4;stroke:rgba(52,211,153,.28)}
+.rd-cross{stroke:rgba(52,211,153,.16);stroke-width:1}
+.rd-tick{stroke:rgba(52,211,153,.35);stroke-width:1.2}
+.rd-zone-lbl{fill:rgba(167,243,208,.45);font-size:7.5px;font-weight:700;letter-spacing:.9px;text-anchor:middle;text-transform:uppercase;pointer-events:none}
+.rd-core-pulse{fill:none;stroke:#34d399;stroke-width:1.5;animation:rdcore 2.6s ease-out infinite}
+@keyframes rdcore{0%{r:4;opacity:.9}100%{r:22;opacity:0}}
+.rd-sonar-wave{fill:none;stroke:rgba(52,211,153,.32);stroke-width:1.2;animation:rdsonar 4.8s cubic-bezier(.16,1,.3,1) infinite}
+.rd-dial.paused .rd-sonar-wave,.rd-dial.paused .rd-core-pulse,.rd-dial.paused .rd-reticle-ring{animation-play-state:paused}
+@keyframes rdsonar{0%{r:6;opacity:.7;stroke-width:2}100%{r:148;opacity:0;stroke-width:.6}}
+.rd-center{fill:#34d399;filter:drop-shadow(0 0 6px #10b981)}
+.rd-beam-wide{fill:url(#rdbeamWide)}
+.rd-beam-core{fill:url(#rdbeamCore)}
+.rd-line{stroke:#6ee7b7;stroke-width:2;opacity:.92;filter:drop-shadow(0 0 6px #34d399)}
+.rd-spark{fill:#a7f3d0;filter:drop-shadow(0 0 5px #34d399)}
 .rd-blip{cursor:pointer}
-.rd-blip:hover .rd-dot{r:8}
-.rd-blip.active .rd-dot{fill:var(--accent)}
-.rd-blip.recent .rd-dot{fill:var(--accent)}
-.rd-lbl{fill:var(--ink);font-size:9px;font-weight:800;text-anchor:middle;pointer-events:none}
-.rd-ripple{fill:none;stroke:var(--accent);stroke-width:2;animation:rdripple 1.9s ease-out infinite}
-@keyframes rdripple{0%{r:6;opacity:.85}100%{r:20;opacity:0}}
-.rd-scope-foot{text-align:center;color:var(--muted);font-size:12px;margin-top:4px}
+.rd-dot{fill:#10b981;stroke:#ecfdf5;stroke-width:1.5;cursor:pointer;transition:fill .18s ease, stroke-width .15s;filter:drop-shadow(0 0 5px rgba(16,185,129,.7))}
+.rd-blip.swept .rd-dot{fill:#6ee7b7;filter:drop-shadow(0 0 11px #34d399)}
+.rd-blip:hover .rd-dot,.rd-blip.active .rd-dot{fill:#fbbf24;stroke:#fff;filter:drop-shadow(0 0 11px #fbbf24)}
+.rd-blip.recent .rd-dot{fill:#f59e0b;stroke:#fef3c7;filter:drop-shadow(0 0 8px rgba(245,158,11,.85))}
+.rd-ping{fill:none;stroke:#34d399;stroke-width:1.6;opacity:0;pointer-events:none}
+.rd-blip.recent .rd-ping,.rd-blip.active .rd-ping{stroke:#fbbf24}
+.rd-halo{fill:none;stroke:#fbbf24;stroke-width:1.4;opacity:0;transition:opacity .15s}
+.rd-blip:hover .rd-halo,.rd-blip.active .rd-halo{opacity:.95}
+.rd-lbl-bg{fill:rgba(4,16,13,.86);stroke:rgba(52,211,153,.35);stroke-width:.8;rx:4;pointer-events:none;transition:stroke .2s, fill .2s}
+.rd-blip.swept .rd-lbl-bg{stroke:rgba(110,231,183,.85);fill:rgba(6,78,59,.92)}
+.rd-blip.recent .rd-lbl-bg,.rd-blip.active .rd-lbl-bg{stroke:rgba(251,191,36,.85)}
+.rd-lbl{fill:#ecfdf5;font-size:8.2px;font-weight:700;text-anchor:middle;pointer-events:none;letter-spacing:.2px}
+.rd-ripple{fill:none;stroke:#f59e0b;stroke-width:1.8;animation:rdripple 2s ease-out infinite}
+@keyframes rdripple{0%{r:6;opacity:.9}100%{r:22;opacity:0}}
+.rd-reticle{pointer-events:none;opacity:0;transition:opacity .18s}
+.rd-reticle.on{opacity:1}
+.rd-reticle-ring{fill:none;stroke:#fbbf24;stroke-width:1.3;stroke-dasharray:4 4;transform-origin:0 0;animation:rdretspin 6s linear infinite}
+@keyframes rdretspin{to{transform:rotate(360deg)}}
+
+.rd-hud{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--bg-alt);border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px}
+.rd-hud-main{min-width:0;flex:1}
+.rd-hud-name{font-size:13px;font-weight:800;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-hud-meta{font-size:11.5px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+.rd-hud-meta b{color:var(--primary)}
+.rd-legend{display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted)}
+.rd-leg-item{display:inline-flex;align-items:center;gap:5px}
+.rd-leg-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.rd-scope-foot{text-align:center;color:var(--muted);font-size:11.5px;margin-top:6px}
 
 /* Ajout + suggestions */
-.rd-add{display:flex;gap:8px;margin-top:14px}
-.rd-add input{flex:1;padding:11px 13px;border:1px solid var(--line);border-radius:11px;background:var(--bg);font-size:14px}
+.rd-add{display:flex;gap:8px;margin-top:12px}
+.rd-add input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:13.5px}
 .rd-add input:focus{outline:none;border-color:var(--primary)}
-.rd-sugg{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;align-items:center}
-.rd-sugg .lbl{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
-.rd-chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:5px 11px;border-radius:999px;border:1px dashed var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:.15s}
+.rd-sugg{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px;align-items:center}
+.rd-sugg .lbl{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;width:100%}
+.rd-chip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px dashed var(--line);background:var(--surface);color:var(--ink);cursor:pointer;transition:.15s}
 .rd-chip:hover{border-style:solid;border-color:var(--primary);color:var(--primary)}
 .rd-chip .g{font-size:10px;color:var(--primary);font-weight:800}
 
-/* Stats */
-.rd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
-@media(max-width:560px){.rd-stats{grid-template-columns:1fr}}
-.rd-stat{display:flex;align-items:center;gap:11px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow-sm)}
-.rd-stat .si{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--primary-light);color:var(--primary)}
-.rd-stat.gold .si{background:var(--accent-light);color:var(--accent)}
-.rd-stat .sv{font-size:21px;font-weight:800;line-height:1}
-.rd-stat .sl{font-size:11.5px;color:var(--muted)}
+/* Barre de contrôle des concurrents */
+.rc-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+.rc-search{flex:1;min-width:170px;display:flex;align-items:center;gap:7px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:6px 10px}
+.rc-search input{border:0;background:transparent;color:var(--ink);font-size:13px;width:100%;outline:none}
+.rc-toolbar select{padding:7px 10px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:600;cursor:pointer}
+.rc-view-btns{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.rc-view-btn{border:0;background:var(--bg);color:var(--muted);padding:6px 10px;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.rc-view-btn.active{background:var(--primary);color:#fff}
 
-/* Liste concurrents */
-.rc-head{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:800;margin:4px 0 12px}
-.rc-list{display:flex;flex-direction:column;gap:11px}
-.rc-card{display:flex;gap:13px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:14px 15px;box-shadow:var(--shadow-sm);transition:.18s;animation:rdfade .4s ease both}
-.rc-card:hover{border-color:var(--primary);box-shadow:var(--shadow)}
+/* Liste concurrents (cartes) */
+.rc-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13.5px;font-weight:800;margin:0 0 10px;color:var(--ink)}
+.rc-list{display:flex;flex-direction:column;gap:9px}
+.rc-card{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:var(--shadow-sm);transition:.15s}
+.rc-card:hover{border-color:var(--primary)}
 .rc-card.flash{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light)}
-.rc-ava{width:44px;height:44px;border-radius:12px;background:var(--primary-light);color:var(--primary);font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rc-ava{width:40px;height:40px;border-radius:10px;background:var(--primary-light);color:var(--primary);font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .rc-main{flex:1;min-width:0}
-.rc-nom{font-size:14.5px;font-weight:800;color:var(--ink);line-height:1.25}
-.rc-stats{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:5px 0 6px}
+.rc-nom-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rc-nom{font-size:14px;font-weight:800;color:var(--ink);line-height:1.25;text-decoration:none}
+.rc-nom:hover{color:var(--primary);text-decoration:underline}
+.rc-stats{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:4px 0 6px}
 .rc-stats b{color:var(--ink);font-weight:800}
-.rc-bar{height:6px;border-radius:999px;background:var(--bg-alt);overflow:hidden;max-width:240px}
+.rc-bar{height:5px;border-radius:999px;background:var(--bg-alt);overflow:hidden;max-width:220px}
 .rc-bar>i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--primary))}
-.rc-last{font-size:12px;color:var(--ink);margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;align-items:flex-start;gap:6px}
+.rc-last{font-size:11.5px;color:var(--muted);margin-top:7px;padding-top:7px;border-top:1px dashed var(--line);display:flex;align-items:flex-start;gap:6px}
 .rc-last i{color:var(--primary);flex-shrink:0;margin-top:1px}
-.rc-x{background:none;border:1px solid var(--line);color:var(--muted);cursor:pointer;width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:.15s}
+.rc-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.rc-x{background:none;border:1px solid var(--line);color:var(--muted);cursor:pointer;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;transition:.15s}
 .rc-x:hover{background:var(--danger-light);color:var(--danger);border-color:var(--danger)}
+
+/* Vue compacte (tableau scalable pour 20-100+ entreprises) */
+.rc-compact-wrap{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow-x:auto}
+.rc-compact-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.rc-compact-tbl th{text-align:left;padding:9px 11px;font-size:11px;font-weight:800;text-transform:uppercase;color:var(--muted);background:var(--bg-alt);border-bottom:1px solid var(--line);white-space:nowrap}
+.rc-compact-tbl td{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:middle}
+.rc-compact-tbl tr:last-child td{border-bottom:0}
+.rc-compact-tbl tr:hover td{background:var(--bg-alt)}
+.rc-compact-tbl tr.flash td{background:var(--accent-light)}
+
+/* Pagination liste concurrents */
+.rc-more-wrap{text-align:center;margin-top:12px}
 
 /* Toast / vides */
 .rd-toast{position:fixed;bottom:24px;right:24px;z-index:60;display:flex;align-items:center;gap:9px;background:var(--primary);color:#fff;padding:11px 16px;border-radius:999px;box-shadow:var(--shadow);transform:translateY(60px);opacity:0;transition:.3s;pointer-events:none;font-size:13.5px;font-weight:600}
 .rd-toast.show{transform:translateY(0);opacity:1}
-.rd-empty{text-align:center;padding:40px 18px;color:var(--muted)}
-.rd-empty .es-ico{width:60px;height:60px;border-radius:16px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
-.rd-empty strong{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
-@keyframes rdfade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.rd-empty{text-align:center;padding:36px 18px;color:var(--muted);background:var(--surface);border:1px solid var(--line);border-radius:16px}
+.rd-empty .es-ico{width:54px;height:54px;border-radius:14px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+.rd-empty strong{display:block;color:var(--ink);font-size:15.5px;margin-bottom:5px}
+@keyframes rdfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+
 /* Canaux d'alerte & Filtres d'écoute */
-.rd-prefs-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
+.rd-prefs-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 @media(max-width:960px){.rd-prefs-grid{grid-template-columns:1fr}}
-.rd-pref-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:14px}
+.rd-pref-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:14px}
 .rd-pref-head{display:flex;gap:12px;align-items:flex-start}
 .rd-pref-ico{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.rd-pref-ico.green{background:#ecfdf5;color:#059669}
-.rd-pref-ico.amber{background:#fef3c7;color:#d97706}
-.rd-pref-head h3{margin:0;font-size:16px;font-weight:800;color:var(--ink)}
+.rd-pref-ico.green{background:var(--primary-light);color:var(--primary)}
+.rd-pref-ico.amber{background:var(--accent-light);color:var(--accent)}
+.rd-pref-head h3{margin:0;font-size:15.5px;font-weight:800;color:var(--ink)}
 .rd-pref-head p{margin:3px 0 0;font-size:12.5px;color:var(--muted);line-height:1.4}
-.rd-chan-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:12px;background:var(--bg-alt);border:1px solid var(--line)}
-.rd-chan-ico{width:36px;height:36px;border-radius:10px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--ink)}
-.rd-chan-ico.amber{color:#b45309;background:#fef3c7;border-color:#fde68a}
+.rd-chan-row{display:flex;align-items:center;gap:12px;padding:11px 13px;border-radius:12px;background:var(--bg-alt);border:1px solid var(--line)}
+.rd-chan-ico{width:34px;height:34px;border-radius:9px;background:var(--surface);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--ink)}
+.rd-chan-ico.amber{color:var(--accent);background:var(--accent-light);border-color:var(--accent)}
 .rd-chan-body{flex:1;min-width:0}
-.rd-chan-title{font-size:13.5px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.rd-chan-title{font-size:13px;font-weight:800;color:var(--ink);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .rd-chan-tag{font-size:9.5px;font-weight:800;padding:2px 7px;border-radius:999px;text-transform:uppercase;letter-spacing:.4px}
-.rd-chan-tag.inst{background:#064e3b;color:#fff}
-.rd-chan-tag.daily{background:#e2e8f0;color:#334155}
-.rd-chan-tag.add{background:#fef3c7;color:#92400e}
+.rd-chan-tag.inst{background:var(--primary);color:#fff}
+.rd-chan-tag.daily{background:var(--surface);border:1px solid var(--line);color:var(--muted)}
+.rd-chan-tag.add{background:var(--accent-light);color:var(--accent)}
 .rd-chan-sub{font-size:12px;color:var(--muted);margin-top:2px}
 .rd-switch{position:relative;display:inline-block;width:44px;height:24px;flex-shrink:0}
 .rd-switch input{opacity:0;width:0;height:0}
-.rd-switch span{position:absolute;cursor:pointer;inset:0;background:#cbd5e1;border-radius:999px;transition:.2s}
+.rd-switch span{position:absolute;cursor:pointer;inset:0;background:var(--line);border-radius:999px;transition:.2s}
 .rd-switch span:before{content:"";position:absolute;height:18px;width:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
-.rd-switch input:checked+span{background:#064e3b}
-.rd-switch input:checked+span.amber{background:#9a3412}
+.rd-switch input:checked+span{background:var(--primary)}
+.rd-switch input:checked+span.amber{background:var(--accent)}
 .rd-switch input:checked+span:before{transform:translateX(20px)}
-.rd-chan-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:12px;background:var(--bg-alt);font-size:12px;color:var(--muted);margin-top:auto}
-.rd-kw-list{display:flex;flex-wrap:wrap;gap:7px}
-.rd-kw-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;background:#064e3b;color:#fff;font-size:12px;font-weight:700}
-.rd-kw-chip button{border:0;background:none;color:#a7f3d0;cursor:pointer;padding:0;font-size:13px;line-height:1}
-.rd-kw-sugg{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;background:var(--bg-alt);border:1px solid var(--line);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer}
+.rd-chan-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;border-radius:12px;background:var(--bg-alt);font-size:12px;color:var(--muted);margin-top:auto}
+.rd-kw-list{display:flex;flex-wrap:wrap;gap:6px}
+.rd-kw-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--primary);color:#fff;font-size:12px;font-weight:700}
+.rd-kw-chip button{border:0;background:none;color:rgba(255,255,255,.8);cursor:pointer;padding:0;font-size:13px;line-height:1}
+.rd-kw-sugg{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;background:var(--bg-alt);border:1px solid var(--line);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer}
 .rd-kw-sugg:hover{border-color:var(--primary);color:var(--primary)}
-.rd-kw-add{border:1px dashed var(--line);background:transparent;color:var(--muted);padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer}
-.rd-auth-box{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:12px;background:var(--bg-alt);border:1px solid var(--line)}
-.rd-tbl-card{margin-top:22px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow-sm)}
-.rd-tbl{width:100%;border-collapse:collapse;font-size:13px}
-.rd-tbl th{text-align:left;padding:10px 12px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:var(--bg-alt);border-bottom:1px solid var(--line)}
-.rd-tbl th:first-child{border-radius:10px 0 0 10px}
-.rd-tbl th:last-child{border-radius:0 10px 10px 0;text-align:right}
-.rd-tbl td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.rd-kw-add{border:1px dashed var(--line);background:transparent;color:var(--muted);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer}
+.rd-auth-box{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border-radius:12px;background:var(--bg-alt);border:1px solid var(--line)}
+
+/* Tableau opportunités interceptées */
+.rd-tbl-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow-sm)}
+.rd-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.rd-tbl th{text-align:left;padding:9px 11px;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:var(--bg-alt);border-bottom:1px solid var(--line)}
+.rd-tbl th:first-child{border-radius:9px 0 0 9px}
+.rd-tbl th:last-child{border-radius:0 9px 9px 0;text-align:right}
+.rd-tbl td{padding:10px 11px;border-bottom:1px solid var(--line);vertical-align:middle}
 .rd-tbl tr:hover td{background:var(--bg-alt)}
 </style>
 </head>
@@ -148,7 +221,7 @@
   <div class="rd-head">
     <span class="rd-eyebrow"><span class="dot"></span> Surveillance de la concurrence</span>
     <h1>Radar concurrent</h1>
-    <p class="sub">Ajoutez les entreprises qui vous font face. Dès qu'une d'elles remporte un marché, vous recevez une alerte 🔔 — et vous suivez ici leurs performances, montants et derniers gains.</p>
+    <p class="sub">Suivez vos concurrents en un coup d’œil, consultez les opportunités détectées selon votre profil et configurez vos alertes.</p>
   </div>
 
   <div id="rd-app"><p class="muted" style="text-align:center;padding:50px">Chargement du radar…</p></div>
@@ -158,13 +231,12 @@
 
 <div class="rd-toast" id="rd-toast"><i data-icon="check" data-size="16"></i><span id="rd-toast-txt">Fait</span></div>
 
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
+<script src="/assets/icons.js?v=20261202"></script>
 <script>
 (function(){
   var V = window.VBF;
   var app = document.getElementById('rd-app');
-  var DEMO = /[?&]demo=1/.test(location.search);
+  var DEMO = false;
 
   // ---------- helpers ----------
   function esc(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
@@ -195,15 +267,41 @@
   function saveArchived(map){
     try{ localStorage.setItem('vbf_radar_archived', JSON.stringify(map)); }catch(e){}
   }
-  var ST = { items:[], ents:null, activeName:null, alertName:null, prefs:loadPrefs(), editAuth:false, archivedIds:loadArchived(), showArchived:false, suiviIds:{} };
+
+  var ST = {
+    tab: 'competitors', // 'competitors' | 'alerts' | 'settings'
+    compQ: '',
+    compSort: 'wins',   // 'wins' | 'rate' | 'name' | 'recent'
+    compView: 'auto',   // 'auto' | 'cards' | 'compact'
+    compLimit: 10,
+    radarShowAll: false,
+    radarPaused: false,
+    hudName: null,
+    sweepDeg: 0,
+    rafId: null,
+    items: [],
+    ents: null,
+    activeName: null,
+    alertName: null,
+    prefs: loadPrefs(),
+    editAuth: false,
+    archivedIds: loadArchived(),
+    showArchived: false,
+    suiviIds: {}
+  };
+
+  function effectiveCompView(){
+    if(ST.compView==='cards' || ST.compView==='compact') return ST.compView;
+    return ST.items.length > 6 ? 'compact' : 'cards';
+  }
 
   function loadEnts(){
     if(ST.ents) return Promise.resolve(ST.ents);
-    if(DEMO){ ST.ents=DEMO_ENTS; return Promise.resolve(ST.ents); }
-    return fetch('/api/data/resultats-live').then(function(r){return r.ok?r.json():null;})
+    return window.VBF_LIVE.resultats()
       .then(function(d){
         ST.ents=((d&&d.entreprises)||[]).map(function(e){
           return {
+            tok:e.tok||null,
             nom:e.nom,
             gagnes:e.gagnes||0,
             soumissions:e.soumissions||0,
@@ -218,84 +316,343 @@
       .catch(function(){ ST.ents=[]; return ST.ents; });
   }
 
-  // ---------- radar visuel ----------
-  function radarSVG(items){
-    var cx=150, cy=150, n=items.length;
-    var rings=[45,85,120,145].map(function(r){ return '<circle cx="150" cy="150" r="'+r+'" class="rd-ring"/>'; }).join('');
-    var cross='<line x1="150" y1="6" x2="150" y2="294" class="rd-cross"/><line x1="6" y1="150" x2="294" y2="150" class="rd-cross"/>';
-    var sweep='<g class="rd-sweep"><path d="M150,150 L150,8 A142,142 0 0,1 262,66 Z" class="rd-beam"/><line x1="150" y1="150" x2="150" y2="8" class="rd-line"/></g>';
-    var maxG=1; items.forEach(function(x){ if((x.marches_gagnes||0)>maxG) maxG=x.marches_gagnes; });
-    var blips=items.map(function(it,i){
-      var ang=(-90 + i*(360/Math.max(n,1)))*Math.PI/180;
-      var g=it.marches_gagnes||0;
-      var rr = 138 - Math.round((g/maxG)*88);           // plus de victoires = plus proche du centre (menace)
-      var x=cx+rr*Math.cos(ang), y=cy+rr*Math.sin(ang);
-      var recent = it.entreprise_nom===ST.alertName;
-      var active = it.entreprise_nom===ST.activeName;
-      return '<g class="rd-blip'+(recent?' recent':'')+(active?' active':'')+'" data-blip="'+esc(it.entreprise_nom)+'" transform="translate('+x.toFixed(1)+','+y.toFixed(1)+')">'
-        +(recent?'<circle r="6" class="rd-ripple"/>':'')
-        +'<circle r="6" class="rd-dot"/>'
-        +'<text y="-11" class="rd-lbl">'+esc(initials(it.entreprise_nom))+'</text></g>';
-    }).join('');
-    return '<svg viewBox="0 0 300 300" class="rd-svg"><defs><radialGradient id="rdg" cx="50%" cy="48%" r="52%">'
-      +'<stop offset="0%" stop-color="var(--primary)" stop-opacity="0.18"/><stop offset="100%" stop-color="var(--primary)" stop-opacity="0"/></radialGradient></defs>'
-      +'<circle cx="150" cy="150" r="145" class="rd-bg"/>'+rings+cross+sweep+blips
-      +'<circle cx="150" cy="150" r="4" class="rd-center"/></svg>';
+  // ---------- radar visuel (tactique, labels lisibles sans collision) ----------
+  function shortRadarLabel(nom, seen){
+    var raw=(nom||'').toUpperCase()
+      .replace(/^(GROUPEMENT|SOCIETE|SOCIÉTÉ|ENTREPRISE|ETABLISSEMENT|ÉTABLISSEMENT|CONSORTIUM|AGENCE|CABINET|BUREAU)\s+/i,'')
+      .replace(/\b(SARL|SA|SAS|SUARL|SNC|GIE|BF|BURKINA|FASO|SERVICES?|TRADING|DISTRIBUTIONS?)\b/gi,'')
+      .replace(/\s+/g,' ').trim();
+    var base=(raw||nom||'CIB').split(/[\s\/\-]+/).filter(Boolean)[0]||'CIB';
+    if(base.length>8) base=base.slice(0,7)+'.';
+    if(!seen[base]){ seen[base]=1; return base; }
+    seen[base]+=1;
+    return base.slice(0,6)+'·'+seen[base];
   }
 
-  // ---------- carte concurrent ----------
+  function renderHudContent(nom){
+    var hud=document.getElementById('rd-hud');
+    if(!hud) return;
+    var it=ST.items.filter(function(x){ return x.entreprise_nom===nom; })[0] || ST.items[0];
+    if(!it){
+      hud.innerHTML='<div class="rd-hud-main"><div class="rd-hud-name" style="color:var(--muted)">Aucune cible sélectionnée</div><div class="rd-hud-meta">Ajoutez des concurrents pour suivre leur activité en direct.</div></div>';
+      return;
+    }
+    var g=it.marches_gagnes||0, s=it.soumissions||0, taux=s?Math.round(g/s*100):0;
+    var href=it.tok ? ('/entreprises?t='+encodeURIComponent(it.tok)) : '/entreprises';
+    hud.innerHTML='<div class="rd-hud-main">'
+      +'<div class="rd-hud-name" title="'+esc(it.entreprise_nom)+'">'+esc(it.entreprise_nom)+'</div>'
+      +'<div class="rd-hud-meta"><span><b>'+g+'</b> gagné'+(g>1?'s':'')+'</span><span><b>'+s+'</b> soumis</span><span><b>'+taux+'%</b> réussite</span></div>'
+      +'</div>'
+      +'<a class="rd-mini-btn" href="'+href+'" title="Ouvrir la fiche"><i data-icon="external-link" data-size="12"></i> Fiche</a>';
+    window.renderIcons(hud);
+  }
+
+  function radarSVG(items){
+    var cx=170, cy=170;
+    var sorted=items.slice().sort(function(a,b){ return (b.marches_gagnes||0)-(a.marches_gagnes||0); });
+    var shown=ST.radarShowAll ? sorted : sorted.slice(0,12);
+    var n=shown.length;
+
+    var rings=[42,78,114,148].map(function(r,idx){
+      return '<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" class="rd-ring'+(idx===1||idx===3?' dashed':'')+'"/>';
+    }).join('');
+    var ticks='';
+    for(var a=0;a<360;a+=15){
+      var rad=a*Math.PI/180, r1=(a%45===0?140:144), r2=148;
+      ticks+='<line x1="'+(cx+r1*Math.cos(rad)).toFixed(1)+'" y1="'+(cy+r1*Math.sin(rad)).toFixed(1)+'" x2="'+(cx+r2*Math.cos(rad)).toFixed(1)+'" y2="'+(cy+r2*Math.sin(rad)).toFixed(1)+'" class="rd-tick"/>';
+    }
+    var cross='<line x1="'+cx+'" y1="18" x2="'+cx+'" y2="322" class="rd-cross"/><line x1="18" y1="'+cy+'" x2="322" y2="'+cy+'" class="rd-cross"/>';
+    var zones='<text x="'+cx+'" y="'+(cy-46)+'" class="rd-zone-lbl">Menace max</text><text x="'+cx+'" y="'+(cy-118)+'" class="rd-zone-lbl">Veille</text>';
+
+    // Faisceau dégradé en deux couches (traîne 55° + cœur lumineux 18°) balayant dans le sens horaire
+    var sweep='<g id="rd-sweep-g" transform="rotate('+(ST.sweepDeg||0).toFixed(2)+' 170 170)">'
+      +'<path d="M170,170 L48.8,85.1 A148,148 0 0,1 170,22 Z" class="rd-beam-wide"/>'
+      +'<path d="M170,170 L124.3,29.2 A148,148 0 0,1 170,22 Z" class="rd-beam-core"/>'
+      +'<line x1="170" y1="170" x2="170" y2="22" class="rd-line"/>'
+      +'<circle cx="170" cy="22" r="2.6" class="rd-spark"/>'
+      +'</g>';
+
+    var maxG=1; shown.forEach(function(x){ if((x.marches_gagnes||0)>maxG) maxG=x.marches_gagnes; });
+    var seenLbl={};
+    var golden=137.508; // répartition spirale pour éviter toute superposition même au-delà de 12 blips
+    var activeCoords=null;
+    var blips=shown.map(function(it,i){
+      var deg = n <= 8 ? (-90 + i*(360/Math.max(n,1))) : (-90 + i*golden);
+      var ang = deg*Math.PI/180;
+      var bearing = ((deg + 90) % 360 + 360) % 360;
+      var g=it.marches_gagnes||0;
+      var laneJitter = (i%2===0 ? -6 : 6);
+      var rr = Math.max(36, Math.min(138, 134 - Math.round((g/maxG)*82) + laneJitter));
+      var x=cx+rr*Math.cos(ang), y=cy+rr*Math.sin(ang);
+      var recent = it.entreprise_nom===ST.alertName;
+      var active = it.entreprise_nom===(ST.activeName||ST.hudName);
+      if(active) activeCoords={x:x,y:y};
+      var lbl = shortRadarLabel(it.entreprise_nom, seenLbl);
+      var lw = Math.max(26, lbl.length*5.4 + 10);
+      return '<g class="rd-blip'+(recent?' recent':'')+(active?' active':'')+'" data-blip="'+esc(it.entreprise_nom)+'" data-bearing="'+bearing.toFixed(2)+'" data-x="'+x.toFixed(1)+'" data-y="'+y.toFixed(1)+'" transform="translate('+x.toFixed(1)+','+y.toFixed(1)+')">'
+        +'<title>'+esc(it.entreprise_nom)+' ('+g+' gagnés)</title>'
+        +(recent?'<circle r="6" class="rd-ripple"/>':'')
+        +'<circle r="5.5" class="rd-ping"/>'
+        +'<circle r="11" class="rd-halo"/>'
+        +'<circle r="5.5" class="rd-dot"/>'
+        +'<g transform="translate(0,-15)">'
+        +'<rect x="'+(-lw/2).toFixed(1)+'" y="-7" width="'+lw.toFixed(1)+'" height="13" class="rd-lbl-bg"/>'
+        +'<text y="2.2" class="rd-lbl">'+esc(lbl)+'</text>'
+        +'</g></g>';
+    }).join('');
+
+    var retTransform=activeCoords?('translate('+activeCoords.x.toFixed(1)+','+activeCoords.y.toFixed(1)+')'):'translate(170,170)';
+    var reticle='<g id="rd-reticle" class="rd-reticle'+(activeCoords?' on':'')+'" transform="'+retTransform+'">'
+      +'<circle r="16" class="rd-reticle-ring"/>'
+      +'<line x1="-21" y1="0" x2="-13" y2="0" stroke="#fbbf24" stroke-width="1.2"/>'
+      +'<line x1="13" y1="0" x2="21" y2="0" stroke="#fbbf24" stroke-width="1.2"/>'
+      +'<line x1="0" y1="-21" x2="0" y2="-13" stroke="#fbbf24" stroke-width="1.2"/>'
+      +'<line x1="0" y1="13" x2="0" y2="21" stroke="#fbbf24" stroke-width="1.2"/>'
+      +'</g>';
+
+    return '<div class="rd-dial'+(ST.radarPaused?' paused':'')+'"><svg viewBox="0 0 340 340" class="rd-svg"><defs>'
+      +'<radialGradient id="rdg" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#10b981" stop-opacity="0.22"/><stop offset="65%" stop-color="#059669" stop-opacity="0.06"/><stop offset="100%" stop-color="#04100d" stop-opacity="0"/></radialGradient>'
+      +'<linearGradient id="rdbeamWide" x1="0%" y1="60%" x2="100%" y2="0%"><stop offset="0%" stop-color="#10b981" stop-opacity="0.01"/><stop offset="70%" stop-color="#10b981" stop-opacity="0.16"/><stop offset="100%" stop-color="#34d399" stop-opacity="0.34"/></linearGradient>'
+      +'<linearGradient id="rdbeamCore" x1="0%" y1="40%" x2="100%" y2="0%"><stop offset="0%" stop-color="#34d399" stop-opacity="0.05"/><stop offset="100%" stop-color="#6ee7b7" stop-opacity="0.48"/></linearGradient>'
+      +'</defs>'
+      +'<circle cx="'+cx+'" cy="'+cy+'" r="148" class="rd-bg"/>'+rings+ticks+cross+zones
+      +'<circle cx="'+cx+'" cy="'+cy+'" r="6" class="rd-sonar-wave"/>'
+      +sweep+blips+reticle
+      +'<circle cx="'+cx+'" cy="'+cy+'" r="4" class="rd-core-pulse"/>'
+      +'<circle cx="'+cx+'" cy="'+cy+'" r="4.5" class="rd-center"/></svg></div>';
+  }
+
+  function moveReticle(nom){
+    var ret=document.getElementById('rd-reticle');
+    if(!ret) return;
+    var g=app.querySelector('.rd-blip[data-blip="'+cssEsc(nom)+'"]');
+    if(!g){ ret.classList.remove('on'); return; }
+    ret.setAttribute('transform','translate('+g.getAttribute('data-x')+','+g.getAttribute('data-y')+')');
+    ret.classList.add('on');
+  }
+
+  function startRadarLoop(){
+    if(ST.rafId){ cancelAnimationFrame(ST.rafId); ST.rafId=null; }
+    if(ST.tab!=='competitors' || ST.radarPaused) return;
+    var sweepEl=document.getElementById('rd-sweep-g');
+    if(!sweepEl) return;
+    var nodes=[];
+    app.querySelectorAll('.rd-blip').forEach(function(g){
+      nodes.push({
+        g:g,
+        bearing:parseFloat(g.getAttribute('data-bearing'))||0,
+        dot:g.querySelector('.rd-dot'),
+        ping:g.querySelector('.rd-ping')
+      });
+    });
+    var lastT=0;
+    function frame(ts){
+      if(!lastT) lastT=ts;
+      var dt=Math.min(0.05, (ts-lastT)/1000);
+      lastT=ts;
+      ST.sweepDeg=(ST.sweepDeg + dt*72) % 360;
+      sweepEl.setAttribute('transform','rotate('+ST.sweepDeg.toFixed(2)+' 170 170)');
+      for(var i=0;i<nodes.length;i++){
+        var b=nodes[i];
+        var diff=(ST.sweepDeg - b.bearing + 360) % 360;
+        var inEcho = diff < 56;
+        if(inEcho){
+          if(!b._sw){ b.g.classList.add('swept'); b._sw=true; }
+          if(diff < 26){
+            var k=1 - diff/26;
+            if(b.dot) b.dot.setAttribute('r',(5.5 + 2.8*k).toFixed(2));
+            if(b.ping){
+              b.ping.setAttribute('r',(6 + (diff/26)*18).toFixed(1));
+              b.ping.style.opacity=(0.9*k).toFixed(2);
+            }
+          } else {
+            if(b.dot) b.dot.setAttribute('r','5.5');
+            if(b.ping) b.ping.style.opacity='0';
+          }
+        } else if(b._sw){
+          b.g.classList.remove('swept');
+          b._sw=false;
+          if(b.dot) b.dot.setAttribute('r','5.5');
+          if(b.ping) b.ping.style.opacity='0';
+        }
+      }
+      ST.rafId=requestAnimationFrame(frame);
+    }
+    ST.rafId=requestAnimationFrame(frame);
+  }
+
+  // ---------- filtrage & tri des concurrents ----------
+  function filteredCompetitors(){
+    var q=(ST.compQ||'').trim().toLowerCase();
+    var list=ST.items.filter(function(it){
+      if(!q) return true;
+      var obj=(it.dernier_gain&&it.dernier_gain.objet)||'';
+      return (it.entreprise_nom+' '+obj).toLowerCase().indexOf(q)>-1;
+    });
+    list.sort(function(a,b){
+      if(ST.compSort==='name') return (a.entreprise_nom||'').localeCompare(b.entreprise_nom||'');
+      if(ST.compSort==='rate'){
+        var ra=(a.soumissions?(a.marches_gagnes||0)/a.soumissions:0);
+        var rb=(b.soumissions?(b.marches_gagnes||0)/b.soumissions:0);
+        return rb-ra || (b.marches_gagnes||0)-(a.marches_gagnes||0);
+      }
+      if(ST.compSort==='recent'){
+        var da=a.dernier_gain?1:0, db=b.dernier_gain?1:0;
+        if(db!==da) return db-da;
+      }
+      return (b.marches_gagnes||0)-(a.marches_gagnes||0) || (b.soumissions||0)-(a.soumissions||0);
+    });
+    return list;
+  }
+
   function compCard(it){
     var g=it.marches_gagnes||0, s=it.soumissions||0, taux=s?Math.round(g/s*100):0;
     var last=it.dernier_gain;
-    var lastLine = last ? '<div class="rc-last"><i data-icon="trophy" data-size="13"></i><span>Dernier gain : '+esc((last.objet||'Marché').slice(0,80))+(last.date?' · '+esc(last.date):'')+'</span></div>' : '';
+    var lastLine = last ? '<div class="rc-last"><i data-icon="trophy" data-size="13"></i><span>Dernier gain : '+esc((last.objet||'Marché').slice(0,75))+(last.date?' · '+esc(last.date):'')+'</span></div>' : '';
+    var href=it.tok ? ('/entreprises?t='+encodeURIComponent(it.tok)) : '/entreprises';
     return '<div class="rc-card" data-name="'+esc(it.entreprise_nom)+'">'
       +'<div class="rc-ava">'+initials(it.entreprise_nom)+'</div>'
-      +'<div class="rc-main"><div class="rc-nom">'+esc(it.entreprise_nom)+'</div>'
+      +'<div class="rc-main"><div class="rc-nom-row"><a class="rc-nom" href="'+href+'">'+esc(it.entreprise_nom)+'</a></div>'
       +'<div class="rc-stats"><span><b>'+g+'</b> marché'+(g>1?'s':'')+' gagné'+(g>1?'s':'')+'</span><span><b>'+s+'</b> soumission'+(s>1?'s':'')+'</span><span><b>'+taux+'%</b> réussite</span></div>'
       +'<div class="rc-bar"><i style="width:'+Math.min(taux,100)+'%"></i></div>'
       +lastLine+'</div>'
-      +'<button class="rc-x" data-rm="'+esc(it.entreprise_nom)+'" title="Retirer du radar"><i data-icon="x" data-size="16"></i></button></div>';
+      +'<div class="rc-actions">'
+      +'<a class="rc-x" href="'+href+'" title="Fiche entreprise"><i data-icon="external-link" data-size="14"></i></a>'
+      +'<button class="rc-x" data-rm="'+esc(it.tok||it.entreprise_nom)+'" title="Retirer du radar"><i data-icon="x" data-size="15"></i></button>'
+      +'</div></div>';
   }
 
-  // ---------- rendu principal ----------
+  function compCompactRow(it){
+    var g=it.marches_gagnes||0, s=it.soumissions||0, taux=s?Math.round(g/s*100):0;
+    var last=it.dernier_gain;
+    var href=it.tok ? ('/entreprises?t='+encodeURIComponent(it.tok)) : '/entreprises';
+    return '<tr data-name="'+esc(it.entreprise_nom)+'">'
+      +'<td><a class="rc-nom" style="font-size:13px" href="'+href+'">'+esc(it.entreprise_nom)+'</a>'
+      +(last?'<div style="font-size:11px;color:var(--muted);margin-top:2px">Dernier : '+esc((last.objet||'Marché').slice(0,55))+(last.date?' · '+esc(last.date):'')+'</div>':'')+'</td>'
+      +'<td style="white-space:nowrap;font-weight:800;color:var(--primary)">'+g+'</td>'
+      +'<td style="white-space:nowrap">'+s+'</td>'
+      +'<td style="white-space:nowrap"><div style="display:flex;align-items:center;gap:6px"><span style="font-weight:700;min-width:32px">'+taux+'%</span><div class="rc-bar" style="width:52px"><i style="width:'+Math.min(taux,100)+'%"></i></div></div></td>'
+      +'<td style="text-align:right;white-space:nowrap"><div style="display:inline-flex;gap:5px">'
+      +'<a class="rc-x" href="'+href+'" title="Fiche entreprise"><i data-icon="external-link" data-size="13"></i></a>'
+      +'<button class="rc-x" data-rm="'+esc(it.tok||it.entreprise_nom)+'" title="Retirer du radar"><i data-icon="x" data-size="14"></i></button>'
+      +'</div></td></tr>';
+  }
+
+  function renderCompetitorsBody(){
+    var wrap=document.getElementById('rc-list-wrap');
+    if(!wrap) return;
+    if(!ST.items.length){
+      wrap.innerHTML='<div class="rd-empty"><div class="es-ico"><i data-icon="radar" data-size="26"></i></div>'
+        +'<strong>Aucun concurrent surveillé</strong>Ajoutez une entreprise à gauche ou cliquez sur une suggestion ci-dessous.</div>';
+      window.renderIcons(wrap);
+      return;
+    }
+    var list=filteredCompetitors();
+    if(!list.length){
+      wrap.innerHTML='<div class="rd-empty"><strong>Aucun résultat</strong>Aucun concurrent surveillé ne correspond à « '+esc(ST.compQ)+' ».</div>';
+      window.renderIcons(wrap);
+      return;
+    }
+    var show=list.slice(0, ST.compLimit);
+    var view=effectiveCompView();
+    var html='';
+    html+='<div class="rc-head"><span><i data-icon="users" data-size="15"></i> '+list.length+' concurrent'+(list.length>1?'s':'')+(ST.compQ?' trouvé'+(list.length>1?'s':''):' surveillé'+(list.length>1?'s':''))+'</span>'
+      +(list.length>show.length?'<span style="font-size:12px;color:var(--muted);font-weight:600">Affichage '+show.length+' / '+list.length+'</span>':'')
+      +'</div>';
+    if(view==='compact'){
+      html+='<div class="rc-compact-wrap"><table class="rc-compact-tbl"><thead><tr>'
+        +'<th>Entreprise &amp; dernier gain</th><th>Gagnés</th><th>Soumis</th><th>Réussite</th><th style="text-align:right">Actions</th>'
+        +'</tr></thead><tbody>'+show.map(compCompactRow).join('')+'</tbody></table></div>';
+    }else{
+      html+='<div class="rc-list">'+show.map(compCard).join('')+'</div>';
+    }
+    if(show.length < list.length){
+      var rem=list.length - show.length;
+      html+='<div class="rc-more-wrap"><button type="button" class="button secondary-button" id="rc-btn-more" style="padding:7px 16px;font-size:12.5px">Afficher plus ('+rem+' restant'+(rem>1?'s':'')+')</button></div>';
+    }
+    wrap.innerHTML=html;
+    window.renderIcons(wrap);
+    wireCompetitorListActions(wrap);
+  }
+
+  // ---------- rendu principal par onglets ----------
   function renderApp(){
-    // Alerte : 1er concurrent avec un dernier gain
     ST.alertName=null;
     var alertIt=null;
     ST.items.forEach(function(it){ if(it.dernier_gain && !alertIt){ alertIt=it; ST.alertName=it.entreprise_nom; } });
 
-    if(!ST.items.length){
-      app.innerHTML=''
-        +'<div class="rd-wrap"><div class="rd-scope">'+radarSVG([])
-        +'<div class="rd-scope-foot">Aucun concurrent — ajoutez-en un pour l’afficher sur le radar.</div>'
-        +addBar()+suggRow()+'</div>'
-        +'<div><div class="rd-empty"><div class="es-ico"><i data-icon="radar" data-size="28"></i></div>'
-        +'<strong>Aucun concurrent surveillé</strong>Ajoutez une entreprise à gauche. Astuce : copiez un nom d’attributaire depuis la page <a class="link" href="entreprises.html">Entreprises</a> ou un résultat.</div></div></div>'
-        +radarPrefsSection()+interceptionsSection();
-      window.renderIcons(app); wire(); return;
-    }
-
+    var interceptions=computeInterceptions();
     var totGagnes=0; ST.items.forEach(function(it){ totGagnes+=(it.marches_gagnes||0); });
+
     var stats='<div class="rd-stats">'
-      +'<div class="rd-stat"><div class="si"><i data-icon="radar" data-size="20"></i></div><div><div class="sv">'+ST.items.length+'</div><div class="sl">Concurrents surveillés</div></div></div>'
-      +'<div class="rd-stat gold"><div class="si"><i data-icon="trophy" data-size="20"></i></div><div><div class="sv">'+totGagnes+'</div><div class="sl">Marchés gagnés (cumul)</div></div></div>'
-      +'<div class="rd-stat"><div class="si"><i data-icon="bell-ring" data-size="20"></i></div><div><div class="sv" style="font-size:14px">'+(alertIt?esc(initials(alertIt.entreprise_nom)):'—')+'</div><div class="sl">'+(alertIt?'Dernier gain détecté':'Aucune alerte')+'</div></div></div>'
+      +'<div class="rd-stat"><div class="si"><i data-icon="radar" data-size="19"></i></div><div><div class="sv">'+ST.items.length+'</div><div class="sl">Concurrents surveillés</div></div></div>'
+      +'<div class="rd-stat gold"><div class="si"><i data-icon="trophy" data-size="19"></i></div><div><div class="sv">'+totGagnes+'</div><div class="sl">Marchés gagnés (cumul)</div></div></div>'
+      +'<div class="rd-stat"><div class="si"><i data-icon="bell-ring" data-size="19"></i></div><div><div class="sv" style="font-size:15px">'+interceptions.length+' opportunité'+(interceptions.length>1?'s':'')+'</div><div class="sl">'+(alertIt?'Dernier gain : '+esc(initials(alertIt.entreprise_nom)):'Aucune alerte récente')+'</div></div></div>'
       +'</div>';
 
-    var alert = alertIt ? '<div class="rd-alert"><div class="ai"><i data-icon="bell-ring" data-size="20"></i></div>'
-      +'<div class="am"><div class="at">Alerte radar <span class="abadge">NOUVEAU</span></div>'
+    var alert = alertIt ? '<div class="rd-alert"><div class="ai"><i data-icon="bell-ring" data-size="18"></i></div>'
+      +'<div class="am"><div class="at">Dernier gain détecté <span class="abadge">NOUVEAU</span></div>'
       +'<div class="ax"><b>'+esc(alertIt.entreprise_nom)+'</b> a remporté « '+esc((alertIt.dernier_gain.objet||'un marché').slice(0,70))+' »'+(alertIt.dernier_gain.date?' le '+esc(alertIt.dernier_gain.date):'')+'.</div></div>'
-      +(alertIt.dernier_gain.avis_id?'<a class="button" href="market.html?id='+encodeURIComponent(alertIt.dernier_gain.avis_id)+'"><i data-icon="file-text" data-size="15"></i> Voir le marché</a>':'')+'</div>' : '';
+      +(alertIt.dernier_gain.avis_tok?'<a class="button" style="padding:7px 13px;font-size:12.5px" href="/fiche?t='+encodeURIComponent(alertIt.dernier_gain.avis_tok)+'"><i data-icon="file-text" data-size="14"></i> Voir le marché</a>':'')+'</div>' : '';
 
-    var scope='<div class="rd-scope">'+radarSVG(ST.items)
-      +'<div class="rd-scope-foot">'+ST.items.length+' entreprise'+(ST.items.length>1?'s':'')+' sur le radar · balayage en direct</div>'
-      +addBar()+suggRow()+'</div>';
+    var tabs='<div class="rd-tabs" role="tablist">'
+      +'<button type="button" class="rd-tab'+(ST.tab==='competitors'?' active':'')+'" data-rd-tab="competitors"><i data-icon="users" data-size="15"></i> Concurrents <span class="rd-tab-badge">'+ST.items.length+'</span></button>'
+      +'<button type="button" class="rd-tab'+(ST.tab==='alerts'?' active':'')+'" data-rd-tab="alerts"><i data-icon="bell" data-size="15"></i> Opportunités détectées <span class="rd-tab-badge">'+interceptions.length+'</span></button>'
+      +'<button type="button" class="rd-tab'+(ST.tab==='settings'?' active':'')+'" data-rd-tab="settings"><i data-icon="sliders" data-size="15"></i> Canaux &amp; Filtres d’écoute</button>'
+      +'</div>';
 
-    var listCol='<div><div class="rc-head"><i data-icon="users" data-size="16"></i> Concurrents surveillés ('+ST.items.length+')</div>'
-      +'<div class="rc-list">'+ST.items.map(compCard).join('')+'</div></div>';
+    var bodyHtml='';
+    if(ST.tab==='competitors'){
+      var topN=Math.min(12, ST.items.length);
+      var scopeBadgeTxt = !ST.items.length
+        ? 'En attente de cibles'
+        : (ST.radarShowAll || ST.items.length<=12 ? ST.items.length+' sur '+ST.items.length+' affichées' : 'Top '+topN+' / '+ST.items.length+' actives');
+      var scopeTop='<div class="rd-scope-top">'
+        +'<span class="rd-live-pill'+(ST.radarPaused?' paused':'')+'"><span class="dot"></span> '+(ST.radarPaused?'Balayage en pause':'Radar en direct')+' · '+scopeBadgeTxt+'</span>'
+        +'<div class="rd-scope-ctrls">'
+        +(ST.items.length>12 ? '<button type="button" class="rd-mini-btn'+(ST.radarShowAll?' active':'')+'" id="rd-scope-mode">'+(ST.radarShowAll?'Top 12':'Voir les '+ST.items.length)+'</button>' : '')
+        +'<button type="button" class="rd-mini-btn" id="rd-sweep-toggle" title="'+(ST.radarPaused?'Reprendre le balayage':'Mettre en pause')+'"><i data-icon="'+(ST.radarPaused?'play':'pause')+'" data-size="11"></i> '+(ST.radarPaused?'Play':'Pause')+'</button>'
+        +'</div></div>';
+      var legend='<div class="rd-legend">'
+        +'<span class="rd-leg-item"><i class="rd-leg-dot" style="background:#f59e0b"></i>Gain récent</span>'
+        +'<span class="rd-leg-item"><i class="rd-leg-dot" style="background:#10b981"></i>Actif</span>'
+        +'<span class="rd-leg-item">Centre = menaces #1</span>'
+        +'</div>';
+      var scope='<div class="rd-scope">'+scopeTop+radarSVG(ST.items)
+        +'<div class="rd-hud" id="rd-hud"></div>'
+        +legend+addBar()+suggRow()+'</div>';
 
-    app.innerHTML=alert+stats+'<div class="rd-wrap">'+scope+listCol+'</div>'+radarPrefsSection()+interceptionsSection();
+      var curView=effectiveCompView();
+      var toolbar='<div class="rc-toolbar">'
+        +'<div class="rc-search"><i data-icon="search" data-size="15" style="color:var(--muted)"></i><input id="rc-filter-q" value="'+esc(ST.compQ)+'" placeholder="Rechercher parmi mes concurrents…"></div>'
+        +'<select id="rc-sort" title="Trier les concurrents">'
+        +'<option value="wins"'+(ST.compSort==='wins'?' selected':'')+'>Plus de victoires</option>'
+        +'<option value="rate"'+(ST.compSort==='rate'?' selected':'')+'>Meilleur taux de réussite</option>'
+        +'<option value="recent"'+(ST.compSort==='recent'?' selected':'')+'>Gain récent d’abord</option>'
+        +'<option value="name"'+(ST.compSort==='name'?' selected':'')+'>Nom (A–Z)</option>'
+        +'</select>'
+        +'<div class="rc-view-btns" title="Mode d’affichage">'
+        +'<button type="button" class="rc-view-btn'+(curView==='compact'?' active':'')+'" data-rc-view="compact"><i data-icon="list" data-size="13"></i> Tableau</button>'
+        +'<button type="button" class="rc-view-btn'+(curView==='cards'?' active':'')+'" data-rc-view="cards"><i data-icon="layout-grid" data-size="13"></i> Cartes</button>'
+        +'</div></div>';
+
+      bodyHtml='<div class="rd-wrap">'+scope+'<div>'+toolbar+'<div id="rc-list-wrap"></div></div></div>';
+    } else if(ST.tab==='alerts'){
+      bodyHtml=interceptionsSection(interceptions);
+    } else {
+      bodyHtml=radarPrefsSection();
+    }
+
+    app.innerHTML=alert+stats+tabs+bodyHtml;
     window.renderIcons(app);
+    if(ST.tab==='competitors'){
+      renderHudContent(ST.hudName||ST.activeName||ST.alertName);
+      renderCompetitorsBody();
+      startRadarLoop();
+    } else if(ST.rafId){
+      cancelAnimationFrame(ST.rafId);
+      ST.rafId=null;
+    }
     wire();
   }
 
@@ -308,8 +665,9 @@
     var minB=(p.budget_min||0)*1e6, maxB=(p.budget_max||1000)*1e6;
     var out=[];
     mkts.forEach(function(m){
-      if(!m || !m.id || m.status==='result') return;
-      var isArch=!!ST.archivedIds[m.id];
+      var mKey = m.tok || '';
+      if(!m || !mKey || m.status==='result') return;
+      var isArch=!!ST.archivedIds[mKey];
       if(!ST.showArchived && isArch) return;
       if(ST.showArchived && !isArch) return;
       var dl=window.daysLeft?window.daysLeft(m):null;
@@ -333,43 +691,44 @@
     return out.slice(0, 15);
   }
 
-  function interceptionsSection(){
-    var rows=computeInterceptions();
+  function interceptionsSection(precomputed){
+    var rows=precomputed||computeInterceptions();
     var archCount=Object.keys(ST.archivedIds||{}).length;
     var fcfa=window.fmtAmount||function(n){return n?Number(n).toLocaleString('fr-FR')+' FCFA':'Selon DAO';};
+    var p=ST.prefs;
     var body=rows.length ? rows.map(function(it){
-      var m=it.m, sc=it.score, dl=it.dl;
-      var scCls=sc>=90?'background:#ecfdf5;color:#065f46':'background:#fef3c7;color:#92400e';
-      var dlCls=(dl!==null&&dl<=5)?'background:#fee2e2;color:#991b1b':((dl!==null&&dl<=10)?'background:#fef3c7;color:#92400e':'background:var(--bg-alt);color:var(--ink)');
+      var m=it.m, sc=it.score, dl=it.dl, mTok=m.tok||'';
+      var scCls=sc>=90?'background:var(--primary-light);color:var(--primary)':'background:var(--accent-light);color:var(--accent)';
+      var dlCls=(dl!==null&&dl<=5)?'background:var(--danger-light);color:var(--danger)':((dl!==null&&dl<=10)?'background:var(--accent-light);color:var(--accent)':'background:var(--bg-alt);color:var(--ink)');
       var dlTxt=dl===null?'Voir DAO':(dl===0?'Aujourd’hui':dl+' Jours');
-      var isFol=!!ST.suiviIds[m.id];
+      var isFol=!!ST.suiviIds[mTok];
       return '<tr>'
-        +'<td style="white-space:nowrap"><div style="font-weight:700;color:var(--primary)">'+esc(m.bulletin||'Avis')+'</div><div style="font-family:monospace;font-size:11px;color:var(--muted)">'+esc((m.ref||m.id||'').slice(0,24))+'</div></td>'
-        +'<td style="max-width:320px;font-weight:600;color:var(--ink)">'+esc((m.title||'Avis de marché').slice(0,110))+'</td>'
-        +'<td><div style="font-weight:600">'+esc((m.authority||'—').slice(0,42))+'</div><div style="font-size:11.5px;color:var(--muted)">'+esc(m.sector||'Services divers')+'</div></td>'
+        +'<td style="white-space:nowrap"><div style="font-weight:700;color:var(--primary)">'+esc(m.bulletin||'Avis')+'</div><div style="font-family:monospace;font-size:11px;color:var(--muted)">'+esc((m.ref||'').slice(0,24))+'</div></td>'
+        +'<td style="max-width:300px;font-weight:600;color:var(--ink)">'+esc((m.title||'Avis de marché').slice(0,100))+'</td>'
+        +'<td><div style="font-weight:600">'+esc((m.authority||'—').slice(0,38))+'</div><div style="font-size:11.5px;color:var(--muted)">'+esc(m.sector||'Services divers')+'</div></td>'
         +'<td style="white-space:nowrap;font-weight:700">'+(m.amount?fcfa(m.amount):'<span style="color:var(--muted);font-weight:500">Selon DAO</span>')+'</td>'
-        +'<td style="white-space:nowrap"><div style="display:flex;align-items:center;gap:8px"><span style="padding:3px 9px;border-radius:999px;font-weight:800;font-size:11.5px;'+scCls+'">'+sc+'%</span><div style="width:42px;height:6px;background:var(--bg-alt);border-radius:999px;overflow:hidden"><div style="height:100%;width:'+sc+'%;background:var(--primary)"></div></div></div></td>'
+        +'<td style="white-space:nowrap"><span style="padding:3px 9px;border-radius:999px;font-weight:800;font-size:11.5px;'+scCls+'">'+sc+'%</span></td>'
         +'<td style="white-space:nowrap"><span style="padding:3px 9px;border-radius:999px;font-weight:700;font-size:11.5px;'+dlCls+'">'+dlTxt+'</span></td>'
         +'<td style="white-space:nowrap;text-align:right"><div style="display:inline-flex;gap:6px;align-items:center">'
-        +'<button type="button" class="button '+(isFol?'':'secondary-button')+'" data-follow-id="'+esc(m.id)+'" style="padding:5px 10px;font-size:11.5px;border-radius:999px" title="Suivre directement ce marché"><i data-icon="'+(isFol?'check':'bookmark')+'" data-size="13"></i> '+(isFol?'Suivi ✓':'Suivre')+'</button>'
-        +'<button type="button" class="button ghost" data-arch-id="'+esc(m.id)+'" style="padding:5px 9px;font-size:11.5px;border-radius:999px" title="'+(it.archived?'Restaurer':'Archiver cette alerte')+'"><i data-icon="'+(it.archived?'rotate-ccw':'archive')+'" data-size="13"></i></button>'
-        +'<a class="button" style="padding:5px 11px;font-size:11.5px;border-radius:999px" href="market.html?id='+encodeURIComponent(m.id)+'">DAO →</a>'
+        +'<button type="button" class="button '+(isFol?'':'secondary-button')+'" data-follow-id="'+esc(mTok)+'" style="padding:5px 10px;font-size:11.5px;border-radius:999px" title="Suivre directement ce marché"><i data-icon="'+(isFol?'check':'bookmark')+'" data-size="13"></i> '+(isFol?'Suivi ✓':'Suivre')+'</button>'
+        +'<button type="button" class="button ghost" data-arch-id="'+esc(mTok)+'" style="padding:5px 9px;font-size:11.5px;border-radius:999px" title="'+(it.archived?'Restaurer':'Archiver cette alerte')+'"><i data-icon="'+(it.archived?'rotate-ccw':'archive')+'" data-size="13"></i></button>'
+        +'<a class="button" style="padding:5px 11px;font-size:11.5px;border-radius:999px" href="/fiche?t='+encodeURIComponent(mTok)+'">DAO →</a>'
         +'</div></td>'
         +'</tr>';
-    }).join('') : '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted)">'+(ST.showArchived?'Aucune alerte archivée.':'Aucun avis ouvert ne correspond exactement à vos filtres actuels. Élargissez vos mots-clés, secteurs ou fourchette de budget.')+'</td></tr>';
+    }).join('') : '<tr><td colspan="7" style="text-align:center;padding:24px;color:var(--muted)">'+(ST.showArchived?'Aucune alerte archivée.':'Aucun avis ouvert ne correspond exactement à vos filtres actuels.')+'</td></tr>';
 
     return '<section class="rd-tbl-card">'
       +'<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">'
-      +'<div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;font-size:17px;font-weight:800;color:var(--primary)">Dernières alertes interceptées par le radar</h3>'
-      +'<span style="padding:2px 9px;border-radius:999px;background:#ecfdf5;color:#065f46;font-size:11px;font-weight:800">Flux DGCMEF &amp; Autorités · '+rows.length+' correspondance'+(rows.length>1?'s':'')+'</span></div>'
-      +'<p style="margin:3px 0 0;font-size:12.5px;color:var(--muted)">Opportunités ouvertes classées selon vos mots-clés, secteurs, autorités et fourchette de budget.</p></div>'
+      +'<div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0;font-size:16.5px;font-weight:800;color:var(--primary)">Opportunités interceptées selon vos filtres</h3>'
+      +'<span style="padding:2px 9px;border-radius:999px;background:var(--primary-light);color:var(--primary);font-size:11px;font-weight:800">'+rows.length+' correspondance'+(rows.length>1?'s':'')+'</span></div>'
+      +'<p style="margin:4px 0 0;font-size:12px;color:var(--muted)">Critères actifs : '+(p.keywords||[]).length+' mots-clés · '+(p.sectors||[]).length+' secteurs · '+p.budget_min+'M–'+p.budget_max+'M FCFA. <button type="button" class="link" data-rd-tab="settings" style="border:0;background:none;padding:0;font-size:12px;font-weight:700;cursor:pointer">Ajuster →</button></p></div>'
       +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
       +'<button type="button" class="button '+(ST.showArchived?'':'secondary-button')+'" id="rd-toggle-arch" style="padding:6px 12px;font-size:12px;border-radius:999px"><i data-icon="archive" data-size="14"></i> '+(ST.showArchived?'Voir actives':'Archivées ('+archCount+')')+'</button>'
       +'<button type="button" class="button secondary-button" id="rd-export-csv" style="padding:6px 12px;font-size:12px;border-radius:999px"><i data-icon="download" data-size="14"></i> Exporter CSV</button>'
       +'<button type="button" class="button secondary-button" id="rd-refresh-alerts" style="padding:6px 12px;font-size:12px;border-radius:999px"><i data-icon="refresh-cw" data-size="14"></i> Actualiser</button>'
       +'</div></div>'
       +'<div style="overflow-x:auto"><table class="rd-tbl"><thead><tr>'
-      +'<th>Bulletin / Réf</th><th>Objet du Marché</th><th>Autorité / Secteur</th><th>Budget Est.</th><th>Score Match</th><th>Échéance</th><th>Action</th>'
+      +'<th>Bulletin / Réf</th><th>Objet du Marché</th><th>Autorité / Secteur</th><th>Budget Est.</th><th>Score</th><th>Échéance</th><th>Action</th>'
       +'</tr></thead><tbody>'+body+'</tbody></table></div></section>';
   }
 
@@ -388,62 +747,60 @@
       'Bailleurs internationaux (BAD, BOAD, UE, BM)'
     ];
     return '<section class="rd-prefs-grid">'
-      // Carte Gauche : Canaux d'alerte immédiats
       +'<div class="rd-pref-card">'
       +'<div class="rd-pref-head"><div class="rd-pref-ico green"><i data-icon="smartphone" data-size="18"></i></div>'
-      +'<div><h3>Vos Canaux d’alerte immédiats</h3><p>Soyez le premier informé dès publication au Journal Officiel ou en ligne.</p></div></div>'
+      +'<div><h3>Vos Canaux d’alerte immédiats</h3><p>Soyez informé dès publication au Journal Officiel ou en ligne.</p></div></div>'
       +'<div class="rd-chan-row"><div class="rd-chan-ico"><i data-icon="message-square" data-size="17"></i></div>'
       +'<div class="rd-chan-body"><div class="rd-chan-title">WhatsApp Direct Pro <span class="rd-chan-tag inst">Instantané</span></div>'
-      +'<div class="rd-chan-sub">'+esc(p.whatsapp_num)+' (Reçoit les alertes &lt; 10 min)</div></div>'
+      +'<div class="rd-chan-sub">'+esc(p.whatsapp_num)+' (Alertes &lt; 10 min)</div></div>'
       +'<label class="rd-switch"><input type="checkbox" id="rd-ch-wa"'+(p.whatsapp?' checked':'')+'><span></span></label></div>'
       +'<div class="rd-chan-row"><div class="rd-chan-ico"><i data-icon="mail" data-size="17"></i></div>'
       +'<div class="rd-chan-body"><div class="rd-chan-title">Email Synthèse Matinale <span class="rd-chan-tag daily">Quotidien</span></div>'
-      +'<div class="rd-chan-sub">'+esc(p.email_addr)+' (Synthèse matinale à 07h30)</div></div>'
+      +'<div class="rd-chan-sub">'+esc(p.email_addr)+' (Synthèse à 07h30)</div></div>'
       +'<label class="rd-switch"><input type="checkbox" id="rd-ch-em"'+(p.email?' checked':'')+'><span></span></label></div>'
       +'<div class="rd-chan-row"><div class="rd-chan-ico amber"><i data-icon="asterisk" data-size="17"></i></div>'
       +'<div class="rd-chan-body"><div class="rd-chan-title">Alertes SMS d’urgence <span class="rd-chan-tag add">Additifs</span></div>'
-      +'<div class="rd-chan-sub">Pour reports de dates limites &amp; rectificatifs DAO</div></div>'
+      +'<div class="rd-chan-sub">Reports de dates limites &amp; rectificatifs DAO</div></div>'
       +'<label class="rd-switch"><input type="checkbox" id="rd-ch-sms"'+(p.sms?' checked':'')+'><span class="amber"></span></label></div>'
       +'<div class="rd-chan-foot"><span>Vérifiez vos canaux avec un envoi fictif :</span><button type="button" class="button secondary-button" id="rd-test-alerts" style="padding:6px 12px;font-size:12px">Tester mes alertes</button></div>'
       +'</div>'
-      // Carte Droite : Filtres d'écoute de votre radar
       +'<div class="rd-pref-card">'
       +'<div class="rd-pref-head"><div class="rd-pref-ico amber"><i data-icon="filter" data-size="18"></i></div>'
-      +'<div><h3>Filtres d’écoute de votre radar</h3><p>Ajustez l’algorithme de scoring pour filtrer les marchés non pertinents.</p></div></div>'
-      +'<div><div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px">Mots-clés surveillés en priorité :</div>'
+      +'<div><h3>Filtres d’écoute de votre radar</h3><p>Ajustez le ciblage des opportunités interceptées.</p></div></div>'
+      +'<div><div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px">Mots-clés surveillés :</div>'
       +'<div class="rd-kw-list">'
       +p.keywords.map(function(k){ return '<span class="rd-kw-chip">'+esc(k)+' <button type="button" data-kw-rm="'+esc(k)+'" title="Retirer">×</button></span>'; }).join('')
       +kwSuggs.map(function(k){ return '<button type="button" class="rd-kw-sugg" data-kw-add="'+esc(k)+'">+ '+esc(k)+'</button>'; }).join('')
       +'<button type="button" class="rd-kw-add" id="rd-kw-custom">+ Ajouter mot-clé</button>'
       +'</div></div>'
-      +'<div><div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px">Secteurs d’activité surveillés :</div>'
+      +'<div><div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:8px">Secteurs d’activité :</div>'
       +'<div class="rd-kw-list">'
       +(secList.length ? secList.map(function(s){ return '<span class="rd-kw-chip" style="background:#0f766e">'+esc(s)+' <button type="button" data-sec-rm="'+esc(s)+'" title="Retirer">×</button></span>'; }).join('') : '<span style="font-size:11.5px;color:var(--muted)">Tous les secteurs</span>')
       +(secOpts.length ? '<select id="rd-sec-add" style="font-size:12px;padding:4px 9px;border-radius:999px;border:1px dashed var(--line);background:var(--surface);color:var(--ink);cursor:pointer"><option value="">+ Ajouter secteur…</option>'+secOpts.map(function(s){return '<option value="'+esc(s)+'">'+esc(s)+'</option>';}).join('')+'</select>' : '')
       +'</div></div>'
-      +'<div><div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;margin-bottom:6px"><span>Fourchette de budget estimé :</span><span id="rd-budget-lbl" style="color:#b45309;font-weight:800">'+p.budget_min+'M — '+p.budget_max+'M FCFA</span></div>'
-      +'<input type="range" id="rd-budget-range" min="5" max="1000" step="5" value="'+p.budget_max+'" style="width:100%;accent-color:#064e3b;cursor:pointer">'
-      +'<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:2px"><span>5M FCFA (Petits marchés)</span><span>250M FCFA</span><span>1 Milliard+ FCFA</span></div></div>'
+      +'<div><div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;margin-bottom:6px"><span>Fourchette de budget :</span><span id="rd-budget-lbl" style="color:var(--accent);font-weight:800">'+p.budget_min+'M — '+p.budget_max+'M FCFA</span></div>'
+      +'<input type="range" id="rd-budget-range" min="5" max="1000" step="5" value="'+p.budget_max+'" style="width:100%;accent-color:var(--primary);cursor:pointer">'
+      +'<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:2px"><span>5M FCFA</span><span>250M FCFA</span><span>1 Milliard+ FCFA</span></div></div>'
       +'<div><div style="font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px">Autorités contractantes ciblées :</div>'
       +'<div class="rd-auth-box"><div style="display:flex;gap:10px;align-items:center;min-width:0"><i data-icon="landmark" data-size="18" style="color:var(--primary);flex-shrink:0"></i>'
       +'<div style="min-width:0">'
       +(ST.editAuth
-        ? '<select id="rd-auth-sel" style="font-size:12.5px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)">'+authOpts.map(function(o){return '<option value="'+esc(o)+'"'+(o===p.authorities?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'
-        : '<div style="font-size:13px;font-weight:800;color:var(--ink)">'+esc(p.authorities)+'</div><div style="font-size:11.5px;color:var(--muted)">Ministères, Mairies, Sociétés d’État (SONABEL, ONEA) + BAD, BOAD, UE</div>')
+        ? '<select id="rd-auth-sel" style="font-size:12.5px;padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink)">'+authOpts.map(function(o){return '<option value="'+esc(o)+'"'+(o===p.authorities?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'
+        : '<div style="font-size:13px;font-weight:800;color:var(--ink)">'+esc(p.authorities)+'</div>')
       +'</div></div>'
       +'<button type="button" class="link" id="rd-auth-edit" style="border:0;background:none;font-size:12px;font-weight:700;cursor:pointer;flex-shrink:0">'+(ST.editAuth?'OK':'Modifier')+'</button></div>'
       +'<div class="rd-kw-list" style="margin-top:8px">'
       +authList.map(function(a){ return '<span class="rd-kw-chip" style="background:#1e3a8a">'+esc(a)+' <button type="button" data-auth-rm="'+esc(a)+'" title="Retirer">×</button></span>'; }).join('')
       +'<button type="button" class="rd-kw-add" id="rd-auth-custom">+ Ajouter une autorité</button>'
       +'</div></div>'
-      +'<div style="display:flex;justify-content:flex-end;margin-top:auto"><button type="button" class="button" id="rd-save-prefs" style="background:#064e3b;border-radius:999px;padding:10px 22px">Enregistrer les paramètres du radar</button></div>'
+      +'<div style="display:flex;justify-content:flex-end;margin-top:auto"><button type="button" class="button" id="rd-save-prefs" style="border-radius:999px;padding:9px 20px">Enregistrer les paramètres</button></div>'
       +'</div></section>';
   }
 
   function addBar(){
-    return '<div class="rd-add" style="position:relative"><input id="rd-input" placeholder="Nom, téléphone, IFU ou RCCM d’une entreprise…" autocomplete="off">'
+    return '<div class="rd-add" style="position:relative"><input id="rd-input" placeholder="Ajouter une entreprise (nom, Tél, IFU)…" autocomplete="off">'
       +'<button class="button" id="rd-add"><i data-icon="plus" data-size="15"></i> Surveiller</button>'
-      +'<div id="rd-ac-list" style="display:none;position:absolute;top:100%;left:0;right:0;margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,.14);max-height:340px;overflow-y:auto;z-index:50"></div>'
+      +'<div id="rd-ac-list" style="display:none;position:absolute;top:100%;left:0;right:0;margin-top:6px;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,.18);max-height:300px;overflow-y:auto;z-index:50"></div>'
       +'</div>';
   }
 
@@ -451,10 +808,10 @@
     if(!ST.ents || !ST.ents.length) return '';
     var watched={}; ST.items.forEach(function(it){watched[it.entreprise_nom]=1;});
     var top=ST.ents.filter(function(e){return e.nom && !watched[e.nom] && (e.gagnes||0)>0;})
-      .sort(function(a,b){return (b.gagnes||0)-(a.gagnes||0);}).slice(0,5);
+      .sort(function(a,b){return (b.gagnes||0)-(a.gagnes||0);}).slice(0,4);
     if(!top.length) return '';
-    return '<div class="rd-sugg"><span class="lbl">Suggestions</span>'
-      +top.map(function(e){ return '<button class="rd-chip" data-add="'+esc(e.nom)+'"><i data-icon="plus" data-size="12"></i> '+esc(e.nom.length>26?e.nom.slice(0,26)+'…':e.nom)+' <span class="g">'+e.gagnes+'</span></button>'; }).join('')
+    return '<div class="rd-sugg"><span class="lbl">Suggestions rapides</span>'
+      +top.map(function(e){ return '<button class="rd-chip" data-add="'+esc(e.nom)+'"><i data-icon="plus" data-size="11"></i> '+esc(e.nom.length>24?e.nom.slice(0,24)+'…':e.nom)+' <span class="g">'+e.gagnes+'</span></button>'; }).join('')
       +'</div>';
   }
 
@@ -475,8 +832,43 @@
     V.api('/api/radar/'+encodeURIComponent(nom),{method:'DELETE'}).then(function(){ toast('Retiré du radar'); load(); });
   }
 
+  function wireCompetitorListActions(root){
+    if(!root) return;
+    root.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click',function(){ removeName(this.getAttribute('data-rm')); }); });
+    var btnMore=document.getElementById('rc-btn-more');
+    if(btnMore) btnMore.addEventListener('click',function(){ ST.compLimit+=15; renderCompetitorsBody(); });
+  }
+
   // ---------- events ----------
   function wire(){
+    // Changement d'onglet
+    app.querySelectorAll('[data-rd-tab]').forEach(function(b){
+      b.addEventListener('click',function(){
+        ST.tab=this.getAttribute('data-rd-tab');
+        renderApp();
+      });
+    });
+
+    // Barre d'outils concurrents
+    var compQ=document.getElementById('rc-filter-q');
+    if(compQ) compQ.addEventListener('input',function(){
+      ST.compQ=this.value;
+      ST.compLimit=10;
+      renderCompetitorsBody();
+    });
+    var compSort=document.getElementById('rc-sort');
+    if(compSort) compSort.addEventListener('change',function(){
+      ST.compSort=this.value;
+      renderCompetitorsBody();
+    });
+    app.querySelectorAll('[data-rc-view]').forEach(function(b){
+      b.addEventListener('click',function(){
+        ST.compView=this.getAttribute('data-rc-view');
+        renderApp();
+      });
+    });
+
+    // Autocomplétion ajout concurrent
     var addBtn=document.getElementById('rd-add'), input=document.getElementById('rd-input'), acList=document.getElementById('rd-ac-list');
     function hideAc(){ if(acList){ acList.style.display='none'; acList.innerHTML=''; } }
     function showAc(q){
@@ -507,12 +899,12 @@
         if(e.ifu) meta.push('<b>IFU :</b> '+esc(e.ifu));
         if(e.rccm) meta.push('<b>RCCM :</b> '+esc(e.rccm));
         if(!meta.length && e.ville) meta.push(esc(e.ville));
-        return '<button type="button" class="rd-ac-item" data-ac-nom="'+esc(e.nom)+'" style="width:100%;text-align:left;padding:10px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;cursor:pointer;display:flex;flex-direction:column;gap:3px">'
+        return '<button type="button" class="rd-ac-item" data-ac-nom="'+esc(e.nom)+'" style="width:100%;text-align:left;padding:9px 13px;border:0;border-bottom:1px solid var(--line);background:transparent;cursor:pointer;display:flex;flex-direction:column;gap:3px">'
           +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">'
-          +'<span style="font-weight:700;font-size:13.5px;color:var(--ink)">'+esc(e.nom)+'</span>'
+          +'<span style="font-weight:700;font-size:13px;color:var(--ink)">'+esc(e.nom)+'</span>'
           +'<span style="font-size:11px;font-weight:700;color:var(--primary);background:var(--bg-alt);padding:2px 7px;border-radius:99px;white-space:nowrap">'+(e.gagnes||0)+' gagnés / '+(e.soumissions||0)+'</span>'
           +'</div>'
-          +(meta.length?'<div style="font-size:11.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px">'+meta.join('')+'</div>':'<div style="font-size:11px;color:var(--muted)">Tél / IFU / RCCM non renseignés</div>')
+          +(meta.length?'<div style="font-size:11px;color:var(--muted);display:flex;flex-wrap:wrap;gap:10px">'+meta.join('')+'</div>':'')
           +'</button>';
       }).join('');
       acList.style.display='block';
@@ -536,16 +928,33 @@
     });
 
     app.querySelectorAll('[data-add]').forEach(function(b){ b.addEventListener('click',function(){ addName(this.getAttribute('data-add')); }); });
-    app.querySelectorAll('[data-rm]').forEach(function(b){ b.addEventListener('click',function(){ removeName(this.getAttribute('data-rm')); }); });
 
-    // Clic sur un blip -> surligne la carte correspondante
+    var scMode=document.getElementById('rd-scope-mode');
+    if(scMode) scMode.addEventListener('click',function(){ ST.radarShowAll=!ST.radarShowAll; renderApp(); });
+    var swToggle=document.getElementById('rd-sweep-toggle');
+    if(swToggle) swToggle.addEventListener('click',function(){ ST.radarPaused=!ST.radarPaused; renderApp(); });
+
+    // Survol / Clic sur un blip -> met à jour le HUD + déplace le réticule + localise l'entreprise
     app.querySelectorAll('[data-blip]').forEach(function(g){
+      g.addEventListener('mouseenter',function(){
+        var nom=this.getAttribute('data-blip');
+        ST.hudName=nom;
+        renderHudContent(nom);
+        moveReticle(nom);
+      });
       g.addEventListener('click',function(){
-        var nom=this.getAttribute('data-blip'); ST.activeName=nom;
-        var card=app.querySelector('.rc-card[data-name="'+cssEsc(nom)+'"]');
-        app.querySelectorAll('.rc-card').forEach(function(c){c.classList.remove('flash');});
+        var nom=this.getAttribute('data-blip'); ST.activeName=nom; ST.hudName=nom;
+        renderHudContent(nom);
+        moveReticle(nom);
+        ST.compQ='';
+        var qInp=document.getElementById('rc-filter-q'); if(qInp) qInp.value='';
+        var list=filteredCompetitors();
+        var idx=list.findIndex(function(x){ return x.entreprise_nom===nom; });
+        if(idx>=ST.compLimit) ST.compLimit=idx+5;
+        renderCompetitorsBody();
+        var el=app.querySelector('[data-name="'+cssEsc(nom)+'"]');
         app.querySelectorAll('.rd-blip').forEach(function(x){x.classList.toggle('active', x.getAttribute('data-blip')===nom);});
-        if(card){ card.classList.add('flash'); card.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(function(){card.classList.remove('flash');},1600); }
+        if(el){ el.classList.add('flash'); el.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(function(){el.classList.remove('flash');},1600); }
       });
     });
 
@@ -568,12 +977,13 @@
     });
     var kwCustom=document.getElementById('rd-kw-custom');
     if(kwCustom) kwCustom.addEventListener('click',function(){
-      var kw=prompt('Ajouter un mot-clé prioritaire (ex. Solaire, Forage, Informatique) :');
-      if(kw && kw.trim()){
-        kw=kw.trim();
-        if(ST.prefs.keywords.indexOf(kw)<0) ST.prefs.keywords.push(kw);
-        renderApp();
-      }
+      VBF.prompt('Ajouter un mot-clé prioritaire :',{title:'Nouveau mot-clé',placeholder:'ex. Solaire, Forage, Informatique',okText:'Ajouter'}).then(function(kw){
+        if(kw && kw.trim()){
+          kw=kw.trim();
+          if(ST.prefs.keywords.indexOf(kw)<0) ST.prefs.keywords.push(kw);
+          renderApp();
+        }
+      });
     });
     app.querySelectorAll('[data-sec-rm]').forEach(function(b){
       b.addEventListener('click',function(){
@@ -599,13 +1009,14 @@
     });
     var authCustom=document.getElementById('rd-auth-custom');
     if(authCustom) authCustom.addEventListener('click',function(){
-      var au=prompt('Ajouter une autorité contractante ciblée (ex. CNSS, MEM, Mairie de Ouagadougou) :');
-      if(au && au.trim()){
-        au=au.trim();
-        ST.prefs.authority_names=ST.prefs.authority_names||[];
-        if(ST.prefs.authority_names.indexOf(au)<0) ST.prefs.authority_names.push(au);
-        renderApp();
-      }
+      VBF.prompt('Ajouter une autorité contractante ciblée :',{title:'Nouvelle autorité',placeholder:'ex. CNSS, MEM, Mairie de Ouagadougou',okText:'Ajouter'}).then(function(au){
+        if(au && au.trim()){
+          au=au.trim();
+          ST.prefs.authority_names=ST.prefs.authority_names||[];
+          if(ST.prefs.authority_names.indexOf(au)<0) ST.prefs.authority_names.push(au);
+          renderApp();
+        }
+      });
     });
     var bRange=document.getElementById('rd-budget-range'), bLbl=document.getElementById('rd-budget-lbl');
     if(bRange) bRange.addEventListener('input',function(){
@@ -649,7 +1060,7 @@
         var id=this.getAttribute('data-follow-id');
         if(DEMO){ ST.suiviIds[id]=!ST.suiviIds[id]; renderApp(); toast(ST.suiviIds[id]?'Marché suivi ✓':'Retiré des suivis'); return; }
         var isFol=!!ST.suiviIds[id];
-        var req=isFol?V.api('/api/suivis/'+encodeURIComponent(id),{method:'DELETE'}):V.api('/api/suivis',{body:{avis_id:id}});
+        var req=isFol?V.api('/api/suivis/'+encodeURIComponent(id),{method:'DELETE'}):V.api('/api/suivis',{body:{tok:id}});
         req.then(function(){
           if(isFol) delete ST.suiviIds[id]; else ST.suiviIds[id]=1;
           renderApp();
@@ -664,7 +1075,7 @@
       var lines=[['Bulletin','Reference','Objet','Autorite','Secteur','Budget_FCFA','Score_Match','Echeance_Jours'].join(';')];
       rows.forEach(function(it){
         var m=it.m;
-        lines.push([m.bulletin||'',m.ref||m.id||'',(m.title||'').replace(/;/g,','),(m.authority||'').replace(/;/g,','),m.sector||'',m.amount||'',it.score+'%',it.dl!=null?it.dl:''].map(function(v){return '"'+(''+v).replace(/"/g,'""')+'"';}).join(';'));
+        lines.push([m.bulletin||'',m.ref||m.tok||'',(m.title||'').replace(/;/g,','),(m.authority||'').replace(/;/g,','),m.sector||'',m.amount||'',it.score+'%',it.dl!=null?it.dl:''].map(function(v){return '"'+(''+v).replace(/"/g,'""')+'"';}).join(';'));
       });
       var blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8;'});
       var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='radar-alertes.csv'; a.click();
@@ -674,7 +1085,6 @@
 
   // ---------- chargement ----------
   function load(){
-    if(DEMO){ ST.items=DEMO_ITEMS.slice(); renderApp(); return; }
     Promise.all([
       V.api('/api/radar'),
       V.api('/api/suivis/ids').catch(function(){ return []; })
@@ -688,35 +1098,20 @@
   function loginPrompt(){
     app.innerHTML='<div class="rd-empty"><div class="es-ico"><i data-icon="radar" data-size="28"></i></div>'
       +'<strong>Connectez-vous</strong>Le radar concurrent est réservé aux membres. Surveillez vos concurrents et soyez alerté dès qu’ils remportent un marché.'
-      +'<div class="vbf-gate-actions" style="justify-content:center;margin-top:16px"><a class="button" href="login.html?next=radar.html">Se connecter</a><a class="button ghost" href="register.html?next=radar.html">Créer un compte</a></div></div>';
+      +'<div class="vbf-gate-actions" style="justify-content:center;margin-top:16px"><a class="button" href="/connexion?next=/radar">Se connecter</a><a class="button ghost" href="/inscription?next=/radar">Créer un compte</a></div></div>';
     window.renderIcons(app);
   }
 
-  // ---------- données de démonstration (?demo=1) ----------
-  var DEMO_ITEMS=[
-    {entreprise_nom:'Consortium Faso BTP & Hydraulique SARL',marches_gagnes:12,soumissions:28,dernier_gain:{objet:'Aménagement hydro-agricole de 120 ha — vallée du Sourou',date:'02/11/2026'}},
-    {entreprise_nom:'E.G.T.C SARL',marches_gagnes:9,soumissions:22,dernier_gain:{objet:'Forages positifs — zone Boussouma (Centre-Nord)',date:'14/10/2026'}},
-    {entreprise_nom:'Sahel Énergie SARL',marches_gagnes:7,soumissions:19,dernier_gain:{objet:'Fourniture de 80 groupes électrogènes 50 kVA',date:'28/10/2026'}},
-    {entreprise_nom:'BAMO SARL',marches_gagnes:6,soumissions:15,dernier_gain:{objet:'Réseau AEP — commune de Dédougou',date:'30/09/2026'}},
-    {entreprise_nom:'Groupement SOGEA-Sahel',marches_gagnes:4,soumissions:11,dernier_gain:null}
-  ];
-  var DEMO_ENTS=[
-    {nom:'Consortium Faso BTP & Hydraulique SARL',gagnes:12},{nom:'E.G.T.C SARL',gagnes:9},
-    {nom:'Sahel Énergie SARL',gagnes:7},{nom:'BAMO SARL',gagnes:6},{nom:'Groupement SOGEA-Sahel',gagnes:4},
-    {nom:'ASMO Développement',gagnes:5},{nom:'C.M. BTP Burkina',gagnes:3},{nom:'Agro Sahel Services',gagnes:7},
-    {nom:'Faso Digital Solutions',gagnes:4},{nom:'Entreprise Kaboré & Fils',gagnes:8}
-  ];
-
   // ---------- lancement ----------
-  if(DEMO){ loadEnts().then(load); }
-  else {
-    V.me().then(function(u){
-      if(!u){ loginPrompt(); return; }
-      loadEnts().then(load);
-    });
-  }
+  V.me().then(function(u){
+    if(!u){ loginPrompt(); return; }
+    Promise.all([
+      window.VBF_LIVE.ready().catch(function(){ return null; }),
+      loadEnts()
+    ]).then(load);
+  });
 })();
 </script>
-<script src="assets/shell.js"></script>
+<script src="/assets/shell.js?v=20261202"></script>
 </body>
 </html>

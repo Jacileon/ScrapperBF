@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connexion Google en cours · VEILLE BF</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/app.css?v=20261202">
+  <link rel="stylesheet" href="/assets/saas.css?v=20261202">
+  <style>
+    .cb-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg)}
+    .cb-card{max-width:440px;width:100%;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:30px;text-align:center;box-shadow:var(--shadow)}
+    .cb-ico{width:56px;height:56px;border-radius:16px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+    .cb-card h1{margin:0 0 8px;font-size:20px;color:var(--ink)}
+    .cb-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+    .cb-err{margin-top:16px;padding:12px;border-radius:10px;background:var(--danger-light);color:var(--danger);font-size:13px;font-weight:600;display:none}
+  </style>
+</head>
+<body>
+  <div class="cb-wrap">
+    <div class="cb-card">
+      <div class="cb-ico"><span class="spin"></span></div>
+      <h1 id="cb-title">Finalisation de votre connexion Google…</h1>
+      <p id="cb-sub">Vérification sécurisée de votre compte et préparation de votre espace Veille BF.</p>
+      <div class="cb-err" id="cb-err"></div>
+      <div id="cb-actions" style="margin-top:18px;display:none">
+        <a class="button" href="/connexion">Retour à la connexion</a>
+        <a class="button ghost" href="/accueil" style="margin-left:8px">Accueil</a>
+      </div>
+    </div>
+  </div>
+  <script src="/assets/session.js?v=20261202"></script>
+  <script>
+    (function(){
+      var errEl = document.getElementById('cb-err');
+      var actEl = document.getElementById('cb-actions');
+      var titleEl = document.getElementById('cb-title');
+      function fail(msg){
+        titleEl.textContent = 'Connexion Google interrompue';
+        errEl.textContent = msg || 'Impossible de finaliser la connexion Google.';
+        errEl.style.display = 'block';
+        actEl.style.display = 'block';
+      }
+      function qp(name){ try { return new URLSearchParams(location.search).get(name); } catch(e){ return null; } }
+      function safeNext(raw){
+        if (!raw || typeof raw !== 'string') return '';
+        var s = raw.trim();
+        if (!s.startsWith('/') || s.startsWith('//') || s.indexOf('://') > -1 || s.indexOf('\\') > -1) return '';
+        if (/\.html(?:$|\?|#)/i.test(s)) return '';
+        return s;
+      }
+      function loadScript(src){
+        return new Promise(function(res, rej){
+          var s = document.createElement('script');
+          s.src = src; s.onload = res; s.onerror = rej;
+          document.head.appendChild(s);
+        });
+      }
+
+      fetch('/api/auth/config')
+        .then(function(r){ return r.json(); })
+        .then(function(cfg){
+          if (!cfg || !cfg.supabase_enabled) throw new Error('Connexion Google indisponible pour le moment.');
+          return loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2').then(function(){ return cfg; });
+        })
+        .then(function(cfg){
+          var sb = window.supabase.createClient(cfg.supabase_url, cfg.supabase_anon_key);
+          var code = qp('code');
+          var p = code ? sb.auth.exchangeCodeForSession(code) : sb.auth.getSession();
+          return p.then(function(res){
+            var sess = res && res.data && res.data.session;
+            if (!sess || !sess.access_token) {
+              return sb.auth.getSession().then(function(r2){
+                var s2 = r2 && r2.data && r2.data.session;
+                if (!s2 || !s2.access_token) throw new Error('Jeton de session introuvable.');
+                return s2.access_token;
+              });
+            }
+            return sess.access_token;
+          });
+        })
+        .then(function(accessToken){
+          return window.VBF.api('/api/auth/supabase', { body: { access_token: accessToken } });
+        })
+        .then(function(d){
+          var next = safeNext(qp('next'));
+          if (d && d.is_new_user && !next) {
+            location.replace('/espace?onboarding=1');
+          } else {
+            location.replace(next || '/tableau-de-bord');
+          }
+        })
+        .catch(function(e){
+          fail((e && e.data && e.data.detail) || (e && e.message) || 'Échec de validation.');
+        });
+    })();
+  </script>
+</body>
+</html>

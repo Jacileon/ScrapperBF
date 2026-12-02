@@ -12,13 +12,15 @@ Assemble l'application FastAPI du SaaS Veille BF :
 from __future__ import annotations
 
 import json
+import mimetypes
 from datetime import datetime
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 
 from fastapi import FastAPI, HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import CORS_ORIGINS, WEB_DIR
 from backend.db import init_saas_schema
@@ -41,26 +43,51 @@ from backend.routes_public import router as public_router
 from backend.routes_radar import router as radar_router
 from backend.routes_suivis import router as suivis_router
 from backend.routes_support import router as support_router
+from backend.security_mw import security_hardening_middleware
 
 app = FastAPI(
-    title="Veille BF — SaaS Marchés Publics",
-    description="Plateforme SaaS de veille des marchés publics du Burkina Faso (DGCMEF).",
+    title="Veille BF",
     version="3.0.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-API-Key", "Authorization", "X-Requested-With"],
 )
+app.middleware("http")(security_hardening_middleware)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_exc(request: Request, exc: RequestValidationError):
+    return JSONResponse({"detail": "Requête invalide."}, status_code=422)
+
+
+@app.exception_handler(StarletteHTTPException)
+async def _http_exc(request: Request, exc: StarletteHTTPException):
+    if request.url.path.startswith("/api/"):
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
+    if exc.status_code == 404:
+        return PlainTextResponse("Introuvable", status_code=404)
+    return PlainTextResponse("Accès refusé" if exc.status_code in (401, 403) else "Erreur", status_code=exc.status_code)
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exc(request: Request, exc: Exception):
+    return JSONResponse({"detail": "Une erreur interne est survenue."}, status_code=500)
 
 
 @app.on_event("startup")
 def _startup() -> None:
     # Garantit la présence des tables SaaS même si migrate_saas.py n'a pas été lancé.
     init_saas_schema()
+    from backend.routes_data import warm_caches_bg
+    warm_caches_bg()
 
 
 # ----------------- Routers API -----------------
@@ -83,91 +110,100 @@ app.include_router(public_router)
 app.include_router(support_router)
 
 
-@app.middleware("http")
-async def _no_cache_ui(request: Request, call_next):
-    response = await call_next(request)
-    p = request.url.path.lower()
-    if p.endswith(".html") or p.endswith("shell.js") or p.endswith("ui.js"):
-        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
-    return response
-
-
-# ----------------- Pages & redirections -----------------
-# Anciennes pages neutralisées (redirigées). login/register/forgot/checkout/account/
-# pricing sont désormais de vraies pages et NE sont PAS redirigées.
-LEGACY_REDIRECTS = {
-    "upgrade": "/pricing.html",
-    "experts": "/authorities.html",
-    "companies": "/entreprises.html",
-    "authority": "/authorities.html",
-    "applications": "/markets.html",
-    "capability-profile": "/dashboard.html",
-    "assistant": "/markets.html",
-    "directory": "/dashboard.html",
-    "intelligence": "/authorities.html",
-    "search": "/markets.html",
-    "recommendations": "/markets.html",
-    "alerts": "/markets.html",
-}
-
-
-# Routes propres (URLs lisibles en français) -> page HTML servie, URL conservée.
-FRIENDLY_ROUTES = {
+# ----------------- Routes sans extension (.html banni + garde auth serveur) -----------------
+PUBLIC_ROUTES = {
     "accueil": "accueil",
     "offres": "pricing",
     "tarifs": "pricing",
     "connexion": "login",
     "inscription": "register",
     "mot-de-passe-oublie": "forgot-password",
-    "compte": "account",
-    "paiement": "checkout",
+    "auth-callback": "auth-callback",
+}
+
+PROTECTED_ROUTES = {
     "tableau-de-bord": "dashboard",
-    "mes-marches": "suivis",
-    "mon-espace": "profil",
-    "profil": "profil",
-    "radar": "radar",
-    "intelligence": "intelligence",
     "marches": "markets",
+    "fiche": "market",
     "resultats": "resultats",
     "entreprises": "entreprises",
+    "radar": "radar",
     "autorites": "authorities",
-    "bulletins": "directory",
-    "recherche": "search",
+    "mes-marches": "suivis",
+    "espace": "profil",
+    "profil": "profil",
+    "mon-espace": "profil",
+    "compte": "account",
+    "paiement": "checkout",
+    "aide": "support",
+    "preferences": "settings",
+    "bulletins": "dashboard",
 }
+
+STEALTH_ADMIN_SLUG = "vbf-ops-9f4c"
+
+_BLOCKED_ASSETS = {"data.js", "data.json", "data_bulletins.js", "data_resultats.js"}
+_AUTH_ONLY_ASSETS = {"live-data.js", "shell.js", "ui.js"}
 
 
 def _serve_page(page: str):
     file_path = WEB_DIR / f"{page}.html"
     if file_path.exists():
-        return FileResponse(file_path)
-    raise HTTPException(status_code=404, detail="Page introuvable")
+        return FileResponse(file_path, media_type="text/html; charset=utf-8")
+    raise HTTPException(status_code=404, detail="Introuvable")
+
+
+def _safe_next(request: Request) -> str:
+    raw = request.url.path + (("?" + request.url.query) if request.url.query else "")
+    return raw if raw.startswith("/") and not raw.startswith("//") else "/tableau-de-bord"
 
 
 @app.get("/")
 def index():
-    # Page d'accueil publique explicative (repli : dashboard si absente).
-    if (WEB_DIR / "accueil.html").exists():
-        return _serve_page("accueil")
-    return RedirectResponse(url="/dashboard.html")
+    return _serve_page("accueil")
+
+
+@app.get("/assets/{asset_path:path}")
+def serve_protected_asset(asset_path: str, request: Request):
+    clean = unquote(asset_path).strip().lstrip("/")
+    low = clean.lower()
+    if not clean or low in _BLOCKED_ASSETS or low.endswith((".html", ".htm", ".map", ".bak", ".sql", ".db", ".py", ".env")):
+        raise HTTPException(status_code=404, detail="Introuvable")
+    if low in _AUTH_ONLY_ASSETS and not get_current_user_optional(request):
+        raise HTTPException(status_code=404, detail="Introuvable")
+    assets_root = (WEB_DIR / "assets").resolve()
+    target = (assets_root / clean).resolve()
+    if not target.exists() or not target.is_file() or not target.is_relative_to(assets_root):
+        raise HTTPException(status_code=404, detail="Introuvable")
+    mtype, _ = mimetypes.guess_type(str(target))
+    headers = {"Cache-Control": "no-cache"} if low.endswith((".css", ".js")) else {}
+    return FileResponse(target, media_type=mtype or "application/octet-stream", headers=headers)
 
 
 @app.get("/{page}.html")
-def serve_html(page: str):
-    if page in LEGACY_REDIRECTS:
-        return RedirectResponse(url=LEGACY_REDIRECTS[page])
-    return _serve_page(page)
+def block_html_extensions(page: str):
+    # Interdit explicitement tout accès direct ou cartographie par extension .html
+    raise HTTPException(status_code=404, detail="Introuvable")
 
 
 @app.get("/{slug}")
-def serve_friendly(slug: str):
-    # Alias d'URL propres -> fichier HTML (sert sans changer l'URL).
-    if slug in FRIENDLY_ROUTES:
-        return _serve_page(FRIENDLY_ROUTES[slug])
-    raise HTTPException(status_code=404, detail="Page introuvable")
+def serve_clean_route(slug: str, request: Request):
+    if slug in PUBLIC_ROUTES:
+        return _serve_page(PUBLIC_ROUTES[slug])
 
+    if slug == STEALTH_ADMIN_SLUG:
+        user = get_current_user_optional(request)
+        if not user or user.get("role") != "admin":
+            raise HTTPException(status_code=404, detail="Introuvable")
+        return _serve_page("admin")
 
-if (WEB_DIR / "assets").exists():
-    app.mount("/assets", StaticFiles(directory=str(WEB_DIR / "assets")), name="assets")
+    if slug in PROTECTED_ROUTES:
+        user = get_current_user_optional(request)
+        if not user:
+            return RedirectResponse(url=f"/connexion?next={quote(_safe_next(request), safe='/%?=&')}", status_code=302)
+        return _serve_page(PROTECTED_ROUTES[slug])
+
+    raise HTTPException(status_code=404, detail="Introuvable")
 
 PDF_DIR = WEB_DIR.parent.parent / "telechargements_pdf"
 CALENDAR_FILE = WEB_DIR.parent.parent / "data_bulletins_calendrier.json"
@@ -198,10 +234,18 @@ def _lookup_bulletin_date(filename: str) -> tuple[int | None, int | None, str | 
 @app.get("/bulletins_pdf/{filename:path}")
 def serve_bulletin_pdf(filename: str, request: Request):
     """
-    Sert les bulletins PDF officiels avec contrôle d'accès SaaS :
-    - Bulletin du mois en cours : accessible à tous (gratuit / visiteur).
-    - Archives des mois antérieurs : réservées aux offres Pro et Entreprise.
+    Sert les bulletins PDF officiels avec contrôle d'accès SaaS.
     """
+    user = get_current_user_optional(request)
+    if not user:
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept:
+            return RedirectResponse(url="/connexion?next=/tableau-de-bord", status_code=303)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Connexion requise pour consulter les bulletins PDF officiels.",
+        )
+
     clean_fn = unquote(filename).strip()
     pdf_path = (PDF_DIR / clean_fn).resolve()
 
@@ -213,18 +257,17 @@ def serve_bulletin_pdf(filename: str, request: Request):
     now = datetime.now()
     current_year, current_month = now.year, now.month
 
-    # Si le bulletin est du mois en cours, accès libre pour tous
+    # Si le bulletin est du mois en cours, accès libre aux comptes connectés
     is_current_month = (b_year == current_year and b_month == current_month)
 
     if not is_current_month:
-        user = get_current_user_optional(request)
         user_plan = plan_of(user)
 
         if not plan_at_least(user_plan, "pro"):
             accept = request.headers.get("accept", "")
             if "text/html" in accept:
                 return RedirectResponse(
-                    url=f"/pricing.html?gate=archives_pdf&bulletin={clean_fn}",
+                    url="/tarifs?gate=archives_pdf",
                     status_code=303,
                 )
             raise HTTPException(

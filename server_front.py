@@ -21,13 +21,17 @@ import uvicorn
 from backend.main import app  # noqa: F401  (exposé pour `server_front:app`)
 
 if __name__ == "__main__":
-    print("=" * 70)
-    print(" VEILLE BF - SaaS MARCHES PUBLICS (FASTAPI)")
-    print("=" * 70)
-    print(" Serveur demarre sur : http://127.0.0.1:8000")
-    print(" - Tableau de bord   : http://127.0.0.1:8000/dashboard.html")
-    print(" - Offres / Tarifs   : http://127.0.0.1:8000/pricing.html")
-    print(" - Connexion         : http://127.0.0.1:8000/login.html")
-    print(" - Documentation API : http://127.0.0.1:8000/docs")
-    print("=" * 70)
-    uvicorn.run("server_front:app", host="127.0.0.1", port=8000, log_level="info")
+    import os
+    reload_flag = os.getenv("VEILLEBF_RELOAD", "0") == "1"
+    print("=" * 60)
+    print(" VEILLE BF — Plateforme Marchés Publics")
+    print(" Service actif sur : http://127.0.0.1:8000")
+    print("=" * 60)
+    uvicorn.run(
+        "server_front:app",
+        host="127.0.0.1",
+        port=8000,
+        log_level="warning",
+        server_header=False,
+        reload=reload_flag,
+    )

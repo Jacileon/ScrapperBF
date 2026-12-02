@@ -1,0 +1,411 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+recuperer_nouveaux_pdf_quotidien.py
+===================================
+Script d'automatisation quotidienne pour la veille des Marchés Publics du Burkina Faso.
+
+Rôles :
+1. Interroge l'API officielle SECOP (Ministère des Finances du Burkina Faso).
+2. Détecte automatiquement les nouveaux Quotidiens publiés non encore téléchargés.
+3. Télécharge résolument les PDF originaux et les archive dans :
+   - telechargements_pdf/
+   - telechargements_pdf_classes/YYYY/MM/Semaine_WW/
+4. Déclenche automatiquement le pipeline de traitement complet :
+   - Extraction des Avis d'appels d'offres (annonces_avis).
+   - Extraction des Résultats et Soumissionnaires (resultats_marches, resultats_lots, resultats_soumissionnaires).
+   - Consolidation du référentiel Entreprises (unifier_entreprises_complet.py).
+   - Régénération des exports frontend (calendrier des bulletins, data_resultats.js, data.js).
+   - Pousse des alertes automatiques aux utilisateurs abonnés (backend/jobs.py).
+
+Modes d'utilisation :
+- Exécution unique (idéale pour Planificateur de tâches Windows ou Cron) :
+    python recuperer_nouveaux_pdf_quotidien.py
+
+- Exécution en veille permanente (vérification toutes les heures) :
+    python recuperer_nouveaux_pdf_quotidien.py --loop --intervalle 3600
+
+- Exécution chaque jour à heure fixe (ex: tous les matins à 07h30) :
+    python recuperer_nouveaux_pdf_quotidien.py --loop --heure 07:30
+
+- Téléchargement seul (sans extraction) :
+    python recuperer_nouveaux_pdf_quotidien.py --download-only
+"""
+
+import argparse
+import datetime
+import json
+import logging
+import os
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+# Configuration du répertoire racine
+BASE_DIR = Path(__file__).resolve().parent
+sys.path.insert(0, str(BASE_DIR))
+
+# Répertoires de travail
+DOWNLOAD_DIR = BASE_DIR / "telechargements_pdf"
+CLASSES_DIR = BASE_DIR / "telechargements_pdf_classes"
+LOGS_DIR = BASE_DIR / "logs"
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+CLASSES_DIR.mkdir(parents=True, exist_ok=True)
+
+# Configuration Logging (Console + Fichier rotatif journalier)
+log_file = LOGS_DIR / f"veille_quotidienne_{datetime.date.today().strftime('%Y%m')}.log"
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[
+        logging.StreamHandler(sys.stdout),
+        logging.FileHandler(str(log_file), encoding="utf-8", mode="a"),
+    ],
+)
+logger = logging.getLogger("VeilleQuotidienne")
+
+SECOP_API_URL = "https://secop-gateway.finances.bf/api/revue/publications/quotidiens?page=0&size={size}&service=revue-ms"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+}
+
+
+def get_ssl_context() -> ssl.SSLContext:
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    return ctx
+
+
+def interrogater_secop(taille_page: int = 15) -> List[Dict]:
+    """Interroge l'API SECOP pour obtenir la liste des dernières parutions."""
+    url = SECOP_API_URL.format(size=taille_page)
+    ctx = get_ssl_context()
+    req = urllib.request.Request(url, headers=HEADERS)
+    try:
+        with urllib.request.urlopen(req, context=ctx, timeout=25) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            items = data.get("content", [])
+            logger.info("API SECOP : %d publication(s) reçue(s).", len(items))
+            return items
+    except Exception as e:
+        logger.error("Erreur de connexion à l'API SECOP (%s) : %s", url, e)
+        return []
+
+
+def extraire_numero_bulletin(titre: str) -> Optional[str]:
+    """Extrait le numéro de quotidien depuis le titre (ex: 'Quotidien n° 4539' -> '4539')."""
+    if not titre:
+        return None
+    m = re.search(r"[Nn][°o\s]+(\d{3,4}(?:\s*\(bis\))?)", titre)
+    if m:
+        return m.group(1).replace(" ", "")
+    m2 = re.search(r"\b(\d{4})\b", titre)
+    if m2:
+        return m2.group(1)
+    return None
+
+
+def telecharger_un_bulletin(item: Dict) -> Optional[Tuple[str, Path, Path, datetime.date]]:
+    """
+    Télécharge et classe un bulletin SECOP s'il n'est pas déjà présent.
+    Retourne (numero, raw_path, classified_path, date_publication) ou None si déjà présent / échec.
+    """
+    pub_id = item.get("id")
+    titre = item.get("titre", "").strip()
+    date_pub_str = item.get("datePublication")
+    pdfs = item.get("pdfs", [])
+    if not pdfs:
+        logger.warning("Aucun fichier PDF rattaché à la parution : %s (ID: %s)", titre, pub_id)
+        return None
+
+    num = extraire_numero_bulletin(titre)
+    if not num:
+        logger.warning("Impossible d'extraire le numéro depuis le titre : '%s'", titre)
+        return None
+
+    # Date de parution
+    dt = None
+    if date_pub_str:
+        try:
+            dt = datetime.datetime.fromisoformat(date_pub_str.split("T")[0]).date()
+        except Exception:
+            pass
+    if not dt:
+        dt = datetime.date.today()
+
+    nom_fichier = f"Quotidien N°{num}.pdf"
+    raw_path = DOWNLOAD_DIR / nom_fichier
+
+    # Dossier hiérarchique par Semaine ISO
+    isocal = dt.isocalendar()
+    annee_str = str(dt.year)
+    mois_str = f"{dt.month:02d}"
+    semaine_str = f"Semaine_{isocal[1]:02d}"
+
+    dest_folder = CLASSES_DIR / annee_str / mois_str / semaine_str
+    dest_folder.mkdir(parents=True, exist_ok=True)
+    classified_path = dest_folder / nom_fichier
+
+    # Vérification d'existence sur disque
+    if raw_path.exists() and raw_path.stat().st_size > 50000:
+        # Fichier déjà présent, s'assurer que la copie classée existe
+        if not classified_path.exists():
+            shutil.copy2(str(raw_path), str(classified_path))
+        logger.debug("Quotidien N°%s déjà téléchargé (%s).", num, raw_path)
+        return None
+
+    # Téléchargement depuis SECOP
+    rang = pdfs[0].get("rang", 1)
+    pdf_url = f"https://secop-gateway.finances.bf/api/revue/publications/quotidiens/{pub_id}/pdfs/{rang}?service=revue-ms"
+    logger.info("Nouveau Quotidien détecté : %s (Numéro: %s, ID: %s)", titre, num, pub_id)
+    logger.info("  Téléchargement en cours depuis %s...", pdf_url)
+
+    ctx = get_ssl_context()
+    req = urllib.request.Request(pdf_url, headers=HEADERS)
+
+    for tentative in range(1, 4):
+        try:
+            with urllib.request.urlopen(req, context=ctx, timeout=120) as resp:
+                content = resp.read()
+                if len(content) < 10000:
+                    logger.warning("Fichier reçu trop petit (%d octets), nouvel essai...", len(content))
+                    time.sleep(3)
+                    continue
+
+                raw_path.write_bytes(content)
+                shutil.copy2(str(raw_path), str(classified_path))
+                taille_mo = round(len(content) / (1024 * 1024), 2)
+                logger.info(
+                    "  [OK] Quotidien N°%s téléchargé avec succès (%s Mo) -> %s",
+                    num,
+                    taille_mo,
+                    raw_path.name,
+                )
+                return (num, raw_path, classified_path, dt)
+        except Exception as e:
+            logger.warning("Tentative %d/3 échouée pour Quotidien N°%s : %s", tentative, num, e)
+            time.sleep(4 * tentative)
+
+    logger.error("Échec définitif du téléchargement pour %s après 3 tentatives.", titre)
+    return None
+
+
+def executer_script_pipeline(script_name: str, args: List[str] = None) -> bool:
+    """Exécute un script Python du projet avec capture des logs."""
+    script_path = BASE_DIR / script_name
+    if not script_path.exists():
+        logger.error("Script introuvable : %s", script_path)
+        return False
+
+    cmd = [sys.executable, str(script_path)] + (args or [])
+    logger.info("Exécution du sous-processus : %s", " ".join(cmd))
+    try:
+        res = subprocess.run(
+            cmd,
+            cwd=str(BASE_DIR),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=600,
+        )
+        if res.returncode == 0:
+            logger.info("  [OK] %s terminé avec succès.", script_name)
+            return True
+        else:
+            logger.warning("  [WARN] %s code sortie %d : %s", script_name, res.returncode, res.stdout[-400:])
+            return False
+    except Exception as e:
+        logger.error("Erreur lors de l'exécution de %s : %s", script_name, e)
+        return False
+
+
+def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> None:
+    """Découpe et ingère automatiquement les Avis, Résultats et Communiqués d'un nouveau bulletin."""
+    logger.info("=== Traitement automatique du Quotidien N°%s (%s) ===", num, dt)
+    annee_str = str(dt.year)
+    date_iso = dt.strftime("%Y-%m-%d")
+    num_digits = re.sub(r"[^\d]", "", num) or num
+
+    # 1. Découpage des Avis d'appels d'offres
+    logger.info("1/5. Découpage des Avis...")
+    executer_script_pipeline(
+        "segment_and_crop_avis.py",
+        ["--pdf", str(pdf_path)],
+    )
+
+    # 2. Découpage unitaire des Résultats
+    logger.info("2/5. Découpage unitaire des Résultats...")
+    executer_script_pipeline(
+        "resultats_md_splitter.py",
+        ["--pdf", str(pdf_path)],
+    )
+
+    # 3. Ingestion Avis + Résultats en base de données SQLite
+    logger.info("3/5. Ingestion relationnelle des avis, résultats et soumissionnaires...")
+    executer_script_pipeline(
+        "ingest_bulletin.py",
+        ["--bulletin", num_digits, "--date-iso", date_iso, "--year", annee_str],
+    )
+    logger.info("3b/5. Enrichissement complet des Avis depuis les fichiers .md...")
+    executer_script_pipeline("enrich_avis_from_md.py")
+
+    # 4. Extraction et structuration des Communiqués
+    logger.info("4/5. Extraction et structuration des Communiqués...")
+    executer_script_pipeline("agent_extracteur_communiques.py", ["--bulletin", num_digits])
+    executer_script_pipeline("agent_structureur_communiques.py", ["--only-brut"])
+
+    # 5. Rapprochement résultats <-> avis
+    logger.info("5/5. Rapprochement automatique résultats <-> avis...")
+    executer_script_pipeline("link_avis_resultats.py")
+
+    logger.info("=== Fin du traitement pour Quotidien N°%s ===", num)
+
+
+def synchroniser_plateforme() -> None:
+    """Met à jour le référentiel entreprises, le calendrier et les caches frontend."""
+    logger.info("Synchronisation globale de la plateforme...")
+
+    # 1. Unification des entreprises
+    logger.info("1. Harmonisation des attributaires et entreprises master...")
+    executer_script_pipeline("unifier_entreprises_complet.py")
+
+    # 2. Indexation du calendrier et des PDFs
+    logger.info("2. Régénération du calendrier interactif des bulletins...")
+    executer_script_pipeline("scratch/build_bulletins_index.py")
+
+    # 3. Export des résultats
+    logger.info("3. Export des résultats pour le front-end...")
+    executer_script_pipeline("export_resultats_to_front.py")
+
+    # 4. Export du tableau de bord global
+    logger.info("4. Export du dataset global des marchés...")
+    executer_script_pipeline("export_db_to_front.py")
+
+    # 5. Déclenchement des alertes automatiques abonnés
+    try:
+        from backend.jobs import envoyer_alertes_du_jour
+        logger.info("5. Envoi des alertes email/WhatsApp du jour aux abonnés...")
+        envoyer_alertes_du_jour()
+    except Exception as e:
+        logger.warning("Avis d'alerte abonnés non déclenché : %s", e)
+
+    logger.info("Plateforme synchronisée à 100%.")
+
+
+def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) -> int:
+    """
+    Exécute une passe complète de veille :
+    - Récupère la liste des publications SECOP.
+    - Télécharge les nouveaux bulletins.
+    - Si de nouveaux bulletins sont arrivés et que download_only est False : lance le pipeline.
+    Retourne le nombre de nouveaux bulletins téléchargés.
+    """
+    logger.info("--- Début de la vérification des nouveaux Quotidiens ---")
+    items = interrogater_secop(taille_page=taille_page)
+    if not items:
+        logger.info("Aucune parution récupérée ou serveur SECOP indisponible.")
+        return 0
+
+    nouveaux: List[Tuple[str, Path, Path, datetime.date]] = []
+    for item in items:
+        res = telecharger_un_bulletin(item)
+        if res:
+            nouveaux.append(res)
+
+    if not nouveaux:
+        logger.info("Aucun nouveau bulletin à télécharger (tous les bulletins récents sont déjà à jour).")
+        return 0
+
+    logger.info("%d nouveau(x) bulletin(s) téléchargé(s) avec succès : %s", len(nouveaux), [n[0] for n in nouveaux])
+
+    if not download_only:
+        for num, raw_p, cls_p, dt in nouveaux:
+            traiter_nouveau_bulletin(num, raw_p, dt)
+        synchroniser_plateforme()
+
+    return len(nouveaux)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Récupérateur et veilleur automatique quotidien des Quotidiens DGCMEF / SECOP."
+    )
+    parser.add_argument(
+        "--loop",
+        action="store_true",
+        help="Exécute la vérification en boucle continue plutôt qu'une seule fois.",
+    )
+    parser.add_argument(
+        "--intervalle",
+        type=int,
+        default=3600,
+        help="Intervalle en secondes entre deux vérifications en mode boucle (défaut : 3600 = 1 heure).",
+    )
+    parser.add_argument(
+        "--heure",
+        type=str,
+        default=None,
+        help="Heure fixe d'exécution quotidienne au format HH:MM (ex: 07:30).",
+    )
+    parser.add_argument(
+        "--download-only",
+        action="store_true",
+        help="Télécharge les nouveaux PDF sans lancer les pipelines d'extraction.",
+    )
+    parser.add_argument(
+        "--size",
+        type=int,
+        default=15,
+        help="Nombre de publications récentes à analyser sur l'API SECOP (défaut : 15).",
+    )
+    args = parser.parse_args()
+
+    logger.info("Démarrage du service de veille automatique des Quotidiens...")
+
+    if not args.loop:
+        # Exécution simple et unique (idéale pour Planificateur Windows ou Cron)
+        nb = executer_cycle_veille(download_only=args.download_only, taille_page=args.size)
+        logger.info("Exécution terminée. %d nouveau(x) fichier(s) traité(s).", nb)
+        return
+
+    # Mode boucle
+    if args.heure:
+        logger.info("Mode planification quotidienne activé : exécution chaque jour à %s.", args.heure)
+        target_h, target_m = [int(x) for x in args.heure.split(":")]
+        while True:
+            now = datetime.datetime.now()
+            if now.hour == target_h and now.minute == target_m:
+                logger.info("Heure cible atteinte (%s). Lancement de la vérification...", args.heure)
+                try:
+                    executer_cycle_veille(download_only=args.download_only, taille_page=args.size)
+                except Exception as e:
+                    logger.error("Erreur durant la vérification quotidienne : %s", e)
+                # Attendre 70 secondes pour éviter les doubles déclenchements dans la même minute
+                time.sleep(70)
+            time.sleep(20)
+    else:
+        logger.info("Mode veille périodique activé : vérification toutes les %d secondes.", args.intervalle)
+        while True:
+            try:
+                executer_cycle_veille(download_only=args.download_only, taille_page=args.size)
+            except Exception as e:
+                logger.error("Erreur durant le cycle de veille : %s", e)
+            logger.info("Prochaine vérification dans %d secondes...", args.intervalle)
+            time.sleep(args.intervalle)
+
+
+if __name__ == "__main__":
+    main()

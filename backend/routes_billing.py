@@ -25,10 +25,10 @@ from pydantic import BaseModel
 
 from backend.config import PAYMENT_PROVIDER, LEEKPAY_PUBLIC_KEY
 from backend.db import get_db
-from backend.deps import require_feature, require_user
+from backend.deps import require_feature, require_user, resolve_opaque_user_int
 from backend.payments import get_provider
 from backend.plans import PLANS, get_plan, public_plans
-from backend.security import generate_api_key
+from backend.security import encode_opaque_id, generate_api_key
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
 
@@ -41,6 +41,13 @@ class SubscribeIn(BaseModel):
     cycle: str = "mensuel"
     operateur: str = "orange"
     telephone: str | None = None
+    coupon_code: str | None = None
+
+
+class CouponValidateIn(BaseModel):
+    code: str
+    plan_id: str
+    cycle: str = "mensuel"
 
 
 class ConfirmIn(BaseModel):
@@ -137,6 +144,22 @@ def subscribe(body: SubscribeIn, request: Request):
 
     conn = get_db()
     try:
+        if body.coupon_code:
+            c_row = conn.execute(
+                "SELECT * FROM coupons WHERE code = ? AND actif = 1",
+                (body.coupon_code.strip().upper(),),
+            ).fetchone()
+            if not c_row:
+                raise HTTPException(status_code=400, detail="Code coupon invalide ou expiré.")
+            if c_row["max_utilisations"] and c_row["utilisations"] >= c_row["max_utilisations"]:
+                raise HTTPException(status_code=400, detail="Ce coupon a atteint sa limite d'utilisations.")
+            if c_row["plan_id"] and c_row["plan_id"].lower() != plan_id:
+                raise HTTPException(status_code=400, detail="Ce coupon ne s'applique pas à cette offre.")
+            if c_row["type_remise"] == "pourcent":
+                montant = max(0, int(montant * (100 - c_row["valeur"]) / 100))
+            else:
+                montant = max(0, montant - int(c_row["valeur"]))
+            conn.execute("UPDATE coupons SET utilisations = utilisations + 1 WHERE id = ?", (c_row["id"],))
         conn.execute(
             """INSERT INTO payments (user_id, plan_id, cycle, montant_fcfa, provider,
                                      operateur, telephone, reference_interne, statut)
@@ -340,7 +363,13 @@ def list_api_keys(user: dict = Depends(require_feature("api"))):
         ).fetchall()
     finally:
         conn.close()
-    return {"cles": [dict(r) for r in rows]}
+    cles = []
+    for r in rows:
+        d = dict(r)
+        rid = d.pop("id", None)
+        d["tok"] = encode_opaque_id("key", rid, owner_id=user["id"]) if rid is not None else None
+        cles.append(d)
+    return {"cles": cles}
 
 
 @router.post("/api-keys", status_code=status.HTTP_201_CREATED)
@@ -360,8 +389,9 @@ def create_api_key(body: ApiKeyIn, user: dict = Depends(require_feature("api")))
             "message": "Conservez cette clé : elle ne sera plus affichée."}
 
 
-@router.delete("/api-keys/{key_id}")
-def revoke_api_key(key_id: int, user: dict = Depends(require_feature("api"))):
+@router.delete("/api-keys/{key_ref}")
+def revoke_api_key(key_ref: str, user: dict = Depends(require_feature("api"))):
+    key_id = resolve_opaque_user_int(key_ref, "key", user["id"], "Clé introuvable.")
     conn = get_db()
     try:
         cur = conn.execute(
@@ -373,3 +403,31 @@ def revoke_api_key(key_id: int, user: dict = Depends(require_feature("api"))):
     if cur.rowcount == 0:
         raise HTTPException(status_code=404, detail="Clé introuvable.")
     return {"ok": True}
+
+
+@router.post("/validate-coupon")
+def validate_coupon(body: CouponValidateIn, request: Request):
+    require_user(request)
+    plan_id = (body.plan_id or "").lower()
+    if plan_id not in PLANS or plan_id == "gratuit":
+        raise HTTPException(status_code=400, detail="Offre invalide.")
+    montant = _amount_for(plan_id, body.cycle if body.cycle in VALID_CYCLES else "mensuel")
+    code = (body.code or "").strip().upper()
+    conn = get_db()
+    try:
+        c_row = conn.execute("SELECT * FROM coupons WHERE code = ? AND actif = 1", (code,)).fetchone()
+        if not c_row:
+            raise HTTPException(status_code=404, detail="Coupon introuvable ou inactif.")
+        if c_row["max_utilisations"] and c_row["utilisations"] >= c_row["max_utilisations"]:
+            raise HTTPException(status_code=400, detail="Coupon épuisé.")
+        if c_row["plan_id"] and c_row["plan_id"].lower() != plan_id:
+            raise HTTPException(status_code=400, detail="Coupon non applicable à cette offre.")
+        if c_row["type_remise"] == "pourcent":
+            nouveau = max(0, int(montant * (100 - c_row["valeur"]) / 100))
+            label = f"-{c_row['valeur']}%"
+        else:
+            nouveau = max(0, montant - int(c_row["valeur"]))
+            label = f"-{c_row['valeur']} FCFA"
+        return {"ok": True, "code": code, "remise": label, "montant_initial": montant, "montant_final": nouveau}
+    finally:
+        conn.close()

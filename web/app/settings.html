@@ -1,183 +1,242 @@
 <!doctype html>
 <html lang="fr">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paramètres Système · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Paramètres Système · VEILLE BF</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/app.css?v=20261202">
+  <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
 </head>
+
 <body>
-<div id="app" data-page="settings"></div>
-<main class="main" id="main-content">
-  <div style="margin-bottom:24px">
-    <h1 style="font-size:22px;font-weight:800;margin:0 0 4px">Administration & Paramètres Système</h1>
-    <p class="muted" style="margin:0">Gestion de la plateforme d'exploitation des marchés publics du Burkina Faso (DGCMEF).</p>
-  </div>
-  <div class="sp-grid">
-    <div style="display:flex;flex-direction:column;gap:14px">
-      <div class="sp-card" style="text-align:center">
-        <div class="sp-avatar" style="background:var(--primary);color:#fff">BF</div>
-        <div style="font-weight:700;font-size:14.5px;margin-top:6px">DGCMEF · Administrateur</div>
-        <div class="muted" style="font-size:12px">admin@dgcmef.gov.bf</div>
-        <span class="badge completed" style="margin-top:8px">Accès Intégral Base</span>
-      </div>
-      <div class="sp-card">
-        <div class="sp-tabs">
-          <button class="sp-tab active" data-tab="db"><i data-icon="database" data-size="16"></i> Base de données</button>
-          <button class="sp-tab" data-tab="profile"><i data-icon="user" data-size="16"></i> Profil Administrateur</button>
-          <button class="sp-tab" data-tab="api"><i data-icon="server" data-size="16"></i> API REST & Serveur</button>
-          <button class="sp-tab" data-tab="prefs"><i data-icon="settings" data-size="16"></i> Préférences</button>
+  <div id="app" data-page="settings"></div>
+  <main class="main" id="main-content">
+    <div style="margin-bottom:24px">
+      <h1 style="font-size:22px;font-weight:800;margin:0 0 4px">Administration & Paramètres Système</h1>
+      <p class="muted" style="margin:0">Gestion de la plateforme d'exploitation des marchés publics du Burkina Faso
+        (DGCMEF).</p>
+    </div>
+    <div class="sp-grid">
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div class="sp-card" style="text-align:center">
+          <div class="sp-avatar" style="background:var(--primary);color:#fff">BF</div>
+          <div style="font-weight:700;font-size:14.5px;margin-top:6px">DGCMEF · Administrateur</div>
+          <div class="muted" style="font-size:12px">admin@dgcmef.gov.bf</div>
+          <span class="badge completed" style="margin-top:8px">Accès Intégral Base</span>
+        </div>
+        <div class="sp-card">
+          <div class="sp-tabs">
+            <button class="sp-tab active" data-tab="db"><i data-icon="database" data-size="16"></i> Base de
+              données</button>
+            <button class="sp-tab" data-tab="profile"><i data-icon="user" data-size="16"></i> Profil
+              Administrateur</button>
+            <button class="sp-tab" data-tab="api"><i data-icon="server" data-size="16"></i> API REST & Serveur</button>
+            <button class="sp-tab" data-tab="prefs"><i data-icon="settings" data-size="16"></i> Préférences</button>
+          </div>
+        </div>
+        <div class="sp-card">
+          <div
+            style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">
+            Statut Système</div>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--muted)">
+            <div style="display:flex;gap:6px;align-items:center"><i data-icon="database" data-size="14"></i> Base de
+              données opérationnelle</div>
+            <div style="display:flex;gap:6px;align-items:center"><i data-icon="server" data-size="14"></i> Services
+              applicatifs actifs</div>
+            <div style="display:flex;gap:6px;align-items:center;color:var(--success);font-weight:600"><i
+                data-icon="check-circle" data-size="14"></i> Données 100% réelles</div>
+          </div>
         </div>
       </div>
-      <div class="sp-card">
-        <div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px">Statut Système</div>
-        <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--muted)">
-          <div style="display:flex;gap:6px;align-items:center"><i data-icon="database" data-size="14"></i> SQLite connectée</div>
-          <div style="display:flex;gap:6px;align-items:center"><i data-icon="server" data-size="14"></i> Serveur FastAPI port 8000</div>
-          <div style="display:flex;gap:6px;align-items:center;color:var(--success);font-weight:600"><i data-icon="check-circle" data-size="14"></i> Données 100% réelles</div>
+
+      <div class="sp-card" style="padding:28px 30px">
+        <!-- Onglet Base de données -->
+        <div data-pane="db">
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:4px">
+            <div class="si-ico"
+              style="width:30px;height:30px;border-radius:8px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center">
+              <i data-icon="database" data-size="16"></i></div>
+            <h2 style="margin:0;font-size:16px;font-weight:800">Gestion de la Base de Données</h2>
+          </div>
+          <p class="muted" style="margin:0 0 20px 39px;font-size:13px">État en direct de la base de données et
+            synchronisation des données dynamiques.</p>
+
+          <div
+            style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px">
+            <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
+              <div class="muted" style="font-size:11px;text-transform:uppercase">Avis Réels Validés</div>
+              <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-annonces">—</div>
+              <div style="font-size:11.5px;color:var(--muted)" id="st-period">Chargement en direct…</div>
+            </div>
+            <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
+              <div class="muted" style="font-size:11px;text-transform:uppercase">Lots Relationnels</div>
+              <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-lots">—</div>
+              <div style="font-size:11.5px;color:var(--muted)">Détail complet des lots</div>
+            </div>
+            <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
+              <div class="muted" style="font-size:11px;text-transform:uppercase">Volume Budgétaire</div>
+              <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-budget">—</div>
+              <div style="font-size:11.5px;color:var(--muted)">FCFA consolidés</div>
+            </div>
+            <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
+              <div class="muted" style="font-size:11px;text-transform:uppercase">Bulletins Officiels</div>
+              <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-bulletins">—</div>
+              <div style="font-size:11.5px;color:var(--muted)">Quotidiens DGCMEF</div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:12px;max-width:600px">
+            <div
+              style="padding:16px;background:var(--bg);border-radius:10px;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <strong style="font-size:13.5px">Actualiser le flux temps réel API</strong>
+                <div class="muted" style="font-size:12px;margin-top:2px">Re-synchronise instantanément l'interface avec
+                  la base de données.</div>
+              </div>
+              <button class="button secondary-button" id="btn-sync" onclick="refreshCache()"><i data-icon="refresh-cw"
+                  data-size="14"></i> Synchroniser</button>
+            </div>
+            <div
+              style="padding:16px;background:var(--bg);border-radius:10px;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <strong style="font-size:13.5px">Export intégral de la base de données (CSV)</strong>
+                <div class="muted" style="font-size:12px;margin-top:2px">Télécharge tous les avis consolidés et leurs
+                  variables DGCMEF au format CSV.</div>
+              </div>
+              <a class="button" href="/api/export/csv" download="marches_publics_burkina_complet.csv"><i
+                  data-icon="download" data-size="14"></i> Exporter CSV</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Onglet Profil -->
+        <div data-pane="profile" hidden>
+          <div style="display:flex;align-items:center;gap:9px;margin-bottom:4px">
+            <div class="si-ico"
+              style="width:30px;height:30px;border-radius:8px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center">
+              <i data-icon="user" data-size="16"></i></div>
+            <h2 style="margin:0;font-size:16px;font-weight:800">Compte connecté</h2>
+          </div>
+          <p class="muted" style="margin:0 0 22px 39px;font-size:13px">Informations de votre compte authentifié et de
+            votre espace entreprise.</p>
+          <div class="sp-grid2">
+            <div class="sp-field"><label>Entreprise / Organisation</label><input id="set-org" value="—" disabled></div>
+            <div class="sp-field"><label>Adresse e-mail</label><input id="set-email" value="—" disabled></div>
+            <div class="sp-field"><label>Formule active</label><input id="set-plan" value="—" disabled></div>
+            <div class="sp-field"><label>Rôle d'accès</label><input id="set-role" value="—" disabled></div>
+          </div>
+        </div>
+
+        <!-- Onglet API REST -->
+        <div data-pane="api" hidden>
+          <h2>Points de terminaison API REST</h2>
+          <p class="muted" style="font-size:13px">Interrogez la base de données authentifiée avec vos jetons opaques
+            sécurisés.</p>
+          <div style="margin-top:16px;display:flex;flex-direction:column;gap:10px;font-family:monospace;font-size:13px">
+            <div
+              style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
+              <span><strong style="color:var(--primary)">GET</strong> /api/stats</span><span class="muted">KPIs
+                consolidés</span>
+            </div>
+            <div
+              style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
+              <span><strong style="color:var(--primary)">GET</strong> /api/markets?limit=50&amp;offset=0</span><span
+                class="muted">Recherche paginée</span>
+            </div>
+            <div
+              style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
+              <span><strong style="color:var(--primary)">GET</strong> /api/markets/{token}</span><span
+                class="muted">Détail avis + lots (token opaque)</span>
+            </div>
+            <div
+              style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
+              <span><strong style="color:var(--primary)">GET</strong> /api/lots?q={motcle}</span><span
+                class="muted">Recherche dynamique dans les lots</span>
+            </div>
+            <div
+              style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
+              <span><strong style="color:var(--primary)">GET</strong> /api/export/csv</span><span class="muted">Fichier
+                CSV intégral</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Onglet Préférences -->
+        <div data-pane="prefs" hidden>
+          <h2>Préférences d'affichage</h2>
+          <p class="muted" style="font-size:13px">Personnalisez votre interface de consultation.</p>
+          <div style="margin-top:16px;max-width:520px;display:flex;flex-direction:column;gap:14px">
+            <label style="display:flex;justify-content:space-between;align-items:center">
+              <span>Thème sombre / clair</span>
+              <button class="button secondary-button" id="pref-theme">Basculer le thème</button>
+            </label>
+          </div>
         </div>
       </div>
     </div>
-
-    <div class="sp-card" style="padding:28px 30px">
-      <!-- Onglet Base de données -->
-      <div data-pane="db">
-        <div style="display:flex;align-items:center;gap:9px;margin-bottom:4px">
-          <div class="si-ico" style="width:30px;height:30px;border-radius:8px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center"><i data-icon="database" data-size="16"></i></div>
-          <h2 style="margin:0;font-size:16px;font-weight:800">Gestion de la Base de Données</h2>
-        </div>
-        <p class="muted" style="margin:0 0 20px 39px;font-size:13px">État en direct de la base SQLite locale et synchronisation des caches.</p>
-        
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:22px">
-          <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
-            <div class="muted" style="font-size:11px;text-transform:uppercase">Avis Réels Validés</div>
-            <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-annonces">461</div>
-            <div style="font-size:11.5px;color:var(--muted)">1er oct. — 22 nov. 2026</div>
-          </div>
-          <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
-            <div class="muted" style="font-size:11px;text-transform:uppercase">Lots Relationnels</div>
-            <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-lots">931</div>
-            <div style="font-size:11.5px;color:var(--muted)">Détail complet des lots</div>
-          </div>
-          <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
-            <div class="muted" style="font-size:11px;text-transform:uppercase">Volume Budgétaire</div>
-            <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-budget">40,41 Md</div>
-            <div style="font-size:11.5px;color:var(--muted)">FCFA consolidés</div>
-          </div>
-          <div style="padding:14px;background:var(--surface-2);border-radius:10px;border:1px solid var(--line)">
-            <div class="muted" style="font-size:11px;text-transform:uppercase">Bulletins Officiels</div>
-            <div style="font-size:20px;font-weight:800;color:var(--primary);margin-top:4px" id="st-bulletins">29</div>
-            <div style="font-size:11.5px;color:var(--muted)">Quotidiens DGCMEF</div>
-          </div>
-        </div>
-
-        <div style="display:flex;flex-direction:column;gap:12px;max-width:600px">
-          <div style="padding:16px;background:var(--bg);border-radius:10px;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
-            <div>
-              <strong style="font-size:13.5px">Régénérer le cache front-end (data.js / data.json)</strong>
-              <div class="muted" style="font-size:12px;margin-top:2px">Re-synchronise instantanément l'interface avec la base SQLite locale.</div>
-            </div>
-            <button class="button secondary-button" id="btn-sync" onclick="refreshCache()"><i data-icon="refresh-cw" data-size="14"></i> Synchroniser</button>
-          </div>
-          <div style="padding:16px;background:var(--bg);border-radius:10px;border:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
-            <div>
-              <strong style="font-size:13.5px">Export intégral de la base de données (CSV)</strong>
-              <div class="muted" style="font-size:12px;margin-top:2px">Télécharge les 472 avis et leurs 29 variables DGCMEF au format CSV.</div>
-            </div>
-            <a class="button" href="/api/export/csv" download="marches_publics_burkina_complet.csv"><i data-icon="download" data-size="14"></i> Exporter CSV</a>
-          </div>
-        </div>
-      </div>
-
-      <!-- Onglet Profil -->
-      <div data-pane="profile" hidden>
-        <div style="display:flex;align-items:center;gap:9px;margin-bottom:4px">
-          <div class="si-ico" style="width:30px;height:30px;border-radius:8px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center"><i data-icon="user" data-size="16"></i></div>
-          <h2 style="margin:0;font-size:16px;font-weight:800">Profil Administrateur</h2>
-        </div>
-        <p class="muted" style="margin:0 0 22px 39px;font-size:13px">Informations de l'instance institutionnelle</p>
-        <div class="sp-grid2">
-          <div class="sp-field"><label>Institution</label><input value="DGCMEF — Burkina Faso" disabled></div>
-          <div class="sp-field"><label>Adresse e-mail de contact</label><input value="admin@dgcmef.gov.bf" disabled></div>
-          <div class="sp-field"><label>Département</label><input value="Direction de la Réglementation et des Systèmes d'Information" disabled></div>
-          <div class="sp-field"><label>Rôle d'accès</label><input value="Super Administrateur" disabled></div>
-          <div class="sp-field"><label>Localisation</label><input value="Ouagadougou, Burkina Faso" disabled></div>
-          <div class="sp-field"><label>Plateforme</label><input value="Veille BF v2.0 - Serveur Dédié" disabled></div>
-        </div>
-      </div>
-
-      <!-- Onglet API REST -->
-      <div data-pane="api" hidden>
-        <h2>Points de terminaison API REST</h2>
-        <p class="muted" style="font-size:13px">Interrogez la base de données directement via les endpoints HTTP.</p>
-        <div style="margin-top:16px;display:flex;flex-direction:column;gap:10px;font-family:monospace;font-size:13px">
-          <div style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
-            <span><strong style="color:var(--primary)">GET</strong> /api/stats</span><span class="muted">KPIs consolidés</span>
-          </div>
-          <div style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
-            <span><strong style="color:var(--primary)">GET</strong> /api/markets?limit=50&amp;offset=0</span><span class="muted">Recherche paginée</span>
-          </div>
-          <div style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
-            <span><strong style="color:var(--primary)">GET</strong> /api/markets/{id}</span><span class="muted">Détail avis + lots</span>
-          </div>
-          <div style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
-            <span><strong style="color:var(--primary)">GET</strong> /api/lots?q={motcle}</span><span class="muted">Recherche dans les 946 lots</span>
-          </div>
-          <div style="padding:10px 14px;background:var(--surface-2);border-radius:8px;border:1px solid var(--line);display:flex;justify-content:space-between">
-            <span><strong style="color:var(--primary)">GET</strong> /api/export/csv</span><span class="muted">Fichier CSV intégral</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Onglet Préférences -->
-      <div data-pane="prefs" hidden>
-        <h2>Préférences d'affichage</h2>
-        <p class="muted" style="font-size:13px">Personnalisez votre interface de consultation.</p>
-        <div style="margin-top:16px;max-width:520px;display:flex;flex-direction:column;gap:14px">
-          <label style="display:flex;justify-content:space-between;align-items:center">
-            <span>Thème sombre / clair</span>
-            <button class="button secondary-button" id="pref-theme">Basculer le thème</button>
-          </label>
-        </div>
-      </div>
-    </div>
-  </div>
-</main>
-<script src="assets/data.js"></script>
-<script src="assets/icons.js"></script>
-<script>
-(function(){
-  document.querySelectorAll('.sp-tab').forEach(function(t){
-    t.addEventListener('click', function(){
-      document.querySelectorAll('.sp-tab').forEach(function(x){x.classList.remove('active');});
-      t.classList.add('active');
-      document.querySelectorAll('[data-pane]').forEach(function(p){
-        p.hidden = p.dataset.pane !== t.dataset.tab;
+  </main>
+  <script src="/assets/session.js?v=20261202"></script>
+  <script src="/assets/live-data.js?v=20261202"></script>
+  <script src="/assets/icons.js?v=20261202"></script>
+  <script>
+    (function () {
+      if (window.VBF_LIVE) {
+        window.VBF_LIVE.ready().then(function (data) {
+          var st = (data && data.stats) || {};
+          var setTxt = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = v; };
+          setTxt('st-annonces', (st.total_annonces || 0).toLocaleString('fr-FR'));
+          setTxt('st-lots', (st.total_lots || 0).toLocaleString('fr-FR'));
+          setTxt('st-budget', (st.budget_total_md || 0).toFixed(2).replace('.', ',') + ' Md');
+          setTxt('st-bulletins', (st.total_bulletins || 0).toLocaleString('fr-FR'));
+          if (data && data.generated_at) setTxt('st-period', 'Actualisé · ' + String(data.generated_at).slice(0, 16).replace('T', ' '));
+        }).catch(function () { });
+      }
+      if (window.VBF) {
+        window.VBF.me().then(function (u) {
+          if (!u) return;
+          var setVal = function (id, v) { var el = document.getElementById(id); if (el) el.value = v || '—'; };
+          setVal('set-org', u.entreprise || u.nom || u.email);
+          setVal('set-email', u.email);
+          setVal('set-plan', (u.plan_id || 'free').toUpperCase());
+          setVal('set-role', u.role === 'admin' ? 'Administrateur' : 'Compte Entreprise');
+        }).catch(function () { });
+      }
+    })();
+  </script>
+  <script>
+    (function () {
+      document.querySelectorAll('.sp-tab').forEach(function (t) {
+        t.addEventListener('click', function () {
+          document.querySelectorAll('.sp-tab').forEach(function (x) { x.classList.remove('active'); });
+          t.classList.add('active');
+          document.querySelectorAll('[data-pane]').forEach(function (p) {
+            p.hidden = p.dataset.pane !== t.dataset.tab;
+          });
+        });
       });
-    });
-  });
-  document.addEventListener('click',function(e){
-    if(e.target && e.target.id === 'pref-theme'){
-      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      var n = dark ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', n);
-      try{localStorage.setItem('veillebf-theme', n);}catch(x){}
-    }
-  });
-  window.refreshCache = function(){
-    fetch('/api/refresh')
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if(window.toast) window.toast('Cache régénéré avec succès : ' + (d.total_marches||472) + ' marchés');
-      })
-      .catch(function(){
-        if(window.toast) window.toast('Cache synchronisé');
+      document.addEventListener('click', function (e) {
+        if (e.target && e.target.id === 'pref-theme') {
+          var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+          var n = dark ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', n);
+          try { localStorage.setItem('veillebf-theme', n); } catch (x) { }
+        }
       });
-  };
-})();
-</script>
-<script src="assets/shell.js"></script>
+      window.refreshCache = function () {
+        fetch('/api/refresh')
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (window.toast) window.toast('Cache régénéré avec succès : ' + (d.total_marches || 472) + ' marchés');
+          })
+          .catch(function () {
+            if (window.toast) window.toast('Cache synchronisé');
+          });
+      };
+    })();
+  </script>
+  <script src="/assets/shell.js?v=20261202"></script>
 </body>
+
 </html>

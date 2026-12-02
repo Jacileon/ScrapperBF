@@ -3,37 +3,51 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Paiement · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
+<title>Paiement sécurisé · VEILLE BF</title>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+<link rel="stylesheet" href="/assets/saas.css?v=20261202">
+<script src="https://leekpay.fr/js/leekpay.js"></script>
 </head>
 <body>
 <header class="pub-topbar">
-  <a class="brand" href="pricing.html"><img src="assets/logo.svg" alt=""><span>VEILLE BF<small>Finaliser l'abonnement</small></span></a>
-  <nav><a class="button ghost" href="pricing.html">Changer d'offre</a></nav>
+  <a class="brand" href="/accueil"><img src="/assets/logo.svg" alt=""><span>VEILLE BF<small>Finaliser l'abonnement</small></span></a>
+  <nav><a class="button ghost" href="/tarifs">Changer d'offre</a></nav>
 </header>
 
 <div class="checkout-wrap">
   <div class="checkout-box">
-    <h2>Paiement Mobile Money</h2>
+    <h2>Paiement Mobile Money & Carte</h2>
     <div class="alert error" data-error hidden></div>
 
     <div id="pay-form">
-      <p class="muted" style="margin-top:0">Choisissez votre moyen de paiement puis validez. Vous recevrez une demande de confirmation sur votre téléphone.</p>
-      <label class="field label" style="font-weight:600;font-size:13px">Opérateur</label>
+      <p class="muted" style="margin-top:0">Choisissez votre moyen de paiement puis validez. Vous serez redirigé vers l'interface sécurisée LeekPay pour finaliser la transaction.</p>
+      <label class="field label" style="font-weight:600;font-size:13px">Opérateur / Moyen de paiement</label>
       <div class="op-grid" id="op-grid">
         <div class="op-card sel" data-op="orange">Orange Money</div>
         <div class="op-card" data-op="moov">Moov Money</div>
-        <div class="op-card" data-op="carte">Carte</div>
+        <div class="op-card" data-op="wave">Wave</div>
+        <div class="op-card" data-op="carte">Carte bancaire</div>
       </div>
       <div class="field" style="margin-top:14px">
-        <label for="tel">Numéro de téléphone</label>
-        <input id="tel" name="tel" type="tel" placeholder="70 00 00 00">
+        <label for="tel">Numéro de téléphone (optionnel)</label>
+        <input id="tel" name="tel" type="tel" placeholder="Ex: 70 00 00 00 ou +226 ...">
       </div>
       <button class="button full lg" id="pay-btn" style="margin-top:18px">Payer <span id="pay-amount"></span></button>
-      <p class="muted" style="font-size:11px;text-align:center;margin-top:10px" id="provider-note"></p>
+      <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;color:#64748b;font-size:12px">
+        <i data-icon="lock" data-size="14"></i>
+        <span>Paiement sécurisé chiffré par <strong>LeekPay</strong></span>
+      </div>
+      <p class="muted" style="font-size:11px;text-align:center;margin-top:6px" id="provider-note"></p>
+    </div>
+
+    <!-- Écran d'attente / Vérification -->
+    <div id="verifying" hidden style="text-align:center;padding:24px 0">
+      <div class="vbf-gate-ico" style="margin:6px auto 14px"><span class="spin" style="display:inline-block;width:32px;height:32px;border:3px solid #cbd5e1;border-top-color:#0284c7;border-radius:50%"></span></div>
+      <h3 style="margin:0 0 8px">Vérification du paiement en cours…</h3>
+      <p class="muted" style="font-size:13px" id="verif-msg">Nous confirmons la transaction auprès de LeekPay. Veuillez patienter.</p>
+      <button class="button ghost" id="recheck-btn" style="margin-top:14px" hidden>Vérifier à nouveau</button>
     </div>
 
     <!-- Écran de simulation (sandbox) -->
@@ -50,7 +64,7 @@
     <!-- Écran d'activation manuelle -->
     <div id="manual" hidden>
       <div class="alert success"><span id="manual-instr"></span></div>
-      <a class="button full" href="account.html">Voir mon compte</a>
+      <a class="button full" href="/compte">Voir mon compte</a>
     </div>
 
     <!-- Succès -->
@@ -58,7 +72,7 @@
       <div class="vbf-gate-ico" style="margin:6px auto 14px"><i data-icon="check" data-size="28"></i></div>
       <h2 style="margin:0 0 6px">Abonnement activé 🎉</h2>
       <p class="muted">Votre offre <strong id="succ-plan"></strong> est maintenant active.</p>
-      <a class="button lg" href="dashboard.html" style="margin-top:10px">Accéder à mon espace</a>
+      <a class="button lg" href="/tableau-de-bord" style="margin-top:10px">Accéder à mon espace</a>
     </div>
   </div>
 
@@ -67,22 +81,24 @@
     <div class="summary-row"><span>Offre</span><strong id="sum-plan">—</strong></div>
     <div class="summary-row"><span>Cycle</span><span id="sum-cycle">—</span></div>
     <div class="summary-row total"><span>Total</span><span id="sum-total">—</span></div>
-    <p class="muted" style="font-size:12px;margin-top:14px">Annulable à tout moment. Aucun prélèvement automatique sans votre accord.</p>
+    <p class="muted" style="font-size:12px;margin-top:14px">Annulable à tout moment. Paiement sécurisé opéré par la plateforme LeekPay.</p>
   </div>
 </div>
 
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
+<script src="/assets/icons.js?v=20261202"></script>
+<script src="/assets/session.js?v=20261202"></script>
 <script>
 (function(){
   function qp(k){ try{ return new URLSearchParams(location.search).get(k); }catch(e){ return null; } }
   var planId = (qp('plan')||'pro').toLowerCase();
   var cycle = (qp('cycle')||'mensuel').toLowerCase();
+  var statutParam = qp('statut');
+  var refParam = qp('ref');
   var operateur = 'orange';
-  var reference = null;
-  var state = {plan:null};
+  var reference = refParam || null;
+  var state = {plan:null, provider:null, publicKey:null};
 
-  function show(id){ ['pay-form','simulate','manual','success'].forEach(function(x){ document.getElementById(x).hidden = (x!==id); }); }
+  function show(id){ ['pay-form','verifying','simulate','manual','success'].forEach(function(x){ var el=document.getElementById(x); if(el) el.hidden = (x!==id); }); }
   function err(m){ var b=document.querySelector('[data-error]'); b.textContent=m; b.hidden=false; }
 
   // Opérateur
@@ -92,23 +108,64 @@
     this.querySelectorAll('.op-card').forEach(function(x){ x.classList.toggle('sel', x===c); });
   });
 
+  // Vérification de retour paiement
+  function checkPaymentStatus(ref){
+    show('verifying');
+    window.VBF.api('/api/billing/verify', {body:{reference: ref}}).then(function(d){
+      if (d.statut === 'paye'){
+        document.getElementById('succ-plan').textContent = (state.plan ? state.plan.nom : d.plan_id || 'Pro');
+        show('success');
+        window.renderIcons && window.renderIcons(document.getElementById('success'));
+      } else if (d.statut === 'pending'){
+        document.getElementById('verif-msg').textContent = "Paiement en cours de validation par votre opérateur Mobile Money. Si vous avez validé le paiement sur votre téléphone, cliquez ci-dessous.";
+        document.getElementById('recheck-btn').hidden = false;
+      } else {
+        err("Le paiement n'a pas pu être validé ou a expiré. Vous pouvez réessayer.");
+        show('pay-form');
+      }
+    }).catch(function(e){
+      err("Erreur lors de la vérification du paiement.");
+      show('pay-form');
+    });
+  }
+
+  document.getElementById('recheck-btn').addEventListener('click', function(){
+    if (reference) checkPaymentStatus(reference);
+  });
+
   function startPayment(){
     document.querySelector('[data-error]').hidden = true;
-    var btn=document.getElementById('pay-btn'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> Traitement…';
+    var btn=document.getElementById('pay-btn'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> Initialisation…';
     window.VBF.api('/api/billing/subscribe', {body:{
       plan_id:planId, cycle:cycle, operateur:operateur, telephone:(document.getElementById('tel').value||'').trim()
     }}).then(function(d){
-      reference=d.reference;
-      if (d.mode==='simulate'){
-        document.getElementById('sim-instr').textContent=d.instructions;
+      reference = d.reference;
+      if (d.mode === 'simulate'){
+        document.getElementById('sim-instr').textContent = d.instructions;
         show('simulate');
-      } else if (d.mode==='manual'){
-        document.getElementById('manual-instr').textContent=d.instructions;
+      } else if (d.mode === 'manual'){
+        document.getElementById('manual-instr').textContent = d.instructions;
         show('manual');
-      } else if (d.mode==='redirect' && d.checkout_url){
-        location.href=d.checkout_url;
+      } else if (d.mode === 'redirect' && d.checkout_url){
+        btn.innerHTML = '<span class="spin"></span> Redirection LeekPay…';
+        // Si LeekPay JS SDK est disponible, on peut tenter le checkout direct ou rediriger
+        if (window.LeekPay && d.extra && d.extra.public_key && typeof window.LeekPay.checkout === 'function'){
+          try {
+            window.LeekPay.checkout({
+              amount: d.montant_fcfa,
+              currency: 'XOF',
+              apiKey: d.extra.public_key,
+              onSuccess: function(){ checkPaymentStatus(d.reference); },
+              onClose: function(){ btn.disabled=false; btn.textContent='Payer '+(document.getElementById('pay-amount').textContent||''); }
+            });
+            return;
+          } catch(errCheckout){
+            // Fallback vers redirection classique
+          }
+        }
+        location.href = d.checkout_url;
       } else {
-        err("Réponse de paiement inattendue.");
+        err("Réponse inattendue du fournisseur de paiement.");
         btn.disabled=false; btn.textContent='Réessayer';
       }
     }).catch(function(e){
@@ -122,9 +179,11 @@
     window.VBF.api('/api/billing/confirm', {body:{reference:reference, succes:ok}}).then(function(d){
       if (d.statut==='paye'){
         document.getElementById('succ-plan').textContent=(state.plan?state.plan.nom:d.plan_id);
-        show('success'); window.renderIcons(document.getElementById('success'));
-      } else { err("Paiement simulé échoué. Vous pouvez réessayer."); show('pay-form');
-        var b=document.getElementById('pay-btn'); b.disabled=false; b.innerHTML='Payer <span id="pay-amount"></span>'; fillAmount(); }
+        show('success'); window.renderIcons && window.renderIcons(document.getElementById('success'));
+      } else {
+        err("Paiement simulé échoué. Vous pouvez réessayer."); show('pay-form');
+        var b=document.getElementById('pay-btn'); b.disabled=false; b.innerHTML='Payer <span id="pay-amount"></span>'; fillAmount();
+      }
     }).catch(function(){ err("Erreur lors de la confirmation."); });
   }
   document.getElementById('sim-ok').addEventListener('click', function(){ confirmSim(true); });
@@ -141,13 +200,27 @@
 
   // Garde d'accès + chargement
   window.VBF.me().then(function(u){
-    if(!u){ location.href='login.html?next='+encodeURIComponent('checkout.html?plan='+planId+'&cycle='+cycle); return; }
+    if(!u){ location.href='/connexion?next='+encodeURIComponent('/paiement?plan='+planId+'&cycle='+cycle); return; }
     return window.VBF.api('/api/billing/plans').then(function(d){
+      state.provider = d.provider;
+      state.publicKey = d.public_key;
       state.plan = d.plans.filter(function(p){ return p.id===planId; })[0];
-      document.getElementById('provider-note').textContent =
-        d.provider==='sandbox' ? 'Environnement de démonstration — aucun paiement réel.' : '';
-      if(!state.plan || planId==='gratuit'){ location.href='pricing.html'; return; }
+      
+      var note = document.getElementById('provider-note');
+      if (note){
+        if (d.provider === 'sandbox') note.textContent = 'Environnement de démonstration — aucun prélèvement réel.';
+        else if (d.provider === 'leekpay') note.textContent = 'Intégration officielle LeekPay — Orange Money, Moov Money, Wave, Carte bancaire.';
+      }
+      
+      if(!state.plan || planId==='gratuit'){ location.href='/tarifs'; return; }
       fillAmount();
+
+      // Retour depuis LeekPay (ex: ?statut=succes&ref=VBF-...)
+      if (statutParam === 'succes' && refParam){
+        checkPaymentStatus(refParam);
+      } else if (statutParam === 'annule'){
+        err("Vous avez annulé la procédure de paiement. Vous pouvez sélectionner une autre méthode ou réessayer.");
+      }
     });
   });
 

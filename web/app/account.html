@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mon compte · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
-<link rel="stylesheet" href="assets/saas.css">
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+<link rel="stylesheet" href="/assets/saas.css?v=20261202">
 </head>
 <body>
 <div id="app" data-page="account"></div>
@@ -22,7 +22,7 @@
           <div style="font-size:22px;font-weight:800" id="acct-plan-name">—</div>
           <div class="muted" id="acct-plan-sub" style="font-size:13px"></div>
         </div>
-        <a class="button" id="acct-upgrade" href="pricing.html">Changer d'offre</a>
+        <a class="button" id="acct-upgrade" href="/tarifs">Changer d'offre</a>
       </div>
       <div class="muted" id="acct-sub-info" style="font-size:12.5px;margin-top:12px"></div>
     </div>
@@ -45,15 +45,15 @@
   <div class="app-footer"><span>Données publiques DGCMEF (Burkina Faso).</span><span>© 2026 Veille BF</span></div>
 </main>
 
-<script src="assets/data.js"></script>
-<script src="assets/icons.js"></script>
-<script src="assets/session.js"></script>
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/live-data.js?v=20261202"></script>
+<script src="/assets/icons.js?v=20261202"></script>
 <script>
 (function(){
   function pill(s){ return '<span class="status-pill '+s+'">'+({paye:'Payé',pending:'En attente',echec:'Échec'}[s]||s)+'</span>'; }
 
   window.VBF.me().then(function(u){
-    if(!u){ location.href='login.html?next=account.html'; return; }
+    if(!u){ location.href='/connexion?next=/compte'; return; }
     document.getElementById('acct-plan-name').textContent = u.plan.nom;
     document.getElementById('acct-plan-sub').textContent =
       u.plan.id==='gratuit' ? 'Passez à Pro pour débloquer alertes, exports et résultats.'
@@ -86,7 +86,7 @@
       box.innerHTML = d.cles.length ? d.cles.map(function(k){
         return '<div class="key-row"><div><code>'+k.prefixe+'…</code> '+(k.label?('· '+k.label):'')
           +'<div class="muted" style="font-size:11px">créée le '+(k.cree_le||'').slice(0,10)+'</div></div>'
-          +'<button class="button ghost" data-revoke="'+k.id+'" style="min-height:32px;padding:4px 10px">Révoquer</button></div>';
+          +'<button class="button ghost" data-revoke="'+(k.tok||'')+'" style="min-height:32px;padding:4px 10px">Révoquer</button></div>';
       }).join('') : '<p class="muted" style="font-size:13px">Aucune clé. Générez-en une pour utiliser l\'API.</p>';
       box.querySelectorAll('[data-revoke]').forEach(function(b){
         b.addEventListener('click', function(){
@@ -107,6 +107,6 @@
   window.renderIcons && window.renderIcons();
 })();
 </script>
-<script src="assets/shell.js"></script>
+<script src="/assets/shell.js?v=20261202"></script>
 </body>
 </html>

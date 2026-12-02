@@ -79,6 +79,14 @@ def run_all(source_dir: str = "telechargements_pdf", out_dir: str = "output_bull
              succes, ignores, erreurs, total)
     log.info("=========================================================")
 
+    # Exécution automatique du patch de vérification et consolidation financière
+    try:
+        from scripts.patch_and_verify_bulletins import main as run_patch
+        log.info("[POST-PROCESS] Exécution du patch de vérification et consolidation des bulletins...")
+        run_patch()
+    except Exception as e:
+        log.error("[POST-PROCESS] Erreur lors du patch post-traitement : %s", e)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Exécuteur global du pipeline de lecture des PDFs DGCMEF")

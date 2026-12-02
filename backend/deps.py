@@ -17,7 +17,7 @@ from fastapi import Depends, HTTPException, Request, status
 from backend.config import SESSION_COOKIE
 from backend.db import get_db
 from backend.plans import get_quota, has_feature, plan_at_least
-from backend.security import decode_token, hash_api_key
+from backend.security import decode_opaque_id, decode_token, hash_api_key
 
 
 def _row_to_user(row) -> dict:
@@ -199,3 +199,22 @@ def consume_quota(user: Optional[dict], quota_key: str, counter_col: str) -> Non
             conn.close()
         except Exception:
             pass
+
+
+# --------------------------------------------------------------------------- #
+# Résolution stricte des jetons opaques (anti-énumération URL)
+# --------------------------------------------------------------------------- #
+def resolve_opaque_str(ref: str, kind: str, detail: str = "Ressource introuvable.") -> str:
+    """Exige un jeton opaque valide du type demandé (rejette tout ID brut/incrémental)."""
+    val = decode_opaque_id(ref, expected_kind=kind)
+    if not val:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    return val
+
+
+def resolve_opaque_user_int(ref: str, kind: str, owner_id: int | None, detail: str = "Ressource introuvable.") -> int:
+    """Décode un identifiant entier scopé au propriétaire depuis son jeton opaque."""
+    val = decode_opaque_id(ref, expected_kind=kind, owner_id=owner_id)
+    if not val or not val.isdigit():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    return int(val)

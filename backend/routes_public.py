@@ -16,11 +16,13 @@ import re
 import unicodedata
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 
 from backend import intelligence
 from backend import notifications as notif
 from backend.db import get_db
+from backend.deps import get_current_user_optional
+from backend.security import encode_opaque_id
 
 router = APIRouter(tags=["public"])
 
@@ -66,7 +68,9 @@ def _page(title: str, desc: str, body: str) -> str:
 
 
 @router.get("/secteur/{slug}", response_class=HTMLResponse)
-def secteur_page(slug: str):
+def secteur_page(slug: str, request: Request):
+    if not get_current_user_optional(request):
+        return RedirectResponse(url="/connexion", status_code=302)
     conn = get_db()
     try:
         secteurs = [r[0] for r in conn.execute(
@@ -84,7 +88,7 @@ def secteur_page(slug: str):
         conn.close()
 
     cards = "".join(
-        f"<div class=mk><h3><a href=/market.html?id={_esc(r['id'])}>{_esc(r['objet_marche'])}</a></h3>"
+        f"<div class=mk><h3><a href=/fiche?t={encode_opaque_id('mkt', r['id'])}>{_esc(r['objet_marche'])}</a></h3>"
         f"<div class=m>{_esc(r['autorite_contractante'])} · Dépôt : {_esc(r['date_limite_depot'] or 'n.c.')} · "
         f"{_fcfa(r['budget_previsionnel_fcfa'])}</div></div>"
         for r in rows
@@ -98,7 +102,9 @@ def secteur_page(slug: str):
 
 
 @router.get("/barometre", response_class=HTMLResponse)
-def barometre_page():
+def barometre_page(request: Request):
+    if not get_current_user_optional(request):
+        return RedirectResponse(url="/connexion", status_code=302)
     conn = get_db()
     try:
         t = intelligence.tendances(conn)

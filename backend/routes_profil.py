@@ -17,8 +17,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import get_current_user_optional, require_user
+from backend.deps import require_user, resolve_opaque_str
 from backend.scoring import score_marche
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api", tags=["profil"])
 
@@ -233,15 +234,15 @@ def put_profil(body: ProfilIn, user: dict = Depends(require_user)):
 # --------------------------------------------------------------------------- #
 # Scoring « Mes chances »
 # --------------------------------------------------------------------------- #
-@router.get("/scoring/{avis_id}")
-def get_scoring(avis_id: str, request: Request):
-    user = get_current_user_optional(request)
+@router.get("/scoring/{avis_ref}")
+def get_scoring(avis_ref: str, user: dict = Depends(require_user)):
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Marché introuvable.")
     conn = get_db()
     try:
         avis = conn.execute("SELECT * FROM annonces_avis WHERE id = ?", (avis_id,)).fetchone()
         if not avis:
             raise HTTPException(status_code=404, detail="Marché introuvable.")
-        profil = _load_profil(conn, user["id"]) if user else None
+        profil = _load_profil(conn, user["id"])
         return score_marche(conn, dict(avis), profil)
     finally:
         conn.close()
@@ -297,6 +298,7 @@ def fil_personnalise(user: dict = Depends(require_user)):
         out = []
         for r in rows:
             d = dict(r)
+            d["tok"] = encode_opaque_id("mkt", d["id"])
             dl = _days_left(d["date_limite"])
             d["jours_restants"] = dl
             if dl is None or dl >= 0:
@@ -323,15 +325,40 @@ def mes_stats(user: dict = Depends(require_user)):
         ).fetchall()}
         deposes = (dstats.get("depose", 0) + dstats.get("gagne", 0) + dstats.get("perdu", 0))
         gagnes = dstats.get("gagne", 0)
+        en_cours = dstats.get("a_preparer", 0) + dstats.get("en_cours", 0) + dstats.get("pret", 0)
         taux = round(100.0 * gagnes / deposes) if deposes else None
+
+        # Prochaines échéances parmi les marchés suivis
+        suivis_rows = conn.execute(
+            """SELECT a.id, a.objet_marche AS objet, a.autorite_contractante AS autorite,
+                      a.date_limite_depot AS date_limite
+               FROM suivis s
+               JOIN annonces_avis a ON a.id = s.avis_id
+               WHERE s.user_id = ?
+               ORDER BY s.cree_le DESC LIMIT 50""",
+            (uid,),
+        ).fetchall()
+        echeances = []
+        for sr in suivis_rows:
+            sd = dict(sr)
+            raw_id = sd.pop("id", None)
+            sd["tok"] = encode_opaque_id("mkt", raw_id) if raw_id else None
+            dl = _days_left(sd.get("date_limite"))
+            if dl is not None and dl >= 0:
+                sd["jours_restants"] = dl
+                echeances.append(sd)
+        echeances.sort(key=lambda x: x["jours_restants"])
+
         return {
             "suivis": suivis,
             "radar": radar,
             "notifications_non_lues": non_lus,
             "dossiers": dstats,
+            "dossiers_en_cours": en_cours,
             "soumissions": deposes,
             "gagnes": gagnes,
             "taux_reussite": taux,
+            "prochaines_echeances": echeances[:4],
         }
     finally:
         conn.close()

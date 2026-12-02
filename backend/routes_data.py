@@ -20,7 +20,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from backend.db import get_db
 from backend.deps import (consume_quota, get_current_user_optional,
-                          require_feature)
+                          require_feature, require_user, resolve_opaque_str)
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api", tags=["data"])
 
@@ -30,6 +31,7 @@ router = APIRouter(prefix="/api", tags=["data"])
 # --------------------------------------------------------------------------- #
 @router.get("/stats")
 def get_stats():
+    """Statistiques publiques agrégées en temps réel pour la vitrine (sans exposer d'IDs internes)."""
     conn = get_db()
     c = conn.cursor()
     c.execute("SELECT COUNT(*), SUM(COALESCE(budget_previsionnel_fcfa, 0)) FROM annonces_avis")
@@ -39,6 +41,11 @@ def get_stats():
     tot_lots = c.fetchone()[0]
     c.execute("SELECT COUNT(DISTINCT numero_bulletin) FROM annonces_avis")
     tot_bulletins = c.fetchone()[0]
+    try:
+        tot_res = c.execute("SELECT COUNT(*) FROM resultats_marches").fetchone()[0]
+        tot_ent = c.execute("SELECT COUNT(*) FROM entreprises").fetchone()[0]
+    except Exception:
+        tot_res, tot_ent = 0, 0
     c.execute(
         """SELECT COALESCE(categorie_marche, 'Autre'), COUNT(*), SUM(COALESCE(budget_previsionnel_fcfa, 0))
            FROM annonces_avis GROUP BY 1 ORDER BY 2 DESC"""
@@ -51,6 +58,26 @@ def get_stats():
     sectors = [{"sector": r[0], "count": r[1], "budget_fcfa": r[2]} for r in c.fetchall()]
     c.execute("SELECT COALESCE(type_procedure, 'Autre'), COUNT(*) FROM annonces_avis GROUP BY 1 ORDER BY 2 DESC")
     types_proc = [{"type": r[0], "count": r[1]} for r in c.fetchall()]
+
+    feat = c.execute("""
+        SELECT id, autorite_contractante, objet_marche, budget_previsionnel_fcfa,
+               date_limite_depot, secteur_activite, date_parution
+        FROM annonces_avis
+        WHERE budget_previsionnel_fcfa IS NOT NULL AND budget_previsionnel_fcfa > 0
+          AND objet_marche IS NOT NULL
+        ORDER BY rowid DESC LIMIT 1
+    """).fetchone()
+    featured = None
+    if feat:
+        featured = {
+            "tok": encode_opaque_id("mkt", feat["id"]),
+            "authority": feat["autorite_contractante"],
+            "objet": feat["objet_marche"],
+            "budget_fcfa": feat["budget_previsionnel_fcfa"],
+            "date_limite": feat["date_limite_depot"],
+            "secteur": feat["secteur_activite"],
+            "date_parution": feat["date_parution"],
+        }
     conn.close()
     return {
         "total_annonces": tot_annonces,
@@ -58,15 +85,54 @@ def get_stats():
         "budget_formate": f"{round(tot_budget / 1e9, 2)} Md FCFA".replace(".", ","),
         "total_lots": tot_lots,
         "total_bulletins": tot_bulletins,
+        "total_resultats": tot_res,
+        "total_entreprises": tot_ent,
         "categories": categories,
         "sectors": sectors,
         "types_procedures": types_proc,
+        "featured": featured,
     }
+
+
+_BOOTSTRAP_CACHE = {"ts": 0.0, "mtime": 0.0, "json_bytes": None, "lock": None}
+_BOOTSTRAP_TTL = 120.0
+
+
+def _ensure_bootstrap_lock():
+    import threading
+    if _BOOTSTRAP_CACHE["lock"] is None:
+        _BOOTSTRAP_CACHE["lock"] = threading.Lock()
+    return _BOOTSTRAP_CACHE["lock"]
+
+
+def _build_bootstrap_bytes():
+    import json
+    import time
+    from backend.config import DB_PATH
+    from export_db_to_front import build_bootstrap_payload
+
+    with _ensure_bootstrap_lock():
+        now = time.time()
+        cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
+        jb = _BOOTSTRAP_CACHE["json_bytes"]
+        if jb is None or cur_mtime != _BOOTSTRAP_CACHE["mtime"] or (now - _BOOTSTRAP_CACHE["ts"]) >= _BOOTSTRAP_TTL:
+            payload = build_bootstrap_payload(DB_PATH)
+            jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            _BOOTSTRAP_CACHE["json_bytes"] = jb
+            _BOOTSTRAP_CACHE["mtime"] = cur_mtime
+            _BOOTSTRAP_CACHE["ts"] = now
+        return jb
+
+
+@router.get("/data/bootstrap")
+def get_bootstrap_data(user: dict = Depends(require_user)):
+    """Payload complet dynamique (marchés, communiqués, autorités, stats) généré depuis la base."""
+    return Response(content=_build_bootstrap_bytes(), media_type="application/json")
 
 
 @router.get("/markets")
 def list_markets(
-    request: Request,
+    user: dict = Depends(require_user),
     q: Optional[str] = Query(None),
     categorie: Optional[str] = Query(None),
     sector: Optional[str] = Query(None),
@@ -76,9 +142,7 @@ def list_markets(
     limit: int = Query(50, ge=1, le=500),
     offset: int = Query(0, ge=0),
 ):
-    user = get_current_user_optional(request)
-    # Une recherche filtrée (présence de q) décompte le quota Gratuit
-    if user and q:
+    if q:
         consume_quota(user, "recherches_par_jour", "compteur_recherches")
 
     conn = get_db()
@@ -111,16 +175,20 @@ def list_markets(
     """
     params.extend([limit, offset])
     c.execute(query, params)
-    rows = [dict(r) for r in c.fetchall()]
+    rows = []
+    for r in c.fetchall():
+        d = dict(r)
+        d["tok"] = encode_opaque_id("mkt", d.pop("id"))
+        d["auth_tok"] = encode_opaque_id("aut", d.get("autorite_contractante") or "Autorité publique")
+        rows.append(d)
     conn.close()
     return {"total": total, "limit": limit, "offset": offset, "results": rows}
 
 
-@router.get("/markets/{market_id}")
-def get_market(market_id: str, request: Request):
-    user = get_current_user_optional(request)
-    if user:
-        consume_quota(user, "fiches_par_jour", "compteur_fiches")
+@router.get("/markets/{market_ref}")
+def get_market(market_ref: str, user: dict = Depends(require_user)):
+    market_id = resolve_opaque_str(market_ref, "mkt", "Marché non trouvé")
+    consume_quota(user, "fiches_par_jour", "compteur_fiches")
     conn = get_db()
     c = conn.cursor()
     row = c.execute("SELECT * FROM annonces_avis WHERE id = ?", (market_id,)).fetchone()
@@ -128,20 +196,28 @@ def get_market(market_id: str, request: Request):
         conn.close()
         raise HTTPException(status_code=404, detail="Marché non trouvé")
     market_data = dict(row)
+    market_data.pop("id", None)
+    market_data["tok"] = encode_opaque_id("mkt", market_id)
+    market_data["auth_tok"] = encode_opaque_id("aut", market_data.get("autorite_contractante") or "Autorité publique")
     c.execute("SELECT numero_lot, titre, description, montant_fcfa, caution_fcfa FROM detail_lots WHERE annonce_id = ?", (market_id,))
     market_data["lots"] = [dict(r) for r in c.fetchall()]
     conn.close()
     return market_data
 
 
-@router.get("/markets/{market_id}/similar-open")
-def get_similar_open_markets(market_id: str, limit: int = Query(6, ge=1, le=20)):
+@router.get("/markets/{market_ref}/similar-open")
+def get_similar_open_markets(
+    market_ref: str,
+    limit: int = Query(6, ge=1, le=20),
+    user: dict = Depends(require_user),
+):
     """
     Retourne les marchés similaires encore ouverts (date de clôture non échue).
     Scoring basé sur la correspondance de secteur, de catégorie, d'autorité et de mots-clés du titre.
     """
     import re
     from datetime import date
+    market_id = resolve_opaque_str(market_ref, "mkt", "Marché non trouvé")
     
     conn = get_db()
     c = conn.cursor()
@@ -203,6 +279,7 @@ def get_similar_open_markets(market_id: str, limit: int = Query(6, ge=1, le=20))
             reasons.append(f"Mots-clés : {', '.join(shared[:3])}")
         
         if score >= 35:
+            m["tok"] = encode_opaque_id("mkt", m["id"])
             candidates.append({
                 "market": m,
                 "similarity_score": min(score, 100),
@@ -211,11 +288,12 @@ def get_similar_open_markets(market_id: str, limit: int = Query(6, ge=1, le=20))
             })
     
     candidates.sort(key=lambda x: (-x["similarity_score"], x["deadline_iso"] or "9999"))
-    return {"total": len(candidates), "target_id": market_id, "results": candidates[:limit]}
+    return {"total": len(candidates), "target_tok": market_ref, "results": candidates[:limit]}
 
 
 @router.get("/authorities")
 def list_authorities(
+    user: dict = Depends(require_user),
     q: Optional[str] = Query(None),
     limit: int = Query(250, ge=1, le=500),
     offset: int = Query(0, ge=0),
@@ -237,13 +315,24 @@ def list_authorities(
         GROUP BY autorite_contractante ORDER BY count DESC, total_amount DESC
         LIMIT ? OFFSET ?
     """, params + [limit, offset])
-    rows = [dict(r) for r in c.fetchall()]
+    rows = []
+    for r in c.fetchall():
+        d = dict(r)
+        d["tok"] = encode_opaque_id("aut", d["name"])
+        rows.append(d)
     conn.close()
     return {"total": len(rows), "results": rows}
 
 
-_LIVE_RESULTATS_CACHE = {"ts": 0.0, "json_bytes": None, "building": False}
+_LIVE_RESULTATS_CACHE = {"ts": 0.0, "mtime": 0.0, "json_bytes": None, "building": False, "lock": None}
 _CACHE_TTL_SECONDS = 180.0
+
+
+def _ensure_live_lock():
+    import threading
+    if _LIVE_RESULTATS_CACHE["lock"] is None:
+        _LIVE_RESULTATS_CACHE["lock"] = threading.Lock()
+    return _LIVE_RESULTATS_CACHE["lock"]
 
 
 def _refresh_live_cache_bg():
@@ -252,9 +341,12 @@ def _refresh_live_cache_bg():
     from backend.config import DB_PATH
     from export_resultats_to_front import build_front_payload
     try:
-        payload = build_front_payload(DB_PATH)
-        _LIVE_RESULTATS_CACHE["json_bytes"] = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        _LIVE_RESULTATS_CACHE["ts"] = time.time()
+        with _ensure_live_lock():
+            cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
+            payload = build_front_payload(DB_PATH)
+            _LIVE_RESULTATS_CACHE["json_bytes"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime
+            _LIVE_RESULTATS_CACHE["ts"] = time.time()
     except Exception:
         pass
     finally:
@@ -268,33 +360,43 @@ def _ensure_live_cache_bg():
         threading.Thread(target=_refresh_live_cache_bg, daemon=True).start()
 
 
+def warm_caches_bg():
+    """Pré-chauffe en arrière-plan les caches bootstrap & résultats au démarrage."""
+    import threading
+    def _warm():
+        try:
+            _build_bootstrap_bytes()
+        except Exception:
+            pass
+        _refresh_live_cache_bg()
+    if not _LIVE_RESULTATS_CACHE["building"]:
+        _LIVE_RESULTATS_CACHE["building"] = True
+        threading.Thread(target=_warm, daemon=True).start()
+
+
 @router.get("/data/resultats-live")
-def get_resultats_live():
-    """Données complètes des résultats et entreprises (bytes JSON pré-sérialisés, réponse < 50ms)."""
+def get_resultats_live(user: dict = Depends(require_user)):
+    """Données complètes des résultats et entreprises calculées dynamiquement depuis la base."""
+    import json
     import time
-    from pathlib import Path
+    from backend.config import DB_PATH
+    from export_resultats_to_front import build_front_payload
 
     now = time.time()
+    cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
     jb = _LIVE_RESULTATS_CACHE["json_bytes"]
     if jb is None:
-        js_path = Path("web/app/assets/data_resultats.js")
-        if js_path.exists():
-            try:
-                raw = js_path.read_text(encoding="utf-8")
-                prefix = "window.DATA_RESULTATS = "
-                idx = raw.find(prefix)
-                if idx != -1:
-                    jb = raw[idx + len(prefix):].strip().rstrip(";").encode("utf-8")
-                    _LIVE_RESULTATS_CACHE["json_bytes"] = jb
-                    _LIVE_RESULTATS_CACHE["ts"] = now
-            except Exception:
-                jb = None
-        if jb is None:
-            jb = b'{"resultats":[],"entreprises":[],"stats":{},"ready":false}'
-        _ensure_live_cache_bg()
+        with _ensure_live_lock():
+            jb = _LIVE_RESULTATS_CACHE["json_bytes"]
+            if jb is None:
+                payload = build_front_payload(DB_PATH)
+                jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                _LIVE_RESULTATS_CACHE["json_bytes"] = jb
+                _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime
+                _LIVE_RESULTATS_CACHE["ts"] = now
         return Response(content=jb, media_type="application/json")
 
-    if (now - _LIVE_RESULTATS_CACHE["ts"]) >= _CACHE_TTL_SECONDS:
+    if cur_mtime != _LIVE_RESULTATS_CACHE["mtime"] or (now - _LIVE_RESULTATS_CACHE["ts"]) >= _CACHE_TTL_SECONDS:
         _ensure_live_cache_bg()
 
     return Response(content=jb, media_type="application/json")
@@ -387,11 +489,15 @@ def list_entreprises(
 
 
 @router.get("/data/entreprise")
-def get_entreprise_detail(nom: str = Query(..., min_length=1)):
-    """Fiche détaillée dynamique d'une entreprise depuis SQLite (coordonnées, marchés gagnés, toutes soumissions & remarques)."""
+def get_entreprise_detail(
+    t: str = Query(..., min_length=4),
+    user: dict = Depends(require_user),
+):
+    """Fiche détaillée dynamique d'une entreprise depuis son jeton opaque."""
     import unicodedata
     from export_resultats_to_front import clean_contact_field, detect_ville
 
+    nom = resolve_opaque_str(t, "ent", "Entreprise introuvable.")
     conn = get_db()
     c = conn.cursor()
     target = nom.strip()
@@ -503,6 +609,8 @@ def get_entreprise_detail(nom: str = Query(..., min_length=1)):
             if wkey not in seen_wins:
                 seen_wins.add(wkey)
                 wins.append({
+                    "tok": encode_opaque_id("res", r.get("resultat_id")) if r.get("resultat_id") else None,
+                    "avis_tok": encode_opaque_id("mkt", r.get("avis_id")) if r.get("avis_id") else None,
                     "resultat_id": r.get("resultat_id"),
                     "avis_id": r.get("avis_id"),
                     "objet": r.get("objet"),
@@ -516,6 +624,8 @@ def get_entreprise_detail(nom: str = Query(..., min_length=1)):
                 })
 
         soumissions_list.append({
+            "tok": encode_opaque_id("res", r.get("resultat_id")) if r.get("resultat_id") else None,
+            "avis_tok": encode_opaque_id("mkt", r.get("avis_id")) if r.get("avis_id") else None,
             "resultat_id": r.get("resultat_id"),
             "avis_id": r.get("avis_id"),
             "objet": r.get("objet"),
@@ -528,17 +638,22 @@ def get_entreprise_detail(nom: str = Query(..., min_length=1)):
             "observations": r.get("observations_motifs") or r.get("remarques_autorite"),
         })
 
+    profile["tok"] = encode_opaque_id("ent", profile["nom"])
     profile["secteurs"] = sorted(profile["secteurs"])
     profile["taux_reussite"] = round(100 * profile["gagnes"] / profile["soumissions"]) if profile["soumissions"] else 0
     return {"entreprise": profile, "wins": wins, "soumissions": soumissions_list}
 
 
 @router.get("/data/resultat")
-def get_resultat_detail(id: str = Query(..., min_length=1), lot: Optional[str] = Query(None)):
-    """Détail complet d'un résultat d'attribution : marché, lots, délibérations et soumissionnaires."""
+def get_resultat_detail(
+    t: str = Query(..., min_length=4),
+    lot: Optional[str] = Query(None),
+    user: dict = Depends(require_user),
+):
+    """Détail complet d'un résultat d'attribution depuis son jeton opaque."""
     conn = get_db()
     c = conn.cursor()
-    raw_id = id.strip()
+    raw_id = resolve_opaque_str(t, "res", "Résultat introuvable.").strip()
     marche_id = raw_id.split("#")[0].strip()
     lot_filter = lot or (raw_id.split("#")[1].strip() if "#" in raw_id else None)
 
@@ -603,6 +718,9 @@ def get_resultat_detail(id: str = Query(..., min_length=1), lot: Optional[str] =
     # Organiser les soumissionnaires par lot
     soums_by_lot = {}
     for s in soums:
+        canon = s.get("nom_canonique") or s.get("nom_soumissionnaire")
+        if canon:
+            s["ent_tok"] = encode_opaque_id("ent", canon)
         num_lot = str(s.get("numero_lot") or s.get("lot_id") or "1")
         soums_by_lot.setdefault(num_lot, []).append(s)
 
@@ -610,67 +728,14 @@ def get_resultat_detail(id: str = Query(..., min_length=1), lot: Optional[str] =
         num_lot = str(l.get("numero_lot") or "1")
         l["soumissionnaires"] = soums_by_lot.get(num_lot, [])
 
+    marche["tok"] = encode_opaque_id("res", marche["id"])
+    if avis_origine:
+        avis_origine["tok"] = encode_opaque_id("mkt", avis_origine["id"])
+        avis_origine["auth_tok"] = encode_opaque_id("aut", avis_origine.get("autorite_contractante") or "")
+
     return {
         "marche": marche,
         "lots": lots,
         "avis": avis_origine,
         "selected_lot": lot_filter,
     }
-
-
-_LIVE_RESULTATS_CACHE = {"ts": 0.0, "json_bytes": None, "building": False}
-_CACHE_TTL_SECONDS = 180.0
-
-
-def _refresh_live_cache_bg():
-    import json
-    import time
-    from backend.config import DB_PATH
-    from export_resultats_to_front import build_front_payload
-    try:
-        payload = build_front_payload(DB_PATH)
-        _LIVE_RESULTATS_CACHE["json_bytes"] = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        _LIVE_RESULTATS_CACHE["ts"] = time.time()
-    except Exception:
-        pass
-    finally:
-        _LIVE_RESULTATS_CACHE["building"] = False
-
-
-def _ensure_live_cache_bg():
-    import threading
-    if not _LIVE_RESULTATS_CACHE["building"]:
-        _LIVE_RESULTATS_CACHE["building"] = True
-        threading.Thread(target=_refresh_live_cache_bg, daemon=True).start()
-
-
-@router.get("/data/resultats-live")
-def get_resultats_live():
-    """Données complètes des résultats et entreprises (bytes JSON pré-sérialisés, réponse < 50ms)."""
-    import time
-    from pathlib import Path
-
-    now = time.time()
-    jb = _LIVE_RESULTATS_CACHE["json_bytes"]
-    if jb is None:
-        js_path = Path("web/app/assets/data_resultats.js")
-        if js_path.exists():
-            try:
-                raw = js_path.read_text(encoding="utf-8")
-                prefix = "window.DATA_RESULTATS = "
-                idx = raw.find(prefix)
-                if idx != -1:
-                    jb = raw[idx + len(prefix):].strip().rstrip(";").encode("utf-8")
-                    _LIVE_RESULTATS_CACHE["json_bytes"] = jb
-                    _LIVE_RESULTATS_CACHE["ts"] = now
-            except Exception:
-                jb = None
-        if jb is None:
-            jb = b'{"resultats":[],"entreprises":[],"stats":{},"ready":false}'
-        _ensure_live_cache_bg()
-        return Response(content=jb, media_type="application/json")
-
-    if (now - _LIVE_RESULTATS_CACHE["ts"]) >= _CACHE_TTL_SECONDS:
-        _ensure_live_cache_bg()
-
-    return Response(content=jb, media_type="application/json")

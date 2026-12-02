@@ -19,7 +19,8 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import require_user
+from backend.deps import require_user, resolve_opaque_user_int
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/coffre", tags=["coffre"])
 
@@ -45,7 +46,12 @@ def liste(user: dict = Depends(require_user)):
             "SELECT id, nom, type, taille, cree_le FROM coffre_documents WHERE user_id = ? ORDER BY cree_le DESC",
             (user["id"],),
         ).fetchall()
-        return {"results": [dict(r) for r in rows], "total": len(rows)}
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tok"] = encode_opaque_id("doc", d["id"], owner_id=user["id"])
+            out.append(d)
+        return {"results": out, "total": len(out)}
     finally:
         conn.close()
 
@@ -77,13 +83,14 @@ def ajouter(body: DocIn, user: dict = Depends(require_user)):
         )
         new_id = cur.fetchone()[0]
         conn.commit()
-        return {"ok": True, "id": new_id, "taille": len(data)}
+        return {"ok": True, "tok": encode_opaque_id("doc", new_id, owner_id=user["id"]), "taille": len(data)}
     finally:
         conn.close()
 
 
-@router.get("/{doc_id}/download")
-def telecharger(doc_id: int, user: dict = Depends(require_user)):
+@router.get("/{doc_ref}/download")
+def telecharger(doc_ref: str, user: dict = Depends(require_user)):
+    doc_id = resolve_opaque_user_int(doc_ref, "doc", user["id"], "Document introuvable.")
     conn = get_db()
     try:
         row = conn.execute(
@@ -101,8 +108,9 @@ def telecharger(doc_id: int, user: dict = Depends(require_user)):
                     headers={"Content-Disposition": f'attachment; filename="{_safe(row["nom"])}"'})
 
 
-@router.delete("/{doc_id}")
-def supprimer(doc_id: int, user: dict = Depends(require_user)):
+@router.delete("/{doc_ref}")
+def supprimer(doc_ref: str, user: dict = Depends(require_user)):
+    doc_id = resolve_opaque_user_int(doc_ref, "doc", user["id"], "Document introuvable.")
     conn = get_db()
     try:
         row = conn.execute(

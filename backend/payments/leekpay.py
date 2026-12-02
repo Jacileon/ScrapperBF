@@ -65,8 +65,8 @@ class LeekPayProvider(PaymentProvider):
         """Initialise une session de paiement LeekPay (REST API v1)."""
         url = f"{self.base_url}/api/v1/checkout"
         
-        return_url = f"{PUBLIC_URL}/checkout.html?statut=succes&ref={urllib.parse.quote(reference_interne)}"
-        cancel_url = f"{PUBLIC_URL}/checkout.html?statut=annule&ref={urllib.parse.quote(reference_interne)}"
+        return_url = f"{PUBLIC_URL}/paiement?statut=succes&ref={urllib.parse.quote(reference_interne)}"
+        cancel_url = f"{PUBLIC_URL}/paiement?statut=annule&ref={urllib.parse.quote(reference_interne)}"
 
         # Métadonnées transmises pour le suivi et la réconciliation webhook
         meta_payload = dict(metadata or {})

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autorités contractantes · VEILLE BF</title>
-<link rel="icon" href="assets/logo.svg">
-<link rel="stylesheet" href="assets/app.css">
-<link rel="stylesheet" href="assets/app-shell.css">
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
 <style>
 /* Styles dédiés pour la vue détaillée de l'autorité */
 .auth-hero {
@@ -156,6 +156,17 @@
 .breadcrumb-nav a:hover {
   text-decoration: underline;
 }
+/* Styles pour les graphiques Secteurs & Autorités les plus actifs */
+.intel-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+@media (max-width:860px){.intel-grid{grid-template-columns:1fr}}
+.intel-panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px}
+.intel-panel h2{font-size:15px;display:flex;align-items:center;gap:8px;margin:0 0 4px;color:var(--ink)}
+.intel-sub{font-size:12.5px;color:var(--muted);margin:0 0 14px}
+.bar-row{display:flex;align-items:center;gap:10px;margin-bottom:7px;font-size:12.5px}
+.bar-row .bl{width:40%;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.bar-track{flex:1;background:var(--bg-alt);border-radius:6px;height:16px;overflow:hidden}
+.bar-fill{height:100%;background:var(--primary);border-radius:6px}
+.bar-n{width:38px;text-align:right;font-weight:700;color:var(--ink)}
 </style>
 </head>
 <body>
@@ -173,23 +184,37 @@
     <div class="aut-kpis" id="aut-kpis">
       <div class="aut-kpi">
         <div class="aut-kpi-ico" style="background:var(--primary-light);color:var(--primary)"><i data-icon="landmark" data-size="18"></i></div>
-        <div class="aut-kpi-val" id="kpi-aut-count">241</div>
+        <div class="aut-kpi-val" id="kpi-aut-count">—</div>
         <div class="aut-kpi-lbl">Autorités répertoriées</div>
       </div>
       <div class="aut-kpi">
         <div class="aut-kpi-ico" style="background:var(--blue-light);color:var(--blue)"><i data-icon="briefcase-business" data-size="18"></i></div>
-        <div class="aut-kpi-val" id="kpi-mkt-count">461</div>
+        <div class="aut-kpi-val" id="kpi-mkt-count">—</div>
         <div class="aut-kpi-lbl">Marchés publiés</div>
       </div>
       <div class="aut-kpi">
         <div class="aut-kpi-ico" style="background:var(--accent-light);color:var(--accent)"><i data-icon="layers" data-size="18"></i></div>
-        <div class="aut-kpi-val" id="kpi-lots-count">931</div>
+        <div class="aut-kpi-val" id="kpi-lots-count">—</div>
         <div class="aut-kpi-lbl">Lots détaillés</div>
       </div>
       <div class="aut-kpi">
         <div class="aut-kpi-ico" style="background:var(--danger-light);color:var(--danger)"><i data-icon="coins" data-size="18"></i></div>
-        <div class="aut-kpi-val" id="kpi-amount-total">42,63 Md</div>
+        <div class="aut-kpi-val" id="kpi-amount-total">—</div>
         <div class="aut-kpi-lbl">Volume cumulé</div>
+      </div>
+    </div>
+
+    <!-- Secteurs & Autorités les plus actifs -->
+    <div class="intel-grid">
+      <div class="intel-panel">
+        <h2><i data-icon="trending-up" data-size="16"></i> Secteurs les plus actifs</h2>
+        <p class="intel-sub">Marchés ouverts en ce moment, par secteur.</p>
+        <div id="intel-secteurs"></div>
+      </div>
+      <div class="intel-panel">
+        <h2><i data-icon="landmark" data-size="16"></i> Autorités les plus actives</h2>
+        <p class="intel-sub">Qui publie le plus de marchés.</p>
+        <div id="intel-autorites"></div>
       </div>
     </div>
 
@@ -275,7 +300,7 @@
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="button secondary-button" id="btn-view-in-markets" href="markets.html"><i data-icon="search" data-size="14"></i> Voir dans Marchés publics</a>
+        <a class="button secondary-button" id="btn-view-in-markets" href="/marches"><i data-icon="search" data-size="14"></i> Voir dans Marchés publics</a>
         <button class="button" onclick="exportAuthorityCSV()"><i data-icon="download" data-size="14"></i> Exporter ses marchés (CSV)</button>
       </div>
     </div>
@@ -378,11 +403,13 @@
 
 </main>
 
-<script src="assets/data.js"></script>
-<script src="assets/icons.js"></script>
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/live-data.js?v=20261202"></script>
+<script src="/assets/icons.js?v=20261202"></script>
 <script>
 (function(){
-  var D = window.DATA || { markets: [] };
+window.VBF_LIVE.ready().then(function(D){
+  D = D || { markets: [] };
   var markets = D.markets || [];
 
   // ==================== CONSTITUTION DE L'INDEX DES AUTORITÉS ====================
@@ -406,6 +433,7 @@
       if (reg) allRegions[reg] = true;
 
       authMap[rawName] = {
+        tok: m.auth_tok || null,
         name: rawName,
         type: autType,
         region: reg,
@@ -424,6 +452,7 @@
     }
 
     var item = authMap[rawName];
+    if (!item.tok && m.auth_tok) item.tok = m.auth_tok;
     item.count++;
     item.lots += (m.lots || (m.detail_lots && m.detail_lots.length) || 1);
 
@@ -467,6 +496,8 @@
   });
 
   var authoritiesList = Object.values(authMap);
+  var authByTok = {};
+  authoritiesList.forEach(function(a){ if (a.tok) authByTok[a.tok] = a; });
 
   // Mettre à jour les KPIs globaux
   document.getElementById('kpi-aut-count').textContent = authoritiesList.length.toLocaleString('fr-FR');
@@ -474,7 +505,7 @@
   var totalLots = authoritiesList.reduce(function(acc, x){ return acc + x.lots; }, 0);
   document.getElementById('kpi-lots-count').textContent = totalLots.toLocaleString('fr-FR');
   var totalBudget = authoritiesList.reduce(function(acc, x){ return acc + x.amount; }, 0);
-  document.getElementById('kpi-amount-total').textContent = (totalBudget > 0 ? (Math.round(totalBudget / 1e7)/100).toFixed(2).replace('.', ',') + ' Md' : '40,41 Md');
+  document.getElementById('kpi-amount-total').textContent = (totalBudget > 0 ? (Math.round(totalBudget / 1e7)/100).toFixed(2).replace('.', ',') + ' Md' : '—');
 
   // Remplir sélecteur de régions
   var regSel = document.getElementById('filter-region');
@@ -542,8 +573,8 @@
     }
 
     tbody.innerHTML = pageItems.map(function(a){
-      var safeName = encodeURIComponent(a.name);
-      return '<tr class="clickable-row" onclick="openAuthorityDetail(\'' + safeName + '\')">'
+      var refKey = encodeURIComponent(a.tok || a.name);
+      return '<tr class="clickable-row" onclick="openAuthorityDetail(\'' + refKey + '\')">'
         + '<td><div style="display:flex;align-items:center;gap:12px">'
         + '<div class="ent-icon" style="flex-shrink:0"><i data-icon="landmark" data-size="16"></i></div>'
         + '<div><div style="font-weight:700;font-size:13.5px;color:var(--ink)">' + a.name + '</div>'
@@ -554,7 +585,7 @@
         + '<td><strong style="color:var(--primary);font-size:13.5px">' + a.count + ' marché' + (a.count > 1 ? 's' : '') + '</strong></td>'
         + '<td class="muted" style="font-size:13px">' + a.lots + '</td>'
         + '<td style="font-weight:700;color:var(--ink);font-size:13px">' + (a.amount > 0 ? formatFCFA(a.amount) : '—') + '</td>'
-        + '<td style="text-align:right"><button class="btn-view-auth" onclick="event.stopPropagation(); openAuthorityDetail(\'' + safeName + '\')"><i data-icon="eye" data-size="13"></i> Consulter fiche</button></td>'
+        + '<td style="text-align:right"><button class="btn-view-auth" onclick="event.stopPropagation(); openAuthorityDetail(\'' + refKey + '\')"><i data-icon="eye" data-size="13"></i> Consulter fiche</button></td>'
         + '</tr>';
     }).join('');
 
@@ -564,24 +595,23 @@
   // ==================== GESTION DE LA VUE DÉTAIL ====================
   var currentSelectedAuth = null;
 
-  window.openAuthorityDetail = function(encodedName) {
-    var name = decodeURIComponent(encodedName);
-    var auth = authMap[name];
+  window.openAuthorityDetail = function(encodedRef) {
+    var key = decodeURIComponent(encodedRef);
+    var auth = authByTok[key] || authMap[key];
     if (!auth) {
-      // Recherche insensible à la casse
-      var match = authoritiesList.find(function(x){ return x.name.toLowerCase() === name.toLowerCase(); });
+      var match = authoritiesList.find(function(x){ return x.name.toLowerCase() === key.toLowerCase(); });
       if (match) auth = match;
     }
     if (!auth) {
-      alert("Autorité contractante introuvable.");
       return;
     }
 
     currentSelectedAuth = auth;
 
-    // Mettre à jour l'URL sans rechargement
+    // URL opaque (?t=aut_...) sans exposer le nom ou identifiant brut
     try {
-      history.pushState({ auth: auth.name }, '', '?name=' + encodeURIComponent(auth.name));
+      var qTok = auth.tok ? ('?t=' + encodeURIComponent(auth.tok)) : '/autorites';
+      history.pushState({ tok: auth.tok }, '', qTok);
     } catch(e){}
 
     // Remplir les données du Hero
@@ -598,7 +628,7 @@
       minEl.style.display = 'none';
     }
 
-    document.getElementById('btn-view-in-markets').href = 'markets.html?q=' + encodeURIComponent(auth.name);
+    document.getElementById('btn-view-in-markets').href = '/marches?q=' + encodeURIComponent(auth.name);
 
     // KPIs
     document.getElementById('det-kpi-markets').textContent = auth.count.toLocaleString('fr-FR');
@@ -721,7 +751,7 @@
         + '<td><span class="badge" style="background:var(--surface-2);color:var(--ink)">' + lotsCount + ' lot' + (lotsCount > 1 ? 's' : '') + '</span></td>'
         + '<td style="font-weight:700;color:var(--ink);font-size:12.5px;white-space:nowrap">' + amtFormatted + '</td>'
         + '<td style="font-size:12px;color:var(--ink);white-space:nowrap">' + deadlineStr + '</td>'
-        + '<td style="text-align:right"><a class="btn-view-auth" href="market.html?id=' + encodeURIComponent(m.id) + '"><i data-icon="external-link" data-size="12"></i> Consulter l\'avis</a></td>'
+        + '<td style="text-align:right"><a class="btn-view-auth" href="/fiche?t=' + encodeURIComponent(m.tok || '') + '"><i data-icon="external-link" data-size="12"></i> Consulter l\'avis</a></td>'
         + '</tr>';
     }).join('');
 
@@ -733,7 +763,7 @@
     document.getElementById('view-detail').style.display = 'none';
     document.getElementById('view-list').style.display = 'block';
     try {
-      history.pushState(null, '', 'authorities.html');
+      history.pushState(null, '', '/autorites');
     } catch(e){}
     window.scrollTo({ top: 0, behavior: 'smooth' });
     renderList();
@@ -746,7 +776,7 @@
     var lines = [headers.join(";")];
     mkts.forEach(function(m){
       var row = [
-        m.id,
+        m.ref || m.tok || "",
         m.bulletin || "",
         m.pub || "",
         (m.ref || "").replace(/;/g, ","),
@@ -794,27 +824,47 @@
   });
 
   // Gestion historique navigateur (Back / Forward)
-  window.addEventListener('popstate', function(e){
+  window.addEventListener('popstate', function(){
     var params = new URLSearchParams(window.location.search);
-    var name = params.get('name') || params.get('id');
-    if (name) {
-      openAuthorityDetail(encodeURIComponent(name));
+    var tok = params.get('t');
+    if (tok) {
+      openAuthorityDetail(encodeURIComponent(tok));
     } else {
       showListView();
     }
   });
 
-  // Initialisation au chargement
+  // Initialisation au chargement (jeton opaque ?t=aut_...)
   var urlParams = new URLSearchParams(window.location.search);
-  var targetAuth = urlParams.get('name') || urlParams.get('id');
-  if (targetAuth) {
-    openAuthorityDetail(encodeURIComponent(targetAuth));
+  var targetTok = urlParams.get('t');
+  if (targetTok) {
+    openAuthorityDetail(encodeURIComponent(targetTok));
   } else {
     renderList();
   }
 
+  // Chargement des graphiques Secteurs & Autorités les plus actifs
+  function escHtml(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+  fetch('/api/intel/tendances', { credentials: 'include' }).then(function(r){ return r.ok ? r.json() : {}; }).then(function(d){
+    var sec=d.par_secteur||[], max=Math.max.apply(null,sec.map(function(s){return s.n;}).concat([1]));
+    var secEl = document.getElementById('intel-secteurs');
+    if (secEl) {
+      secEl.innerHTML = sec.slice(0,10).map(function(s){
+        return '<div class="bar-row"><span class="bl" title="'+escHtml(s.secteur)+'">'+escHtml(s.secteur)+'</span><div class="bar-track"><div class="bar-fill" style="width:'+Math.round(100*s.n/max)+'%"></div></div><span class="bar-n">'+s.n+'</span></div>';
+      }).join('');
+    }
+    var aut=d.top_autorites||[], maxa=Math.max.apply(null,aut.map(function(a){return a.n;}).concat([1]));
+    var autEl = document.getElementById('intel-autorites');
+    if (autEl) {
+      autEl.innerHTML = aut.map(function(a){
+        return '<div class="bar-row"><span class="bl" title="'+escHtml(a.autorite)+'">'+escHtml(a.autorite)+'</span><div class="bar-track"><div class="bar-fill" style="width:'+Math.round(100*a.n/maxa)+'%"></div></div><span class="bar-n">'+a.n+'</span></div>';
+      }).join('');
+    }
+  }).catch(function(){});
+
+}).catch(function(){});
 })();
 </script>
-<script src="assets/shell.js"></script>
+<script src="/assets/shell.js?v=20261202"></script>
 </body>
 </html>

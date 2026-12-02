@@ -37,21 +37,58 @@ from prod_pipeline.macro_splitter import parse_sommaire_page2, calibrate_and_bou
 from prod_pipeline.avis_micro_splitter import segment_avis_annonces
 
 def extraire_metadonnees_pdf(pdf_path: str):
-    """Extrait le numéro officiel et la date imprimée sur la couverture du bulletin."""
+    """Extrait le numéro officiel et la date imprimée sur la couverture du bulletin avec gestion des artefacts."""
+    p = Path(pdf_path)
+    fname = p.name
+    
+    # 1. Numéro extrait depuis le nom de fichier
+    m_fn = re.search(r'(\d{4})', fname)
+    fn_num = m_fn.group(1) if m_fn else None
+    
+    numero = f"Quotidien N°{fn_num}" if fn_num else p.stem
+    date_str = None
+    
     try:
         with pdfplumber.open(pdf_path) as pdf:
             txt = pdf.pages[0].extract_text() or ""
-            m = re.search(r'N°\s*(\d+.*?)(?:–|-)\s*([A-Za-zÀ-ÿ]+\s+\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+\d{4})', txt)
-            if m:
-                numero = f"Quotidien N°{m.group(1).strip()}"
-                date_str = m.group(2).strip()
-                return numero, date_str
+            # Nettoyer les césures courantes dans le texte DGCMEF (ex: 'o ctobre' -> 'octobre', 'S eptembre' -> 'Septembre')
+            txt_clean = txt
+            for m_pat, m_rep in [
+                (r'j\s+anvier', 'janvier'), (r'f\s+[ée]vrier', 'février'), (r'm\s+ars', 'mars'),
+                (r'a\s+vril', 'avril'), (r'm\s+ai', 'mai'), (r'j\s+uin', 'juin'),
+                (r'j\s+uillet', 'juillet'), (r'a\s+o[ûu]t', 'août'), (r's\s+eptembre', 'septembre'),
+                (r'o\s+ctobre', 'octobre'), (r'n\s+ovembre', 'novembre'), (r'd\s+[ée]cembre', 'décembre'),
+            ]:
+                txt_clean = re.sub(m_pat, m_rep, txt_clean, flags=re.I)
+            
+            pattern = r'N°\s*(\d{4}(?:\s*\(bis\))?)\s*(?:–|-)\s*([A-Za-zÀ-ÿ]+\s+\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+\d{4})'
+            matches = list(re.finditer(pattern, txt_clean))
+            
+            # Priorité 1: Le match correspondant exactement au numéro du fichier PDF
+            if fn_num:
+                for m in matches:
+                    if fn_num in m.group(1):
+                        return f"Quotidien N°{m.group(1).strip()}", m.group(2).strip()
+                        
+            # Priorité 2: Le match le plus récent en excluant les artefacts récurrents de template (3827, 4106)
+            valid_matches = [m for m in matches if "3827" not in m.group(1) and "4106" not in m.group(1)]
+            if valid_matches:
+                def sort_key(m):
+                    d_txt = m.group(2)
+                    y = int(re.search(r'\d{4}', d_txt).group(0)) if re.search(r'\d{4}', d_txt) else 0
+                    n = int(re.search(r'\d{4}', m.group(1)).group(0)) if re.search(r'\d{4}', m.group(1)) else 0
+                    return (y, n)
+                best = max(valid_matches, key=sort_key)
+                return f"Quotidien N°{best.group(1).strip()}", best.group(2).strip()
+                
+            # Priorité 3: Date 2026 isolée dans la page de garde
+            d_2026 = re.search(r'(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+2026', txt_clean, re.I)
+            if d_2026 and fn_num:
+                return f"Quotidien N°{fn_num}", d_2026.group(0).strip()
     except Exception as e:
         print(f"  [Avertissement] Impossible de lire les métadonnées p.1 de {pdf_path}: {e}")
 
-    # Repli sur le nom du fichier
-    stem = Path(pdf_path).stem
-    return stem, "Date inconnue"
+    return numero, date_str or "Date inconnue"
 
 def traiter_bulletin_pdf(pdf_path: str, base_output_dir: str = None) -> dict:
     """

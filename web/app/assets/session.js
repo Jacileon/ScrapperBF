@@ -35,7 +35,7 @@
   function logout(){
     return api('/api/auth/logout', {method:'POST', body:{}}).then(function(){
       _mePromise = null;
-      location.href = 'login.html';
+      location.href = '/accueil';
     });
   }
 
@@ -53,8 +53,8 @@
         showOverlay({
           titre: 'Connectez-vous pour continuer',
           texte: 'Cette section est réservée aux membres. Connectez-vous ou créez un compte gratuit.',
-          actions: '<a class="button" href="login.html">Se connecter</a>'
-               + '<a class="button ghost" href="register.html">Créer un compte</a>'
+          actions: '<a class="button" href="/connexion">Se connecter</a>'
+               + '<a class="button ghost" href="/inscription">Créer un compte</a>'
         });
         return null;
       }
@@ -62,8 +62,8 @@
       showOverlay({
         titre: (opts.titre || 'Passez à une offre supérieure'),
         texte: (opts.texte || "Cette fonctionnalité est incluse dans les offres Pro et Entreprise."),
-        actions: '<a class="button" href="pricing.html">Voir les offres</a>'
-             + '<a class="button ghost" href="dashboard.html">Retour à l\'accueil</a>'
+        actions: '<a class="button" href="/tarifs">Voir les offres</a>'
+             + '<a class="button ghost" href="/tableau-de-bord">Retour au tableau de bord</a>'
       });
       return null;
     });
@@ -82,9 +82,93 @@
     if (window.renderIcons) window.renderIcons(el);
   }
 
+  function toast(msg, isError) {
+    var host = document.getElementById('vbf-toast-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'vbf-toast-host';
+      host.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:360px;';
+      document.body.appendChild(host);
+    }
+    var item = document.createElement('div');
+    item.textContent = msg;
+    item.style.cssText = 'padding:11px 15px;border-radius:10px;font-size:13.5px;font-weight:600;box-shadow:0 10px 25px rgba(0,0,0,.18);color:#fff;background:' + (isError ? '#dc2626' : '#15603d') + ';transition:opacity .2s;';
+    host.appendChild(item);
+    setTimeout(function () { item.style.opacity = '0'; setTimeout(function () { item.remove(); }, 220); }, 3400);
+  }
+
+  function _openModal(opts) {
+    return new Promise(function (resolve) {
+      var bg = document.createElement('div');
+      bg.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      var card = document.createElement('div');
+      card.style.cssText = 'width:100%;max-width:420px;background:var(--surface,#fff);color:var(--ink,#0f172a);border:1px solid var(--line,#e2e8f0);border-radius:14px;padding:20px;box-shadow:0 20px 45px rgba(0,0,0,.22);';
+      var titleEl = document.createElement('h3');
+      titleEl.textContent = opts.title || 'Confirmation';
+      titleEl.style.cssText = 'margin:0 0 8px;font-size:16px;font-weight:700;';
+      var msgEl = document.createElement('p');
+      msgEl.textContent = opts.message || '';
+      msgEl.style.cssText = 'margin:0 0 14px;font-size:13.5px;color:var(--muted,#64748b);line-height:1.5;';
+      card.appendChild(titleEl);
+      if (opts.message) card.appendChild(msgEl);
+
+      var inputEl = null;
+      if (opts.input) {
+        inputEl = document.createElement(opts.multiline ? 'textarea' : 'input');
+        if (!opts.multiline) inputEl.type = 'text';
+        inputEl.value = opts.defaultValue || '';
+        inputEl.placeholder = opts.placeholder || '';
+        inputEl.style.cssText = 'width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--line,#cbd5e1);border-radius:10px;background:var(--bg,#f8fafc);color:var(--ink,#0f172a);font-size:14px;margin-bottom:16px;' + (opts.multiline ? 'min-height:84px;resize:vertical;' : '');
+        card.appendChild(inputEl);
+      }
+
+      var row = document.createElement('div');
+      row.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+      var cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'button secondary-button';
+      cancelBtn.textContent = opts.cancelText || 'Annuler';
+      var okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'button' + (opts.danger ? ' danger-button' : ' primary-button');
+      okBtn.textContent = opts.okText || 'Confirmer';
+      if (opts.danger) okBtn.style.cssText = 'background:#dc2626;color:#fff;border-color:#dc2626;';
+
+      function close(val) {
+        bg.remove();
+        resolve(val);
+      }
+      cancelBtn.addEventListener('click', function () { close(opts.input ? null : false); });
+      okBtn.addEventListener('click', function () { close(opts.input ? inputEl.value : true); });
+      bg.addEventListener('click', function (e) { if (e.target === bg) close(opts.input ? null : false); });
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') close(opts.input ? null : false);
+        if (e.key === 'Enter' && !opts.multiline) { e.preventDefault(); close(opts.input ? inputEl.value : true); }
+      });
+
+      row.appendChild(cancelBtn);
+      row.appendChild(okBtn);
+      card.appendChild(row);
+      bg.appendChild(card);
+      document.body.appendChild(bg);
+      setTimeout(function () { (inputEl || okBtn).focus(); }, 10);
+    });
+  }
+
+  function confirmModal(message, opts) {
+    opts = opts || {};
+    return _openModal({ title: opts.title || 'Confirmation', message: message, danger: !!opts.danger, okText: opts.okText || 'Confirmer', cancelText: opts.cancelText || 'Annuler' });
+  }
+
+  function promptModal(message, opts) {
+    opts = opts || {};
+    return _openModal({ title: opts.title || 'Saisie', message: message, input: true, multiline: !!opts.multiline, placeholder: opts.placeholder || '', defaultValue: opts.defaultValue || '', okText: opts.okText || 'Valider', cancelText: opts.cancelText || 'Annuler' });
+  }
+
   window.VBF = {
     api: api, me: me, logout: logout,
     planRank: planRank, hasFeature: hasFeature, planAtLeast: planAtLeast,
-    fmtFcfa: fmtFcfa, gate: gate, ORDER: ORDER
+    fmtFcfa: fmtFcfa, gate: gate, ORDER: ORDER,
+    toast: toast, confirm: confirmModal, prompt: promptModal
   };
 })();

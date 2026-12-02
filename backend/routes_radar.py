@@ -9,15 +9,18 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from typing import Optional
 
 from backend.db import get_db
-from backend.deps import require_user
+from backend.deps import require_user, resolve_opaque_str
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/radar", tags=["radar"])
 
 
 class RadarIn(BaseModel):
-    entreprise_nom: str
+    entreprise_nom: Optional[str] = None
+    tok: Optional[str] = None
 
 
 @router.get("")
@@ -44,11 +47,15 @@ def list_radar(user: dict = Depends(require_user)):
                    ORDER BY m.date_extraction DESC LIMIT 1""",
                 (nom,),
             ).fetchone()
+            last_dict = dict(last) if last else None
+            if last_dict and last_dict.get("avis_id"):
+                last_dict["avis_tok"] = encode_opaque_id("mkt", last_dict["avis_id"])
             out.append({
+                "tok": encode_opaque_id("ent", nom),
                 "entreprise_nom": nom,
                 "soumissions": stats["wins"] or 0,
                 "marches_gagnes": stats["gagnes"] or 0,
-                "dernier_gain": dict(last) if last else None,
+                "dernier_gain": last_dict,
             })
         return {"results": out, "total": len(out)}
     finally:
@@ -68,7 +75,7 @@ def radar_ids(user: dict = Depends(require_user)):
 
 @router.post("")
 def add_radar(body: RadarIn, user: dict = Depends(require_user)):
-    nom = (body.entreprise_nom or "").strip()
+    nom = resolve_opaque_str(body.tok, "ent", "Entreprise introuvable.") if body.tok else (body.entreprise_nom or "").strip()
     if len(nom) < 2:
         raise HTTPException(status_code=400, detail="Nom d'entreprise invalide.")
     conn = get_db()
@@ -83,18 +90,19 @@ def add_radar(body: RadarIn, user: dict = Depends(require_user)):
             (user["id"], nom),
         )
         conn.commit()
-        return {"ok": True, "entreprise_nom": nom}
+        return {"ok": True, "tok": encode_opaque_id("ent", nom), "entreprise_nom": nom}
     finally:
         conn.close()
 
 
-@router.delete("/{entreprise_nom}")
-def remove_radar(entreprise_nom: str, user: dict = Depends(require_user)):
+@router.delete("/{ent_ref}")
+def remove_radar(ent_ref: str, user: dict = Depends(require_user)):
+    nom = resolve_opaque_str(ent_ref, "ent", "Entreprise introuvable sur votre radar.")
     conn = get_db()
     try:
         conn.execute(
             "DELETE FROM radar_concurrents WHERE user_id = ? AND entreprise_nom = ?",
-            (user["id"], entreprise_nom),
+            (user["id"], nom),
         )
         conn.commit()
         return {"ok": True}

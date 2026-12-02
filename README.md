@@ -4,6 +4,24 @@ Scraper + pipeline d'extraction structurée des **marchés publics du Burkina Fa
 
 Le projet transforme les PDF du « Quotidien » (via OCR/MinerU → Markdown) en données JSON structurées (avis + résultats), avec validation, dashboard HTML et reprise sur échec pour backfill.
 
+## Organisation du dépôt
+
+| Dossier / Fichier | Rôle |
+|---|---|
+| `backend/` & `server_front.py` | API FastAPI (auth, plans, données live, radar, suivis, équipe, support) & serveur web local |
+| `web/app/` | Pages HTML SaaS (`dashboard`, `markets`, `suivis`, `resultats`, `entreprises`, `radar`, `authorities`, `profil`, `account`…) et `assets/` |
+| `api/` & `vercel.json` | Point d'entrée ASGI Vercel (`api/index.py`) |
+| `marches_publics_burkina.db` | Base SQLite principale (avis, lots, résultats, soumissionnaires, entreprises, SaaS) |
+| `scripts/checks/` | Scripts de vérification des clés API, limites, LLM et URLs |
+| `scripts/tools/` | Utilitaires ponctuels de maintenance et nettoyage DB |
+| `scripts/workers/` | Anciens workers et workflows batch d'extraction |
+| `scripts/ingestion/` & `scripts/communiques/` | Téléchargement, organisation PDF et scripts communiqués |
+| `scripts/monitoring/` | Sentinelles et vérificateurs temps réel |
+| `tests/` & `tests/manual/` | Tests automatisés (`pytest`) et scripts manuels de test LLM |
+| `docs/audits/` | Rapports d'audit et notes d'architecture |
+| `archive/db_backups/` & `archive/samples/` | Sauvegardes SQLite historiques et PDF d'exemples |
+| `exports/worklists/` & `logs/` | Exports CSV / benchmarks et journaux d'exécution |
+
 ## Architecture (4 couches)
 
 - **Layer 1 — `layer1_extract.py`** : parse le Markdown (titres, textes, tableaux), nettoie bruit (footers `N°...`, `www...`, `Sommaire`), produit 1 page virtuelle JSON.

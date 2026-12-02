@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import get_current_user_optional, require_user
+from backend.deps import require_user, resolve_opaque_user_int
+from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/alertes", tags=["alertes"])
 
@@ -30,22 +31,21 @@ class AlerteIn(BaseModel):
 
 
 @router.post("")
-def creer_alerte(body: AlerteIn, request: Request):
+def creer_alerte(body: AlerteIn, user: dict = Depends(require_user)):
     canal = body.canal if body.canal in _CANAUX else "email"
     cible = (body.cible or "").strip()
     if len(cible) < 4:
         raise HTTPException(status_code=400, detail="Email ou numéro requis.")
-    user = get_current_user_optional(request)
     conn = get_db()
     try:
         cur = conn.execute(
             """INSERT INTO alertes (user_id, secteur, type_marche, region, canal, cible)
                VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
-            (user["id"] if user else None, body.secteur, body.type_marche, body.region, canal, cible),
+            (user["id"], body.secteur, body.type_marche, body.region, canal, cible),
         )
         new_id = cur.fetchone()[0]
         conn.commit()
-        return {"ok": True, "id": new_id, "message": "Alerte créée. Vous recevrez les marchés correspondants."}
+        return {"ok": True, "tok": encode_opaque_id("al", new_id, owner_id=user["id"]), "message": "Alerte créée. Vous recevrez les marchés correspondants."}
     finally:
         conn.close()
 
@@ -59,13 +59,19 @@ def mes_alertes(user: dict = Depends(require_user)):
             "FROM alertes WHERE user_id = ? ORDER BY cree_le DESC",
             (user["id"],),
         ).fetchall()
-        return {"results": [dict(r) for r in rows], "total": len(rows)}
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tok"] = encode_opaque_id("al", d["id"], owner_id=user["id"])
+            out.append(d)
+        return {"results": out, "total": len(out)}
     finally:
         conn.close()
 
 
-@router.delete("/{alerte_id}")
-def supprimer_alerte(alerte_id: int, user: dict = Depends(require_user)):
+@router.delete("/{alerte_ref}")
+def supprimer_alerte(alerte_ref: str, user: dict = Depends(require_user)):
+    alerte_id = resolve_opaque_user_int(alerte_ref, "al", user["id"], "Alerte introuvable.")
     conn = get_db()
     try:
         conn.execute("DELETE FROM alertes WHERE id = ? AND user_id = ?", (alerte_id, user["id"]))
