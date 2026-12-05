@@ -39,6 +39,29 @@
 - `py_compile` OK sur les 2 scripts + `export_db_to_front.py` ; `git diff --check` OK ; export relancé sur base réelle : `ready=True`, 9 317 marchés, 839,73 Md FCFA.
 - **Prod non touchée** (SQLite local + scripts uniquement).
 
+## 2026-12-05 — BLOC 2 & 3 : texte source de la fiche marché + gating par offre
+
+### Demande
+- BLOC 2 : afficher le texte source intégral de l'avis dans la fiche, et proposer ce texte quand des champs structurés (critères présélection / garantie) sont absents.
+- BLOC 3 : gater `GET /api/markets/{token}/source` par offre (Pro/Entreprise = accès complet ; Gratuit = message « Document en cours de numérisation », pas d'erreur brute). Vérifier la cohérence des PDF `/bulletins_pdf/*` avec `archives_pdf`.
+
+### Contexte / coordination (⚠ à lire avant merge)
+- Worktree `claude/bloc23-fiche-source-267f78` coupé par erreur de `main` (~21 commits de retard) ; réinitialisé sur `ui-clone-veille-bf` (base SaaS réelle).
+- Le checkout principal porte un gros **travail NON commité** sur `ui-clone-veille-bf` (routes_data.py, market.html, export_db_to_front.py, schema_postgres.sql, plans.py, deps.py…). Il contient déjà un `/source` **simple** renvoyant `{id,title,source_file,markdown}` lu sur une colonne `annonces_avis.texte_integral` (migration menée par la session « données »).
+- Mon implémentation est volontairement **compatible/superset** : elle renvoie aussi `id`, `title`, `markdown` (= `annonces_avis.texte_integral` si la colonne existe, sinon vide), plus gating + sections reconstituées + communiqués liés. **Conflits attendus à la réconciliation** sur `backend/routes_data.py` et `web/app/market.html` : garder la version gatée (celle-ci).
+
+### Actions réalisées
+- `backend/routes_data.py` : nouvel endpoint `GET /api/markets/{market_ref}/source` (`require_user`).
+  - Gratuit (sans feature `archives_pdf`) → HTTP 200 `{available:false, gated:true, message:"Document en cours de numérisation…"}`.
+  - Pro/Entreprise → `{available:true, markdown, document{bulletin,pages,date_parution,source_file}, pdf_url (/bulletins_pdf/…), sections[] (reconstitution lisible depuis json_brut), communiques[] (texte_integral rapproché par référence normalisée), fields{qualifications,garantie_fcfa}}`.
+  - 404 si marché inconnu. Dégradation propre si la colonne `texte_integral` ou la table `communiques` est absente.
+- `web/app/market.html` : bouton « Voir le texte source » (carte Source officielle) + panneau `#source-pane` (texte intégral, PDF officiel, sections, communiqués) ; carte gatée inline pour le Gratuit (icône/CTA offres). Quand `Qualifications` ou `Garantie` sont absents, lien « ↳ texte source » au lieu d'un simple fallback.
+- `/bulletins_pdf/*` (dans `backend/main.py`) : déjà gaté de façon cohérente (mois en cours libre pour comptes connectés, archives antérieures = Pro+/`archives_pdf`) — **aucune modification**, conforme.
+
+### Tests
+- `py_compile backend/routes_data.py` OK ; `node --check` des scripts inline de `market.html` OK.
+- Appels directs sur DB réelle : Pro/Entreprise → `available:true` (markdown 3961 car., pdf, sections, communiqués liés type CONVOCATION) ; Gratuit → gated+message ; référence inconnue → 404 ; import `backend.main.app` OK.
+
 ---
 
 ## 2026-12-02 03:12 UTC
