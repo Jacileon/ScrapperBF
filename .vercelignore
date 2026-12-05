@@ -8,6 +8,12 @@
 !/requirements.txt
 !/vercel.json
 
+# Modules racine importés par le backend à l'exécution
+# (sinon ImportError en prod -> /api/data/bootstrap & /resultats-live renvoient 500 -> pages vides)
+!/export_db_to_front.py
+!/export_resultats_to_front.py
+!/sector_classifier.py
+
 # Dans web/, ne garder que l'app front
 /web/*
 !/web/app
