@@ -14,7 +14,6 @@
   <a class="brand" href="/accueil"><img src="/assets/logo.svg" alt=""><span>VEILLE BF<small>Marchés publics · Burkina Faso</small></span></a>
   <nav id="pub-nav">
     <a class="button ghost" href="/accueil">Accueil</a>
-    <a class="button ghost" href="/tableau-de-bord" data-user-only hidden>Tableau de bord</a>
     <a class="button ghost" href="/connexion" data-auth-only>Se connecter</a>
     <a class="button" href="/inscription" data-auth-only>Créer un compte</a>
     <a class="button" href="/compte" data-user-only hidden>Mon compte</a>
@@ -27,7 +26,8 @@
   <p>Commencez gratuitement. Passez à Pro pour débloquer les alertes, les exports, les résultats d'attribution et le répertoire des entreprises. Paiement sécurisé par LeekPay (Orange Money, Moov Money, Wave, Carte bancaire).</p>
   <div class="billing-toggle" id="cycle-toggle">
     <button data-cycle="mensuel" class="active">Mensuel</button>
-    <button data-cycle="annuel">Annuel <span class="save">2 mois offerts</span></button>
+    <button data-cycle="trimestriel">Trimestriel <span class="save">-10%</span></button>
+    <button data-cycle="annuel">Annuel <span class="save">-20%</span></button>
   </div>
 </section>
 
@@ -64,10 +64,9 @@
     alertes:'Alertes email & WhatsApp',
     export:'Export CSV / Excel',
     archives_pdf:'Archives PDF antérieures complètes',
-    api:'Accès API + clés',
     equipe:'Comptes multi-utilisateurs'
   };
-  var FEAT_ORDER = ['recherche','fiches','resultats','entreprises','alertes','export','archives_pdf','api','equipe'];
+  var FEAT_ORDER = ['recherche','fiches','resultats','entreprises','alertes','export','archives_pdf','equipe'];
   var cycle = 'mensuel';
   var state = {plans:[], user:null};
 
@@ -85,12 +84,18 @@
   }
 
   function priceBlock(p){
-    var m = cycle==='annuel' ? p.prix_annuel_fcfa : p.prix_mensuel_fcfa;
-    if (!m) return '<div class="plan-price"><span class="free">Gratuit</span></div><div class="plan-year">Pour toujours</div>';
-    var per = cycle==='annuel' ? '/an' : '/mois';
-    var sub = cycle==='annuel'
-      ? 'soit '+Math.round(p.prix_annuel_fcfa/12).toLocaleString('fr-FR')+' FCFA/mois'
-      : p.prix_annuel_fcfa.toLocaleString('fr-FR')+' FCFA/an';
+    var amounts = {
+      mensuel: p.prix_mensuel_fcfa,
+      trimestriel: p.prix_trimestriel_fcfa,
+      annuel: p.prix_annuel_fcfa
+    };
+    var m = amounts[cycle] || 0;
+    if (!p.prix_mensuel_fcfa) return '<div class="plan-price"><span class="free">Gratuit</span></div><div class="plan-year">Pour toujours</div>';
+    var per = cycle==='annuel' ? '/an' : (cycle==='trimestriel' ? '/trimestre' : '/mois');
+    var mois = cycle==='annuel' ? 12 : (cycle==='trimestriel' ? 3 : 1);
+    var sub = cycle==='mensuel'
+      ? p.prix_annuel_fcfa.toLocaleString('fr-FR')+' FCFA/an'
+      : 'soit '+Math.round(m/mois).toLocaleString('fr-FR')+' FCFA/mois';
     return '<div class="plan-price"><span class="amount">'+m.toLocaleString('fr-FR')+'</span><span class="per">FCFA '+per+'</span></div>'
       +'<div class="plan-year">'+sub+'</div>';
   }
@@ -128,12 +133,17 @@
     {grp:'Fonctionnalités avancées'},
     {label:"Résultats & attributaires", type:'feature', key:'resultats'},
     {label:'Répertoire des entreprises', type:'feature', key:'entreprises'},
-    {label:'Alertes email & WhatsApp', type:'feature', key:'alertes'},
     {label:'Export CSV / Excel', type:'feature', key:'export'},
-    {grp:'Entreprise & intégration'},
-    {label:'Accès API + clés', type:'feature', key:'api'},
-    {label:'Comptes multi-utilisateurs', type:'feature', key:'equipe'},
-    {label:'Utilisateurs inclus', type:'limite', key:'utilisateurs'},
+    {grp:'Radar concurrent'},
+    {label:'Concurrents surveillés', type:'limite', key:'radar_concurrents'},
+    {label:'Opportunités détectées', type:'limite', key:'radar_opportunites'},
+    {label:'Mots-clés surveillés', type:'limite', key:'radar_mots_cles'},
+    {grp:'Alertes & notifications'},
+    {label:'Alertes personnalisées', type:'feature', key:'alertes'},
+    {label:'Canal e-mail de synthèse', type:'limite', key:'canal_email'},
+    {label:'Canal WhatsApp direct', type:'feature', key:'alerte_whatsapp'},
+    {grp:'Équipe'},
+    {label:'Multi-utilisateurs', type:'limite', key:'utilisateurs'},
     {grp:'Accompagnement'},
     {label:'Support', type:'support', key:'support'}
   ];

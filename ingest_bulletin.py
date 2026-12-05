@@ -81,8 +81,8 @@ def ingest_avis(conn: sqlite3.Connection, num: str, date_fr: str) -> int:
             INSERT OR REPLACE INTO annonces_avis (
                 id, source_file, numero_bulletin, date_parution, pages,
                 categorie_marche, type_procedure, autorite_contractante,
-                objet_marche, secteur_activite, json_brut
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                objet_marche, secteur_activite, texte_integral, json_brut
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 aid,
@@ -95,6 +95,7 @@ def ingest_avis(conn: sqlite3.Connection, num: str, date_fr: str) -> int:
                 autorite,
                 objet,
                 secteur,
+                raw,
                 json.dumps({"source": "segment_and_crop"}, ensure_ascii=False),
             ),
         )

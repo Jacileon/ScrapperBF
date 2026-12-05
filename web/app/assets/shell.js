@@ -1,6 +1,6 @@
 // Shell applicatif officiel : sidebar, topbar, navigation, thème et recherche Ctrl+K
 (function(){
-  var D = window.DATA || { user: { initials: 'BF', name: 'DGCMEF', role: 'Direction Générale' }, markets: [] };
+  var D = window.DATA || { user: { initials: 'BF', name: 'Veille-BF', role: 'Base officielle temps réel' }, markets: [] };
   var page = (document.getElementById('app')||{}).dataset ? document.getElementById('app').dataset.page : '';
   
   var NAV = [
@@ -31,13 +31,13 @@
     +'<a class="sidebar-brand" href="/tableau-de-bord"><img class="sidebar-brand-logo" src="/assets/logo.svg" alt=""><div class="sidebar-brand-text"><strong>VEILLE BF</strong><span>Marchés publics · Burkina Faso</span></div></a>'
     +'<nav class="sidebar-nav">'+navHtml+'</nav>'
     +'<div class="sidebar-db-status" style="margin:14px 12px;padding:12px 14px;background:var(--primary-light);border:1px solid var(--line,#e2e8f0);border-radius:10px;font-size:12px">'
-    +'<div id="vbf-sb-fresh" style="font-weight:700;color:var(--primary);display:flex;align-items:center;gap:6px"><i data-icon="sparkles" data-size="14"></i> Flux DGCMEF en direct</div>'
+    +'<div id="vbf-sb-fresh" style="font-weight:700;color:var(--primary);display:flex;align-items:center;gap:6px"><i data-icon="sparkles" data-size="14"></i> Veille BF en direct</div>'
     +'<div id="vbf-sb-counts" style="margin-top:4px;color:var(--muted)">Synchronisation…</div>'
     +'<div id="vbf-sb-amount" style="margin-top:2px;font-weight:700;color:var(--ink)">—</div>'
     +'</div>'
     +'<div style="padding:0 12px 6px"><a class="button secondary-button" href="/accueil" style="width:100%;justify-content:center;gap:8px;font-size:12px;padding:7px 12px"><i data-icon="globe" data-size="14"></i> Page d’accueil publique</a></div>'
-    +'<div style="padding:0 12px 10px"><a class="button secondary-button" href="/espace#support" style="width:100%;justify-content:center;gap:8px;font-size:12.5px;padding:9px 12px"><i data-icon="life-buoy" data-size="15"></i> Contact Support</a></div>'
-    +'<div class="sidebar-footer"><div class="sidebar-footer-brand"><img class="mini-logo" src="/assets/logo.svg" alt=""><div><strong style="display:block;font-size:12px;color:var(--ink)">DGCMEF · BF</strong><span style="font-size:10px">Base officielle temps réel</span></div></div>'
+    +'<div style="padding:0 12px 10px"><a class="button secondary-button" href="mailto:support@veille.bf?subject=Demande%20de%20support" style="width:100%;justify-content:center;gap:8px;font-size:12.5px;padding:9px 12px"><i data-icon="life-buoy" data-size="15"></i> Contact Support</a></div>'
+    +'<div class="sidebar-footer"><div class="sidebar-footer-brand"><img class="mini-logo" src="/assets/logo.svg" alt=""><div><strong style="display:block;font-size:12px;color:var(--ink)">VEILLE BF</strong><span style="font-size:10px">Veille BF en temps réel</span></div></div>'
     +'</div>'
     +'</aside>'
   );
@@ -46,7 +46,6 @@
     '<header class="topbar">'
     +'<div class="topbar-left">'
     +'<button class="menu-toggle" aria-label="Ouvrir le menu" type="button"><i data-icon="menu" data-size="22"></i></button>'
-    +'<button class="kbar-trigger" type="button" id="kbar-open"><i data-icon="search" data-size="16"></i> Rechercher un marché, une autorité… <kbd>Ctrl K</kbd></button>'
     +'</div>'
     +'<button class="icon-btn" id="theme-toggle" title="Changer de thème" type="button"><i data-icon="moon" data-size="19"></i></button>'
     +'<div class="notif-wrap" id="notif-wrap" hidden>'
@@ -265,10 +264,6 @@
       +'<div class="user-info"><strong>'+esc(name)+'</strong><span class="plan-badge '+esc(plan)+'">'+esc(planNom)+'</span></div>'
       +'<div class="user-dropdown" id="user-dd">'
       +'<div class="dd-head"><strong>'+esc(name)+'</strong><span>'+esc(u.email||'')+'</span></div>'
-      +'<a href="/tableau-de-bord"><i data-icon="house" data-size="16"></i> Tableau de bord</a>'
-      +'<a href="/espace"><i data-icon="building2" data-size="16"></i> Mon espace &amp; Équipe</a>'
-      +'<a href="/compte"><i data-icon="user" data-size="16"></i> Mon compte &amp; Clés API</a>'
-      +'<a href="/espace#support"><i data-icon="life-buoy" data-size="16"></i> Support &amp; Tickets</a>'
       +(plan==='gratuit' ? '<a href="/tarifs"><i data-icon="sparkles" data-size="16"></i> Passer à Pro</a>' : '')
       +'<button type="button" id="logout-btn"><i data-icon="log-out" data-size="16"></i> Déconnexion</button>'
       +'</div>';

@@ -1,5 +1,16 @@
 # Recapitulatif des modifications
 
+## 2026-12-05 — Indexation Markdown et texte source des marchés — by ChatGPT
+- Ajout de `texte_integral` dans SQLite et Postgres pour conserver le Markdown original des avis.
+- `ingest_bulletin.py` enregistre désormais le contenu Markdown complet à chaque ingestion.
+- `index_markdown.py` a indexé 9 317 avis, dont 9 274 textes Markdown récupérés.
+- Création de l’index full-text SQLite `annonces_avis_fts` avec 9 317 entrées.
+- Ajout de l’endpoint authentifié `GET /api/markets/{token}/source` sans lecture de chemin arbitraire.
+- Ajout du bouton **Voir le texte source** dans la fiche marché, avec chargement à la demande pour préserver les performances.
+- Ajout de `scripts/sync_markdown_to_supabase.py` pour synchroniser les textes vers Postgres avec `DATABASE_URL`.
+- Mise à jour de `database_schema.py` et `backend/schema_postgres.sql`.
+- Vérifications : compilation Python, index FTS et `git diff --check` réussis.
+
 ## 2026-12-02 03:12 UTC
 - **Demande :** Ré-extraction cognitive (ZÉRO regex) de tous les fichiers `.md` du bulletin `N4540` dans `resultats_decoupes_md/2026/termine/` et sauvegarde dans `marches_publics_burkina.db` via `extract_and_load_resultats.save_resultat_to_db` (`sqlite3.connect(..., timeout=30)`).
 - **Actions réalisées :**
@@ -228,3 +239,141 @@
   - `web/app/assets/auth.js` : Remplacement de `alert(msg)` par `VBF.toast(msg, true)`.
   - `web/app/checkout.html` : Suppression de `console.warn(...)`.
   - Vérification syntaxique (`node --check`) : **0 erreur**, **0 occurrence restante**.
+
+## 2026-12-02 15:10 — Déploiement en production sur Vercel
+- **Demande** : Déployer le projet sur Vercel.
+- **Actions** :
+  - Exécution de `vercel --prod --yes` (compte `jacileon`, `Vercel CLI 65.14.0`).
+  - Déploiement `READY` : `https://veille-bf.vercel.app` (`dpl_CVMTT89mvyJss4syH2mYZxmjzVRG`).
+
+## 2026-12-03 01:59 — Correction CSS `.vbf-gate-overlay` dans `app-shell.css`
+- **Demande** : Correction du blocage visuel de l'overlay paywall (« Passez à une offre supérieure ») affiché sans style en bas de page.
+- **Actions** :
+  - `web/app/assets/app-shell.css` : Ajout des règles `.vbf-gate-overlay`, `.vbf-gate-card`, `.vbf-gate-ico` et `.vbf-gate-actions` (auparavant présentes uniquement dans `saas.css`).
+
+## 2026-12-03 02:01 — Comptage des résultats par bulletin dans `export_db_to_front.py`
+- **Demande** : Correction de l'affichage `0 résultat` pour `Quotidien N°4543` dans le tableau des bulletins.
+- **Actions** :
+  - `export_db_to_front.py` : Ajout du champ `resultats` dans `bulletins_dict`, alimenté depuis `resultats_marches` (`GROUP BY bulletin`).
+  - Régénération de `web/app/assets/data.js` et `web/app/assets/data.json`.
+
+## 2026-12-03 02:05 — Extraction & intégration Quotidien N°4544 (Mercredi 02 déc. 2026)
+- **Demande** : Extraire `Quotidien N°4544.pdf` (mercredi) et vérifier la disponibilité du bulletin du jeudi.
+- **Actions** :
+  - Vérification SECOP : le bulletin du jeudi 03 décembre (`N°4545`) n'est pas encore publié.
+  - Extraction des 39 pages de `telechargements_pdf/Quotidien N°4544.pdf` vers `scratch/pdf_4544_pages/`.
+  - Communiqués : `agent_extracteur_communiques.py --bulletin 4544` (**3 communiqués** extraits) + `agent_structureur_communiques.py --limit 10` (**10/10** structurés par LLM).
+  - Extraction cognitive (`scratch/extracted_4544.json`) et ingestion dans `marches_publics_burkina.db` : **16 avis** et **34 résultats** insérés.
+  - Régénération de `web/app/assets/data.js` et `web/app/assets/data.json` (**9 275 marchés**, **8 474 lots**, **372 bulletins**, **838,73 Md FCFA**).
+
+## 2026-12-03 09:49 — Extraction & intégration Quotidien N°4545 (Jeudi 03 déc. 2026)
+- **Demande** : Extraire et intégrer le bulletin du jour (`Quotidien N°4545.pdf`).
+- **Actions** :
+  - Extraction des 49 pages de `telechargements_pdf/Quotidien N°4545.pdf` vers `scratch/pdf_4545_pages/`.
+  - Communiqués : `agent_extracteur_communiques.py --bulletin 4545` (**3 communiqués** extraits) + `agent_structureur_communiques.py --limit 10` (**10/10** structurés par LLM).
+  - Extraction cognitive (`scratch/extracted_4545.json` : 16 avis, 36 résultats) et ingestion dans `marches_publics_burkina.db` (**16 avis** et **32 résultats** insérés).
+  - Régénération de `web/app/assets/data.js` et `web/app/assets/data.json` (**9 291 marchés**, **8 474 lots**, **373 bulletins**, **839,73 Md FCFA**).
+
+## 2026-12-03 22:24 — Sidebar fixe (`100vh`) sur toutes les routes
+- **Demande** : Garder la barre latérale (`.sidebar`) fixe et invariable lors des changements de route, sans que le pied de sidebar descende en bas des pages longues.
+- **Actions** :
+  - `web/app/assets/app-shell.css` (ligne 24) : Ajout de `position: sticky; top: 0; height: 100vh; max-height: 100vh;` sur `.sidebar`.
+
+## 2026-12-03 22:30 — Correction & test de la section Support Admin & Utilisateurs
+- **Demande** : Vérifier si la section ticket support admin et utilisateurs est bien configurée.
+- **Actions** :
+  - `web/app/admin.html` : Suppression du double `JSON.stringify(...)` sur les appels `VBF.api` (support, coupons, messages — `VBF.api` sérialise déjà `opts.body`) et correction du statut de clôture `'resolu'` → `'ferme'` (aligné sur `routes_support.py`).
+  - Test bout-en-bout via `FastAPI TestClient` (`POST /api/support/tickets` → `GET` → `POST /reply` → `PATCH /status` → nettoyage) : tous les statuts `200`/`201 OK`.
+
+## 2026-12-03 22:35 — Export CSV unifié (Résultats, Admin & `VBF.exportCsv`)
+- **Demande** : Préparer les sélections et exports CSV.
+- **Actions** :
+  - `web/app/assets/session.js` : Ajout de `VBF.exportCsv(filename, headers, rows)` (UTF-8 BOM `\uFEFF`, séparateur `;`, notification `VBF.toast`).
+  - `web/app/resultats.html` : Ajout du bouton **Exporter CSV** (`#btn-export-res-csv`) exportant les résultats filtrés.
+  - `web/app/admin.html` : Ajout du bouton **Exporter CSV** (`#ad-export-csv`) dans la barre d'onglets pour exporter l'onglet actif (Utilisateurs, Abonnements, Paiements, Coupons, Messages, Support).
+  - Vérification syntaxique (`node --check`) : **OK** sur `session.js`, `resultats.html` et `admin.html`.
+
+## 2026-12-04 13:04 — Extraction & intégration Quotidien N°4546 (Vendredi 04 déc. 2026)
+- **Demande** : Lancer l'extraction sur le PDF d'aujourd'hui (`Quotidien N°4546.pdf`).
+- **Actions** :
+  - Téléchargement depuis SECOP : `telechargements_pdf/Quotidien N°4546.pdf` (`1.92 Mo`, 52 pages).
+  - Communiqués : `agent_extracteur_communiques.py --bulletin 4546` (**3 communiqués**) + `agent_structureur_communiques.py --limit 10` (**10/10** structurés par LLM).
+  - Segmentation & ingestion : `segment_and_crop_avis.py` (**26 avis**), `resultats_md_splitter.py` (35 `.md` → **23 dossiers de résultats** insérés via `ingest_bulletin.py`).
+  - Export frontend (`export_db_to_front.py`) : `data.js` et `data.json` régénérés (**9 317 marchés**, **8 474 lots**, **374 bulletins**, **839,73 Md FCFA**).
+
+## 2026-12-05 — 09:27
+- **Demande** : Retirer l'entrée « Entreprises » de la sidebar.
+- **Actions** :
+  - Suppression de l'item `Entreprises` (`/entreprises`) dans `NAV` et `MOBILE` de `web/app/assets/shell.js`.
+  - Vérification syntaxique avec `node --check web/app/assets/shell.js` (OK).
+
+## 2026-12-05 — 10:22
+- **Demande** : Corriger le dashboard en ligne sur Vercel (0 marchés disponibles, 0 secteurs, volume cumulé manquant).
+- **Diagnostic** : `/api/data/bootstrap` générait ~20,9 Mo de JSON non compressé, dépassant la limite de 4,5 Mo des Serverless Functions Vercel.
+- **Actions** :
+  - Ajout de la compression `gzip` (avec mise en cache `gzip_bytes`, ~3,17 Mo) dans `_build_bootstrap_bytes` et `get_bootstrap_data` de `backend/routes_data.py` lorsque `Accept-Encoding: gzip` est envoyé par le navigateur.
+  - Vérification `python -m py_compile backend/routes_data.py` (OK).
+
+## 2026-12-05 — 10:30
+- **Demande** : Vérifier pourquoi le dashboard en ligne sur Vercel affichait 0 marchés, 0 secteurs et aucun volume cumulé, puis poser un patch avant déploiement.
+- **Diagnostic (logs Vercel)** : `psycopg2.errors.UndefinedTable: relation "sqlite_master" does not exist` à la ligne 475 de `export_db_to_front.py` lors de l'exécution de `/api/data/bootstrap` contre Postgres (Supabase).
+- **Actions** :
+  - `export_db_to_front.py` : utilisation d'`information_schema.tables` au lieu de `sqlite_master` sur connexion Postgres (`hasattr(conn, "_raw")`), déplacement de `window_date_fallback` avant la boucle et sécurisation du tri des dates / pourcentages si `pub_iso` est nul ou `total_annonces == 0`.
+  - `export_resultats_to_front.py` : détection Postgres via `hasattr(con, "_raw")` et ajout de `.fetchall()` pour appliquer `_adapt` (`Decimal -> float`).
+  - `backend/routes_data.py` : compression `gzip` niveau 9 sur `/api/data/bootstrap` et ajout de la compression `gzip` mise en cache sur `/api/data/resultats-live` pour rester sous la limite 4,5 Mo de Vercel.
+  - Tests locaux (`py_compile` + `TestClient` sur `/api/data/bootstrap` et `/api/data/resultats-live` en `gzip`) : 200 OK.
+
+## 2026-12-05 — 11:04
+- **Demande** : Mettre à jour la base de production Supabase Postgres avec les bulletins récents (jusqu'au 4 décembre).
+- **Actions** :
+  - Synchronisation SQLite (`marches_publics_burkina.db`) -> Supabase Postgres (via Session Pooler `aws-0-eu-west-1.pooler.supabase.com`) :
+    - `annonces_avis` : +49 (9 225 → 9 274)
+    - `resultats_marches` : +103 (6 806 → 6 909)
+    - `resultats_lots` : +185
+    - `resultats_soumissionnaires` : +789
+    - `entreprises` : +9 (24 024 → 24 033)
+    - `communiques` : +16 (685 → 701, avec upsert des communiqués corrigés)
+  - Vérification sur `https://veille-bf.vercel.app/api/stats` (OK).
+
+## 2026-12-05 — 11:08
+- **Demande** : Corriger l'absence des données des 2 et 3 décembre en ligne.
+- **Diagnostic** : 43 avis dans `marches_publics_burkina.db` (`N°4543` du 01/12, `N°4544` du 02/12, `N°4545` du 03/12) avaient `id = NULL` en SQLite, rejetés par la contrainte `NOT NULL` de Postgres.
+- **Actions** :
+  - Attribution d'IDs déterministes (`Q4543_AVIS_001..`, `Q4544_AVIS_001..`, `Q4545_AVIS_001..`) dans SQLite et insertion dans Supabase Postgres (`annonces_avis` = `9 317`).
+  - Vérification sur `https://veille-bf.vercel.app/api/stats`.
+
+## 2026-12-05 — 11:22
+- **Demande** : Clôture automatique des avis anciens sans date limite, ajustement du sous-titre du tableau de bord, suppression du bouton de recherche dans la topbar, et refonte des filtres sur la page Marchés publics.
+- **Actions** :
+  - `export_db_to_front.py` & `web/app/assets/live-data.js` : marquage automatique en `closed` (« Clôturé ») des avis publiés avant le `2026-11-01` lorsque la date limite n'est pas renseignée.
+  - `web/app/dashboard.html` : mise à jour du sous-titre (`Calendrier officiel des parutions des marchés publics au Burkina Faso et synthèse opérationnelle`).
+  - `web/app/assets/shell.js` : suppression du bouton de recherche (`#kbar-open`) dans la topbar.
+  - `web/app/markets.html` : agrandissement du champ de recherche, compactage des selects (`Secteur`, `Région`, `Type`, `Tri`), suppression du select `Tous les budgets`, et remplacement du slider `Période` par un slider `Montant` (`0` à `500 M FCFA`, avec presets `Tout`, `≤ 15M`, `≤ 50M`, `≤ 250M`, `≤ 500M`).
+  - Vérifications syntaxiques (`py_compile` + `node --check`) OK.
+
+## 2026-12-05 — 11:28
+- **Demande** : Ajuster les libellés/boutons de `Mon espace`, réunir `Période` + `Montant` (avec `N.C.`) sur `Marchés publics` et `Résultats`, et passer `jacileonayedji@gmail.com` en administrateur.
+- **Actions** :
+  - `web/app/profil.html` : titre `Mon espace`, libellé `Compléter son profil`, et inversion des boutons (`Tableau de bord →` en lien simple, `Gérer mon offre →` en bouton vert `.button`).
+  - `web/app/markets.html` & `web/app/resultats.html` : affichage simultané des filtres `Période` et `Montant` (`0` à `500 M FCFA` + preset `N.C.` pour les montants non chiffrés).
+  - Base Postgres : promotion de `jacileonayedji@gmail.com` (`Jaciel Ayédji`) au rôle `admin`.
+
+## 2026-12-05 — 11:36
+- **Demande** : Simplifier les filtres Période/Montant sur `Marchés publics` et `Résultats`, styliser le favicon `logo.svg`, et refondre plusieurs éléments de la page d'accueil `accueil.html`.
+- **Actions** :
+  - `web/app/markets.html` & `web/app/resultats.html` : suppression du slider `Période` (conservation des boutons `1m`, `3m`, `6m`, `12m`, `Tout`), conservation du slider uniquement pour `Montant` avec affichage au-dessus de la barre (`200 millions F`, `50 millions F`, `Tous les montants`, `Non chiffrés (N.C.)`) et suppression des boutons `≤`.
+  - `web/app/assets/logo.svg` : nouveau favicon vectoriel émeraude & or avec cible/radar et monogramme V.
+  - `web/app/accueil.html` : menu de navigation déplacé à droite, suppression des mentions `DGCMEF` et `ARCOP`, `URLs chiffrées` → `Information certifiée`, centrage des 4 blocs KPI et remplacement de `FCFA` par `F`, centrage des icônes Radar/WhatsApp/Checklist, tarifs mis à jour (`0 F`, `10 000 F`, `15 000 F`), témoignage `Nadembega Romaric, Directeur de Nago IT SARL`, et alignement à gauche du titre FAQ.
+
+## 2026-12-05 — Ajustements espace, sécurité et classification
+- **Espace utilisateur** : suppression du bouton `Tableau de bord` affiché à côté du plan gratuit, retrait des onglets visibles `Activité & Équipe` et `Support & Tickets`, et maintien du bouton `Gérer mon offre` sans flèche.
+- **Sidebar** : remplacement des libellés liés à DGCMEF par `Veille BF en direct` et `Veille BF en temps réel`. Le bouton `Contact Support` utilise désormais un lien direct de contact.
+- **Administration** : retrait de `jaciel@gmail.com` de la liste des administrateurs automatiques (`backend/config.py` et `.env.example`).
+- **Tarification** : offres confirmées à `10 000 F/mois` pour Pro et `15 000 F/mois` pour Entreprise, avec cycles mensuel, trimestriel (-10 %) et annuel (-20 %).
+- **Sécurité des données** : le cache frontend ne remplace pas les contrôles backend. `/api/data/bootstrap` reste protégé par session et `/api/data/resultats-live` exige désormais la fonctionnalité `resultats` (`require_feature`), empêchant l’accès aux résultats par un simple utilisateur authentifié sans droit.
+- **Performance** : conservation de la compression gzip et des caches serveur/frontend pour éviter de reconstruire les gros payloads à chaque requête.
+- **Filtres résultats** : les filtres principaux de `/resultats` restent sur une seule ligne sur écran large et repassent en mode responsive sous 900 px.
+- **Classification** : séparation explicite entre `type_procedure` (AO, DP, AMI, etc.), `categorie_marche` historique et `category_family` dérivée. Les valeurs historiques ne sont plus écrasées. La famille dérivée utilise les trois valeurs `Fournitures et Services courants`, `Travaux` et `Prestations intellectuelles`.
+- **Secteurs métier** : reclassification des catégories génériques à partir de l’objet du marché afin d’orienter les annonces vers Informatique, Santé, Eau, BTP, etc., tout en conservant la famille administrative séparément.
+- **Audit** : constat que `Audit` ne provient pas d’une catégorie administrative source ; il était inféré par le moteur de secteurs à partir du texte des objets. À renommer en `Études & Conseil` ou à retirer lors de la prochaine normalisation métier.
+- **Vérifications** : compilation Python réussie pour `backend/routes_data.py` et `export_db_to_front.py`, et `git diff --check` sans erreur.

@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS annonces_avis (
     signataire_nom_fonction TEXT,              -- Signataire / Titre (Président CAM...)
     remarque TEXT,                             -- Contrôle qualité / Notes libres
     secteur_activite TEXT,                     -- Secteur d'activité métier (BTP, Santé, Informatique...)
+    texte_integral TEXT,                        -- Contenu Markdown source indexé
     json_brut TEXT,                            -- Payload JSON brut complet extrait
     date_extraction TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -210,6 +211,7 @@ def init_database(db_path: Path = DB_PATH):
         ("resultats_lots", "moyenne_offres_p_fcfa", "INTEGER"),
         ("resultats_lots", "moyenne_ponderee_m_fcfa", "INTEGER"),
         ("resultats_soumissionnaires", "criteres_evaluation", "TEXT"),
+        ("annonces_avis", "texte_integral", "TEXT"),
     ]
     for tbl, col, col_type in migrations:
         cols = {r[1] for r in c.execute(f"PRAGMA table_info({tbl})").fetchall()}

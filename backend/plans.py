@@ -22,6 +22,9 @@ FEAT_EXPORT = "export"                   # export CSV / Excel
 FEAT_API = "api"                         # accès API + clés
 FEAT_EQUIPE = "equipe"                   # multi-utilisateurs
 FEAT_ARCHIVES_PDF = "archives_pdf"       # accès illimité aux archives PDF des mois antérieurs
+FEAT_RADAR_NOTIF = "radar_notifications" # notifications quand un concurrent surveillé gagne
+FEAT_ALERTE_WHATSAPP = "alerte_whatsapp" # canal WhatsApp direct (< 10 min)
+FEAT_ALERTE_SMS = "alerte_sms"           # canal SMS d'urgence — désactivé pour tous (non disponible)
 
 # -1 = illimité
 PLANS: dict[str, dict] = {
@@ -30,6 +33,7 @@ PLANS: dict[str, dict] = {
         "nom": "Gratuit",
         "sous_titre": "Pour découvrir la veille des marchés publics",
         "prix_mensuel_fcfa": 0,
+        "prix_trimestriel_fcfa": 0,
         "prix_annuel_fcfa": 0,
         "ordre": 0,
         "features": {
@@ -42,10 +46,16 @@ PLANS: dict[str, dict] = {
             FEAT_API: False,
             FEAT_EQUIPE: False,
             FEAT_ARCHIVES_PDF: False,
+            FEAT_RADAR_NOTIF: False,   # pas de notification concurrent
+            FEAT_ALERTE_WHATSAPP: False,
+            FEAT_ALERTE_SMS: False,
         },
         "quotas": {
             "recherches_par_jour": 15,
             "fiches_par_jour": 10,
+            "radar_concurrents_max": 1,    # 1 concurrent pour tester, sans notification
+            "radar_opportunites_max": 0,
+            "radar_mots_cles_max": 0,
         },
         "support": "Communauté",
         "limites": {
@@ -54,6 +64,10 @@ PLANS: dict[str, dict] = {
             "bulletins_pdf": "Mois en cours uniquement",
             "recherches_jour": "15 / jour",
             "fiches_jour": "10 / jour",
+            "radar_concurrents": "1 (sans alerte)",
+            "radar_opportunites": "—",
+            "radar_mots_cles": "—",
+            "canal_email": "Synthèse",
         },
         "mise_en_avant": [
             "Recherche de base dans les marchés",
@@ -66,8 +80,9 @@ PLANS: dict[str, dict] = {
         "id": "pro",
         "nom": "Pro",
         "sous_titre": "Pour les entreprises qui répondent aux appels d'offres",
-        "prix_mensuel_fcfa": 15000,
-        "prix_annuel_fcfa": 150000,
+        "prix_mensuel_fcfa": 10000,
+        "prix_trimestriel_fcfa": 27000,
+        "prix_annuel_fcfa": 96000,
         "ordre": 1,
         "features": {
             FEAT_RECHERCHE: True,
@@ -79,10 +94,16 @@ PLANS: dict[str, dict] = {
             FEAT_API: False,
             FEAT_EQUIPE: False,
             FEAT_ARCHIVES_PDF: True,
+            FEAT_RADAR_NOTIF: True,
+            FEAT_ALERTE_WHATSAPP: True,
+            FEAT_ALERTE_SMS: False,    # SMS d'urgence non disponible (même en Pro)
         },
         "quotas": {
             "recherches_par_jour": -1,
             "fiches_par_jour": -1,
+            "radar_concurrents_max": 5,
+            "radar_opportunites_max": 10,
+            "radar_mots_cles_max": 2,
         },
         "support": "Email sous 48 h",
         "limites": {
@@ -91,6 +112,10 @@ PLANS: dict[str, dict] = {
             "bulletins_pdf": "Archives complètes (toutes les années)",
             "recherches_jour": "Illimité",
             "fiches_jour": "Illimité",
+            "radar_concurrents": "5",
+            "radar_opportunites": "10",
+            "radar_mots_cles": "2",
+            "canal_email": "Synthèse + temps réel",
         },
         "mise_en_avant": [
             "Recherche et fiches illimitées",
@@ -105,8 +130,9 @@ PLANS: dict[str, dict] = {
         "id": "entreprise",
         "nom": "Entreprise",
         "sous_titre": "Pour les équipes et les intégrations sur mesure",
-        "prix_mensuel_fcfa": 50000,
-        "prix_annuel_fcfa": 500000,
+        "prix_mensuel_fcfa": 15000,
+        "prix_trimestriel_fcfa": 40500,
+        "prix_annuel_fcfa": 144000,
         "ordre": 2,
         "features": {
             FEAT_RECHERCHE: True,
@@ -118,10 +144,16 @@ PLANS: dict[str, dict] = {
             FEAT_API: True,
             FEAT_EQUIPE: True,
             FEAT_ARCHIVES_PDF: True,
+            FEAT_RADAR_NOTIF: True,
+            FEAT_ALERTE_WHATSAPP: True,
+            FEAT_ALERTE_SMS: False,    # SMS d'urgence non disponible
         },
         "quotas": {
             "recherches_par_jour": -1,
             "fiches_par_jour": -1,
+            "radar_concurrents_max": -1,
+            "radar_opportunites_max": -1,
+            "radar_mots_cles_max": -1,
         },
         "support": "Prioritaire",
         "limites": {
@@ -130,10 +162,13 @@ PLANS: dict[str, dict] = {
             "bulletins_pdf": "Archives complètes (toutes les années)",
             "recherches_jour": "Illimité",
             "fiches_jour": "Illimité",
+            "radar_concurrents": "Illimité",
+            "radar_opportunites": "Illimité",
+            "radar_mots_cles": "Illimité",
+            "canal_email": "Synthèse + temps réel",
         },
         "mise_en_avant": [
             "Tout l'offre Pro",
-            "Accès API + clés développeur",
             "Comptes multi-utilisateurs (équipe)",
             "Support prioritaire",
         ],
@@ -143,10 +178,77 @@ PLANS: dict[str, dict] = {
 DEFAULT_PLAN = "gratuit"
 PLAN_ORDER = ["gratuit", "pro", "entreprise"]
 
+# Clés surchargeables par l'admin (garde-fou : on ignore toute autre clé).
+EDITABLE_PRICE_KEYS = ("prix_mensuel_fcfa", "prix_trimestriel_fcfa", "prix_annuel_fcfa")
+EDITABLE_QUOTA_KEYS = (
+    "recherches_par_jour", "fiches_par_jour",
+    "radar_concurrents_max", "radar_opportunites_max", "radar_mots_cles_max",
+)
+EDITABLE_FEATURE_KEYS = (
+    FEAT_RECHERCHE, FEAT_FICHES, FEAT_RESULTATS, FEAT_ENTREPRISES, FEAT_ALERTES,
+    FEAT_EXPORT, FEAT_API, FEAT_EQUIPE, FEAT_ARCHIVES_PDF, FEAT_RADAR_NOTIF,
+    FEAT_ALERTE_WHATSAPP, FEAT_ALERTE_SMS,
+)
+
+# --------------------------------------------------------------------------- #
+# Surcharges admin (table plan_overrides) — fusionnées par-dessus PLANS.
+# Cache process court (TTL) pour propager les changements entre workers sans
+# alourdir les démarrages à froid Vercel.
+# --------------------------------------------------------------------------- #
+import time as _time  # noqa: E402
+
+_OVERRIDES_CACHE: dict = {"ts": 0.0, "data": {}}
+_OVERRIDES_TTL = 60.0
+
+
+def _load_overrides() -> dict:
+    now = _time.time()
+    if (now - _OVERRIDES_CACHE["ts"]) < _OVERRIDES_TTL:
+        return _OVERRIDES_CACHE["data"]
+    data: dict = {}
+    try:
+        import json as _json
+
+        from backend.db import get_db
+        conn = get_db()
+        try:
+            rows = conn.execute("SELECT plan_id, data_json FROM plan_overrides").fetchall()
+            for r in rows:
+                try:
+                    data[r["plan_id"]] = _json.loads(r["data_json"] or "{}")
+                except Exception:
+                    pass
+        finally:
+            conn.close()
+    except Exception:
+        # Table absente ou base indisponible : on garde la dernière valeur connue.
+        return _OVERRIDES_CACHE["data"]
+    _OVERRIDES_CACHE["ts"] = now
+    _OVERRIDES_CACHE["data"] = data
+    return data
+
+
+def invalidate_overrides_cache() -> None:
+    """Force le rechargement des surcharges au prochain accès (après édition admin)."""
+    _OVERRIDES_CACHE["ts"] = 0.0
+
+
+def _deep_merge(base: dict, over: dict | None) -> dict:
+    if not over:
+        return base
+    out = dict(base)
+    for k, v in over.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = {**out[k], **v}
+        else:
+            out[k] = v
+    return out
+
 
 def get_plan(plan_id: str | None) -> dict:
-    """Renvoie la définition d'un plan, ou le plan par défaut si inconnu."""
-    return PLANS.get((plan_id or "").lower(), PLANS[DEFAULT_PLAN])
+    """Renvoie la définition d'un plan (surcharges admin appliquées)."""
+    base = PLANS.get((plan_id or "").lower(), PLANS[DEFAULT_PLAN])
+    return _deep_merge(base, _load_overrides().get(base["id"]))
 
 
 def has_feature(plan_id: str | None, feature: str) -> bool:
@@ -174,12 +276,13 @@ def public_plans() -> list[dict]:
     """Représentation publique des offres pour le front (page Tarifs)."""
     out = []
     for pid in PLAN_ORDER:
-        p = PLANS[pid]
+        p = get_plan(pid)
         out.append({
             "id": p["id"],
             "nom": p["nom"],
             "sous_titre": p["sous_titre"],
             "prix_mensuel_fcfa": p["prix_mensuel_fcfa"],
+            "prix_trimestriel_fcfa": p["prix_trimestriel_fcfa"],
             "prix_annuel_fcfa": p["prix_annuel_fcfa"],
             "features": p["features"],
             "quotas": p["quotas"],

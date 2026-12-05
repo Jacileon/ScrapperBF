@@ -34,6 +34,14 @@
         <label for="tel">Numéro de téléphone (optionnel)</label>
         <input id="tel" name="tel" type="tel" placeholder="Ex: 70 00 00 00 ou +226 ...">
       </div>
+      <div class="field" style="margin-top:12px">
+        <label for="promo">Code promo / d'essai (optionnel)</label>
+        <div style="display:flex;gap:8px">
+          <input id="promo" type="text" placeholder="Ex: BIENVENUE2026" style="flex:1" autocapitalize="characters">
+          <button class="button ghost" id="promo-apply" type="button">Appliquer</button>
+        </div>
+        <p class="muted" id="promo-msg" style="font-size:12px;margin:6px 0 0"></p>
+      </div>
       <button class="button full lg" id="pay-btn" style="margin-top:18px">Payer <span id="pay-amount"></span></button>
       <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;color:#64748b;font-size:12px">
         <i data-icon="lock" data-size="14"></i>
@@ -96,7 +104,7 @@
   var refParam = qp('ref');
   var operateur = 'orange';
   var reference = refParam || null;
-  var state = {plan:null, provider:null, publicKey:null};
+  var state = {plan:null, provider:null, publicKey:null, coupon:null};
 
   function show(id){ ['pay-form','verifying','simulate','manual','success'].forEach(function(x){ var el=document.getElementById(x); if(el) el.hidden = (x!==id); }); }
   function err(m){ var b=document.querySelector('[data-error]'); b.textContent=m; b.hidden=false; }
@@ -137,7 +145,8 @@
     document.querySelector('[data-error]').hidden = true;
     var btn=document.getElementById('pay-btn'); btn.disabled=true; btn.innerHTML='<span class="spin"></span> Initialisation…';
     window.VBF.api('/api/billing/subscribe', {body:{
-      plan_id:planId, cycle:cycle, operateur:operateur, telephone:(document.getElementById('tel').value||'').trim()
+      plan_id:planId, cycle:cycle, operateur:operateur, telephone:(document.getElementById('tel').value||'').trim(),
+      coupon_code: state.coupon || null
     }}).then(function(d){
       reference = d.reference;
       if (d.mode === 'simulate'){
@@ -175,6 +184,41 @@
   }
   document.getElementById('pay-btn').addEventListener('click', startPayment);
 
+  function applyPromo(){
+    var code=(document.getElementById('promo').value||'').trim().toUpperCase();
+    var msg=document.getElementById('promo-msg');
+    if(!code){ return; }
+    msg.style.color='#64748b'; msg.textContent='Vérification du code…';
+    window.VBF.api('/api/billing/redeem-coupon', {body:{code:code}}).then(function(d){
+      if (d.type==='essai' && d.activated){
+        // Essai gratuit activé immédiatement, sans paiement.
+        document.getElementById('succ-plan').textContent = (d.plan_id==='entreprise'?'Entreprise':(d.plan_id==='pro'?'Pro':d.plan_id));
+        var pm=document.getElementById('success').querySelector('p');
+        if(pm) pm.innerHTML = d.message || 'Votre essai gratuit est activé.';
+        show('success'); window.renderIcons && window.renderIcons(document.getElementById('success'));
+        return;
+      }
+      // Remise classique : revalider pour afficher le nouveau total et le mémoriser.
+      return window.VBF.api('/api/billing/validate-coupon', {body:{code:code, plan_id:planId, cycle:cycle}}).then(function(v){
+        if (v.type==='remise'){
+          state.coupon=code;
+          msg.style.color='#15803d';
+          msg.textContent='Code appliqué ('+v.remise+') — nouveau total : '+v.montant_final.toLocaleString('fr-FR')+' FCFA';
+          document.getElementById('sum-total').textContent=v.montant_final.toLocaleString('fr-FR')+' FCFA';
+          var pa=document.getElementById('pay-amount'); if(pa) pa.textContent='· '+v.montant_final.toLocaleString('fr-FR')+' FCFA';
+        } else {
+          msg.style.color='#64748b'; msg.textContent=v.message||'Code valide.';
+        }
+      });
+    }).catch(function(e){
+      state.coupon=null;
+      msg.style.color='#b91c1c';
+      var m=(e.data && e.data.detail && (e.data.detail.message||e.data.detail)) || 'Code invalide ou expiré.';
+      msg.textContent=typeof m==='string'?m:'Code invalide.';
+    });
+  }
+  document.getElementById('promo-apply').addEventListener('click', applyPromo);
+
   function confirmSim(ok){
     window.VBF.api('/api/billing/confirm', {body:{reference:reference, succes:ok}}).then(function(d){
       if (d.statut==='paye'){
@@ -191,7 +235,8 @@
 
   function fillAmount(){
     if(!state.plan) return;
-    var amt = cycle==='annuel' ? state.plan.prix_annuel_fcfa : state.plan.prix_mensuel_fcfa;
+    var amt = cycle==='annuel' ? state.plan.prix_annuel_fcfa
+      : (cycle==='trimestriel' ? state.plan.prix_trimestriel_fcfa : state.plan.prix_mensuel_fcfa);
     var el=document.getElementById('pay-amount'); if(el) el.textContent='· '+amt.toLocaleString('fr-FR')+' FCFA';
     document.getElementById('sum-plan').textContent=state.plan.nom;
     document.getElementById('sum-cycle').textContent=cycle;

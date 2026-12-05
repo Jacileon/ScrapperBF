@@ -44,7 +44,7 @@
       };
     }
     if (!m.deadline) {
-      var isOldArchive = m.status === 'closed' || (m.pub && m.pub < '2026-01-01' && (!m.bulletin_num || m.bulletin_num < 4400));
+      var isOldArchive = m.status === 'closed' || (m.pub && m.pub < '2026-11-01');
       if (isOldArchive) {
         var yr = m.pub ? m.pub.slice(0, 4) : 'Archive';
         return { status: 'closed', cls: 'closed', icon: 'lock', label: 'Clôturé', text: 'Clôturé', sub: 'Archive ' + yr, daysLeft: -365 };

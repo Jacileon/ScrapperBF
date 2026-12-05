@@ -39,19 +39,11 @@
     <p class="hero-copy" id="mk-sub">Parcourez les appels d'offres, demandes de prix et communiqués officiels (rectificatifs, reports, annulations, décisions ARCOP) publiés au Burkina Faso.</p>
   </section>
 
-  <div class="filterbar" style="flex-wrap:wrap">
-    <div class="search-box"><i data-icon="search" data-size="18"></i><input id="q" placeholder="Rechercher un objet, une autorité, une référence…"></div>
-    <select id="f-sector"><option value="">Tous les secteurs</option></select>
-    <select id="f-region"><option value="">Toutes les régions</option></select>
-    <select id="f-budget">
-      <option value="">Tous les budgets</option>
-      <option value="budgeted">Budget chiffré uniquement</option>
-      <option value="lt15">&lt; 15 M FCFA (Petits marchés)</option>
-      <option value="15_50">15 M – 50 M FCFA</option>
-      <option value="50_250">50 M – 250 M FCFA</option>
-      <option value="gt250">&gt; 250 M FCFA (Grands projets)</option>
-    </select>
-    <select id="f-type">
+  <div class="filterbar" style="flex-wrap:wrap;gap:8px">
+    <div class="search-box" style="flex:1 1 280px;min-width:240px"><i data-icon="search" data-size="18"></i><input id="q" placeholder="Rechercher un objet, une autorité, une référence…"></div>
+    <select id="f-sector" style="max-width:165px;font-size:13px;padding:8px 10px"><option value="">Tous les secteurs</option></select>
+    <select id="f-region" style="max-width:155px;font-size:13px;padding:8px 10px"><option value="">Toutes les régions</option></select>
+    <select id="f-type" style="max-width:155px;font-size:13px;padding:8px 10px">
       <option value="">Tous les types</option>
       <optgroup label="Avis &amp; Marchés">
         <option value="DP">Demande de prix</option>
@@ -73,7 +65,7 @@
         <option value="COM_CONVOCATION">Convocation</option>
       </optgroup>
     </select>
-    <select id="sort">
+    <select id="sort" style="max-width:175px;font-size:13px;padding:8px 10px">
       <option value="urgent">Échéance la plus proche</option>
       <option value="recent">Plus récents</option>
       <option value="amount">Montant le plus élevé</option>
@@ -104,17 +96,29 @@
         <span>Multi-lots</span>
       </label>
     </div>
-    <div class="mk-range-wrap">
-      <label for="f-range-months"><i data-icon="calendar-range" data-size="15" style="color:var(--primary)"></i> Période :</label>
-      <div class="mk-presets" id="range-presets">
-        <button type="button" class="mk-preset-btn" data-rm="1">1m</button>
-        <button type="button" class="mk-preset-btn" data-rm="3">3m</button>
-        <button type="button" class="mk-preset-btn active" data-rm="6">6m</button>
-        <button type="button" class="mk-preset-btn" data-rm="12">12m</button>
-        <button type="button" class="mk-preset-btn" data-rm="999">Tout</button>
+    <div class="mk-range-wrap" style="flex-wrap:wrap;gap:10px">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <label><i data-icon="calendar-range" data-size="15" style="color:var(--primary)"></i> Période :</label>
+        <div class="mk-presets" id="range-presets">
+          <button type="button" class="mk-preset-btn" data-rm="1">1m</button>
+          <button type="button" class="mk-preset-btn" data-rm="3">3m</button>
+          <button type="button" class="mk-preset-btn active" data-rm="6">6m</button>
+          <button type="button" class="mk-preset-btn" data-rm="12">12m</button>
+          <button type="button" class="mk-preset-btn" data-rm="999">Tout</button>
+        </div>
+        <span class="mk-range-badge" id="range-label">6 derniers mois</span>
       </div>
-      <input type="range" id="f-range-months" min="1" max="36" value="6" step="1">
-      <span class="mk-range-badge" id="range-label">6 derniers mois</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label for="f-amount-max"><i data-icon="coins" data-size="15" style="color:var(--primary)"></i> Montant :</label>
+        <div style="display:flex;flex-direction:column;gap:2px;min-width:160px">
+          <span class="mk-range-badge" id="amount-label" style="text-align:center">Tous les montants</span>
+          <input type="range" id="f-amount-max" min="0" max="500" value="0" step="10">
+        </div>
+        <div class="mk-presets" id="amount-presets">
+          <button type="button" class="mk-preset-btn active" data-am="0">Tout</button>
+          <button type="button" class="mk-preset-btn" data-am="-1" title="Marchés sans montant chiffré">N.C.</button>
+        </div>
+      </div>
       <button type="button" class="button ghost" id="btn-reset-filters" style="padding:5px 10px;font-size:12px" title="Réinitialiser tous les filtres"><i data-icon="rotate-ccw" data-size="13"></i> Réinitialiser</button>
     </div>
   </div>
@@ -158,13 +162,12 @@
 window.VBF_LIVE.ready().then(function(D){
   D = D || {};
   var LIMIT = 60;
-  var state = { q:'', type:'', sector:'', region:'', budget:'', deadline:'all', sort:'urgent', hideClosed: true, onlyPme: false, onlyMultiLot: false, rangeMonths: 6 };
+  var state = { q:'', type:'', sector:'', region:'', maxAmountM:0, deadline:'all', sort:'urgent', hideClosed: true, onlyPme: false, onlyMultiLot: false, rangeMonths: 6 };
 
   function qp(k){ var m=location.search.match(new RegExp('[?&]'+k+'=([^&]+)')); return m?decodeURIComponent(m[1].replace(/\+/g,' ')):''; }
   state.q = qp('q') || qp('search');
   state.sector = qp('sector');
   state.region = qp('region');
-  state.budget = qp('budget');
   state.type = qp('type');
   if (qp('deadline')) {
     state.deadline = qp('deadline');
@@ -191,7 +194,6 @@ window.VBF_LIVE.ready().then(function(D){
   document.getElementById('q').value = state.q;
   selSec.value = state.sector;
   selReg.value = state.region;
-  document.getElementById('f-budget').value = state.budget;
   document.getElementById('f-type').value = state.type;
   document.getElementById('f-hide-closed').checked = state.hideClosed;
   document.querySelectorAll('#deadline-chips .chip-btn').forEach(function(b){ b.classList.toggle('active', b.dataset.v===state.deadline); });
@@ -230,11 +232,7 @@ window.VBF_LIVE.ready().then(function(D){
 
   var maxDParts = maxPub.split('-'), minDParts = minPub.split('-');
   var totalSpanMonths = Math.max(6, (parseInt(maxDParts[0],10) - parseInt(minDParts[0],10)) * 12 + (parseInt(maxDParts[1],10) - parseInt(minDParts[1],10)) + 1);
-  var rangeInput = document.getElementById('f-range-months');
   var rangeLabel = document.getElementById('range-label');
-  rangeInput.max = totalSpanMonths;
-  if (state.rangeMonths > totalSpanMonths) state.rangeMonths = totalSpanMonths;
-  rangeInput.value = state.rangeMonths;
 
   function computeCutoffIso(monthsBack){
     if (monthsBack >= totalSpanMonths) return '';
@@ -247,11 +245,10 @@ window.VBF_LIVE.ready().then(function(D){
   function updateRangeUI(){
     var cutoff = computeCutoffIso(state.rangeMonths);
     if (!cutoff) {
-      rangeLabel.textContent = "Tout l'historique (" + minDParts[1] + "/" + minDParts[0] + " – " + maxDParts[1] + "/" + maxDParts[0] + ")";
+      rangeLabel.textContent = "Tout l'historique";
     } else {
-      var cp = cutoff.split('-');
       var lbl = state.rangeMonths === 1 ? 'Dernier mois' : (state.rangeMonths + ' derniers mois');
-      rangeLabel.textContent = lbl + ' (' + cp[1] + '/' + cp[0] + ' – ' + maxDParts[1] + '/' + maxDParts[0] + ')';
+      rangeLabel.textContent = lbl;
     }
     var presets = document.getElementById('range-presets');
     if (presets) {
@@ -263,6 +260,25 @@ window.VBF_LIVE.ready().then(function(D){
     }
   }
   updateRangeUI();
+
+  var amountInput = document.getElementById('f-amount-max');
+  var amountLabel = document.getElementById('amount-label');
+  amountInput.value = Math.max(0, state.maxAmountM);
+
+  function updateAmountUI(){
+    var v = state.maxAmountM || 0;
+    if (v === -1) amountLabel.textContent = 'Non chiffrés (N.C.)';
+    else if (v > 0) amountLabel.textContent = v + ' millions F';
+    else amountLabel.textContent = 'Tous les montants';
+    var presets = document.getElementById('amount-presets');
+    if (presets) {
+      presets.querySelectorAll('.mk-preset-btn').forEach(function(b){
+        var am = parseInt(b.getAttribute('data-am'), 10);
+        b.classList.toggle('active', am === v);
+      });
+    }
+  }
+  updateAmountUI();
 
   function isItemClosed(m){
     if (!m) return false;
@@ -276,7 +292,9 @@ window.VBF_LIVE.ready().then(function(D){
 
   function filtered(){
     var cutoffIso = computeCutoffIso(state.rangeMonths);
+    var maxAmtFcfa = state.maxAmountM > 0 ? (state.maxAmountM * 1000000) : 0;
     var list = allItems().filter(function(m){
+      if(cutoffIso && m.pub && m.pub < cutoffIso) return false;
       var isCom = m.kind === 'communique';
       var closed = isItemClosed(m);
 
@@ -307,13 +325,11 @@ window.VBF_LIVE.ready().then(function(D){
       }
       if(state.sector && m.sector!==state.sector) return false;
       if(state.region && (m.region||'')!==state.region) return false;
-      if(state.budget){
+      if(state.maxAmountM === -1){
+        if((m.amount || 0) > 0) return false;
+      } else if(maxAmtFcfa > 0){
         var amt = m.amount || 0;
-        if(state.budget==='budgeted' && amt<=0) return false;
-        if(state.budget==='lt15' && (amt<=0 || amt>=15000000)) return false;
-        if(state.budget==='15_50' && (amt<15000000 || amt>50000000)) return false;
-        if(state.budget==='50_250' && (amt<50000000 || amt>250000000)) return false;
-        if(state.budget==='gt250' && amt<=250000000) return false;
+        if(amt <= 0 || amt > maxAmtFcfa) return false;
       }
       if(state.onlyPme){
         var resTxt = ((m.reserved||'') + ' ' + (m.title||'')).toLowerCase();
@@ -494,7 +510,6 @@ window.VBF_LIVE.ready().then(function(D){
   document.getElementById('q').addEventListener('input', function(){ state.q=this.value; LIMIT=60; render(); });
   selSec.addEventListener('change', function(){ state.sector=this.value; LIMIT=60; render(); });
   selReg.addEventListener('change', function(){ state.region=this.value; LIMIT=60; render(); });
-  document.getElementById('f-budget').addEventListener('change', function(){ state.budget=this.value; LIMIT=60; render(); });
   document.getElementById('f-type').addEventListener('change', function(){ state.type=this.value; LIMIT=60; render(); });
   document.getElementById('sort').addEventListener('change', function(){ state.sort=this.value; render(); });
   document.getElementById('f-pme').addEventListener('change', function(){ state.onlyPme=this.checked; LIMIT=60; render(); });
@@ -503,24 +518,31 @@ window.VBF_LIVE.ready().then(function(D){
     var b = e.target.closest('[data-rm]'); if(!b) return;
     var rm = parseInt(b.getAttribute('data-rm'), 10);
     state.rangeMonths = rm >= 999 ? totalSpanMonths : Math.min(rm, totalSpanMonths);
-    rangeInput.value = state.rangeMonths;
     updateRangeUI();
     LIMIT=60; render();
   });
+  document.getElementById('amount-presets').addEventListener('click', function(e){
+    var b = e.target.closest('[data-am]'); if(!b) return;
+    state.maxAmountM = parseInt(b.getAttribute('data-am'), 10);
+    if (isNaN(state.maxAmountM)) state.maxAmountM = 0;
+    amountInput.value = Math.max(0, state.maxAmountM);
+    updateAmountUI();
+    LIMIT=60; render();
+  });
   document.getElementById('btn-reset-filters').addEventListener('click', function(){
-    state = { q:'', type:'', sector:'', region:'', budget:'', deadline:'all', sort:'urgent', hideClosed: true, onlyPme: false, onlyMultiLot: false, rangeMonths: Math.min(6, totalSpanMonths) };
+    state = { q:'', type:'', sector:'', region:'', maxAmountM:0, deadline:'all', sort:'urgent', hideClosed: true, onlyPme: false, onlyMultiLot: false, rangeMonths: Math.min(6, totalSpanMonths) };
     document.getElementById('q').value = '';
     selSec.value = '';
     selReg.value = '';
-    document.getElementById('f-budget').value = '';
     document.getElementById('f-type').value = '';
     document.getElementById('sort').value = 'urgent';
     document.getElementById('f-hide-closed').checked = true;
     document.getElementById('f-pme').checked = false;
     document.getElementById('f-multilot').checked = false;
-    rangeInput.value = state.rangeMonths;
+    amountInput.value = 0;
     document.querySelectorAll('#deadline-chips .chip-btn').forEach(function(x){ x.classList.toggle('active', x.dataset.v==='all'); });
     updateRangeUI();
+    updateAmountUI();
     LIMIT=60; render();
   });
   document.getElementById('deadline-chips').addEventListener('click', function(e){
@@ -541,9 +563,9 @@ window.VBF_LIVE.ready().then(function(D){
     }
     LIMIT=60; render();
   });
-  rangeInput.addEventListener('input', function(){
-    state.rangeMonths = parseInt(this.value, 10) || 6;
-    updateRangeUI();
+  amountInput.addEventListener('input', function(){
+    state.maxAmountM = parseInt(this.value, 10) || 0;
+    updateAmountUI();
     LIMIT=60; render();
   });
   document.getElementById('page-size').addEventListener('change', function(){ LIMIT = this.value==='all'?'all':parseInt(this.value,10); render(); });

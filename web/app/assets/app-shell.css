@@ -21,7 +21,7 @@
 
 /* ---- Grille shell ----------------------------------------- */
 .shell{display:grid;grid-template-columns:var(--sidebar-w) minmax(0,1fr);grid-template-rows:var(--header-h) minmax(0,1fr);min-height:100vh}
-.sidebar{background:var(--sidebar-bg);border-right:1px solid var(--line);color:var(--ink);display:flex;flex-direction:column;grid-row:1/-1;overflow-y:auto}
+.sidebar{background:var(--sidebar-bg);border-right:1px solid var(--line);color:var(--ink);display:flex;flex-direction:column;grid-row:1/-1;overflow-y:auto;position:sticky;top:0;height:100vh;max-height:100vh}
 .sidebar-brand{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line)}
 .sidebar-brand-logo{width:44px;height:44px;flex-shrink:0;border-radius:11px}
 .sidebar-brand-text{display:flex;flex-direction:column}
@@ -822,3 +822,12 @@
   .stat-mini { grid-template-columns: 1fr !important; }
   .button, button.btn { max-width: 100%; }
 }
+
+
+/* ── Paywall Gate Overlay ─────────────────────────────────────────────────── */
+.vbf-gate-overlay{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+.vbf-gate-card{background:var(--surface);border:1px solid var(--line);border-radius:18px;max-width:440px;width:100%;padding:34px 30px;text-align:center;box-shadow:0 20px 60px -18px rgba(0,0,0,.4)}
+.vbf-gate-ico{width:62px;height:62px;border-radius:50%;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center;margin:0 auto 18px}
+.vbf-gate-card h2{font-size:21px;margin:0 0 8px}
+.vbf-gate-card p{color:var(--muted);font-size:14.5px;line-height:1.6;margin:0 0 22px}
+.vbf-gate-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}

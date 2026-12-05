@@ -105,7 +105,8 @@ def _ensure_bootstrap_lock():
     return _BOOTSTRAP_CACHE["lock"]
 
 
-def _build_bootstrap_bytes():
+def _build_bootstrap_bytes(gzipped: bool = False):
+    import gzip
     import json
     import time
     from backend.config import DB_PATH
@@ -123,15 +124,29 @@ def _build_bootstrap_bytes():
                 conn.close()
             jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             _BOOTSTRAP_CACHE["json_bytes"] = jb
+            _BOOTSTRAP_CACHE["gzip_bytes"] = gzip.compress(jb, compresslevel=9)
             _BOOTSTRAP_CACHE["mtime"] = cur_mtime
             _BOOTSTRAP_CACHE["ts"] = now
+        if gzipped:
+            gz = _BOOTSTRAP_CACHE.get("gzip_bytes")
+            if gz is None:
+                gz = gzip.compress(jb, compresslevel=9)
+                _BOOTSTRAP_CACHE["gzip_bytes"] = gz
+            return gz
         return jb
 
 
 @router.get("/data/bootstrap")
-def get_bootstrap_data(user: dict = Depends(require_user)):
+def get_bootstrap_data(request: Request, user: dict = Depends(require_user)):
     """Payload complet dynamique (marchés, communiqués, autorités, stats) généré depuis la base."""
-    return Response(content=_build_bootstrap_bytes(), media_type="application/json")
+    ae = (request.headers.get("accept-encoding") or "").lower()
+    if "gzip" in ae:
+        return Response(
+            content=_build_bootstrap_bytes(gzipped=True),
+            media_type="application/json",
+            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+        )
+    return Response(content=_build_bootstrap_bytes(gzipped=False), media_type="application/json")
 
 
 @router.get("/markets")
@@ -207,6 +222,28 @@ def get_market(market_ref: str, user: dict = Depends(require_user)):
     market_data["lots"] = [dict(r) for r in c.fetchall()]
     conn.close()
     return market_data
+
+
+@router.get("/markets/{market_ref}/source")
+def get_market_source(market_ref: str, user: dict = Depends(require_user)):
+    """Retourne le Markdown source d'un avis après contrôle d'accès."""
+    market_id = resolve_opaque_str(market_ref, "mkt", "Marché non trouvé")
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT id, objet_marche, source_file, texte_integral FROM annonces_avis WHERE id = ?",
+            (market_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Marché non trouvé")
+    return {
+        "id": row["id"],
+        "title": row["objet_marche"],
+        "source_file": row["source_file"],
+        "markdown": row["texte_integral"] or "",
+    }
 
 
 @router.get("/markets/{market_ref}/similar-open")
@@ -331,6 +368,52 @@ def list_authorities(
 _LIVE_RESULTATS_CACHE = {"ts": 0.0, "mtime": 0.0, "json_bytes": None, "building": False, "lock": None}
 _CACHE_TTL_SECONDS = 180.0
 
+# Champs visibles par un utilisateur SANS l'offre « resultats » (plan Gratuit).
+# Il voit la liste des résultats disponibles (objet, référence, autorité, secteur,
+# bulletin, date…) mais PAS l'attributaire, le montant, les bornes/moyennes, ni les
+# jetons permettant d'ouvrir l'aperçu rapide ou l'avis d'origine.
+_RES_PUBLIC_KEYS = {
+    "id", "marche_id", "objet", "autorite", "secteur", "bulletin", "b_num",
+    "pages", "date", "date_iso", "reference", "lot", "intitule", "infructueux",
+}
+
+
+def _strip_resultats_payload(payload: dict) -> dict:
+    """Variante bridée du payload résultats pour les plans sans l'offre « resultats »."""
+    try:
+        from export_db_to_front import detect_region
+    except Exception:
+        detect_region = None
+    out_res = []
+    for r in payload.get("resultats", []) or []:
+        pr = {k: r.get(k) for k in _RES_PUBLIC_KEYS if k in r}
+        if detect_region:
+            try:
+                pr["region"] = detect_region(r.get("autorite"), r.get("objet"))
+            except Exception:
+                pass
+        pr["locked"] = True
+        out_res.append(pr)
+    stats = dict(payload.get("stats") or {})
+    stats["montant_total"] = None
+    stats["locked"] = True
+    return {"resultats": out_res, "entreprises": [], "stats": stats, "ready": True, "locked": True}
+
+
+def _store_live_variants(payload: dict, cur_mtime: float) -> None:
+    """Sérialise et met en cache les deux variantes (complète + bridée) + gzip."""
+    import gzip
+    import json
+    import time
+    full = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    pub = json.dumps(_strip_resultats_payload(payload), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    _LIVE_RESULTATS_CACHE["json_bytes"] = full
+    _LIVE_RESULTATS_CACHE["gzip_bytes"] = gzip.compress(full, compresslevel=9)
+    _LIVE_RESULTATS_CACHE["public_json_bytes"] = pub
+    _LIVE_RESULTATS_CACHE["public_gzip_bytes"] = gzip.compress(pub, compresslevel=9)
+    _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime
+    _LIVE_RESULTATS_CACHE["ts"] = time.time()
+
 
 def _ensure_live_lock():
     import threading
@@ -340,8 +423,6 @@ def _ensure_live_lock():
 
 
 def _refresh_live_cache_bg():
-    import json
-    import time
     from backend.config import DB_PATH
     from export_resultats_to_front import build_front_payload
     try:
@@ -352,9 +433,7 @@ def _refresh_live_cache_bg():
                 payload = build_front_payload(db_path=DB_PATH, con=conn)
             finally:
                 conn.close()
-            _LIVE_RESULTATS_CACHE["json_bytes"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime
-            _LIVE_RESULTATS_CACHE["ts"] = time.time()
+            _store_live_variants(payload, cur_mtime)
     except Exception:
         pass
     finally:
@@ -383,34 +462,50 @@ def warm_caches_bg():
 
 
 @router.get("/data/resultats-live")
-def get_resultats_live(user: dict = Depends(require_user)):
-    """Données complètes des résultats et entreprises calculées dynamiquement depuis la base."""
-    import json
+def get_resultats_live(request: Request, user: dict = Depends(require_user)):
+    """
+    Résultats et entreprises calculés dynamiquement depuis la base.
+    - Offre Pro/Entreprise (feature « resultats ») : payload complet (attributaire,
+      montant, bornes, aperçu, lien vers l'avis d'origine).
+    - Offre Gratuit : payload BRIDÉ — liste des résultats disponibles sans l'attributaire,
+      le montant ni les jetons d'ouverture (aperçu / avis). On vérifie l'offre AVANT
+      d'exposer la donnée, plutôt que de tout envoyer puis masquer côté front.
+    """
     import time
     from backend.config import DB_PATH
-    from export_resultats_to_front import build_front_payload
+    from backend.plans import has_feature
+
+    full_access = has_feature((user or {}).get("plan_id"), "resultats")
 
     now = time.time()
     cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
-    jb = _LIVE_RESULTATS_CACHE["json_bytes"]
-    if jb is None:
+    if _LIVE_RESULTATS_CACHE["json_bytes"] is None:
         with _ensure_live_lock():
-            jb = _LIVE_RESULTATS_CACHE["json_bytes"]
-            if jb is None:
+            if _LIVE_RESULTATS_CACHE["json_bytes"] is None:
+                from export_resultats_to_front import build_front_payload
                 conn = get_db()
                 try:
                     payload = build_front_payload(db_path=DB_PATH, con=conn)
                 finally:
                     conn.close()
-                jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-                _LIVE_RESULTATS_CACHE["json_bytes"] = jb
-                _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime
-                _LIVE_RESULTATS_CACHE["ts"] = now
-        return Response(content=jb, media_type="application/json")
-
-    if cur_mtime != _LIVE_RESULTATS_CACHE["mtime"] or (now - _LIVE_RESULTATS_CACHE["ts"]) >= _CACHE_TTL_SECONDS:
+                _store_live_variants(payload, cur_mtime)
+    elif cur_mtime != _LIVE_RESULTATS_CACHE["mtime"] or (now - _LIVE_RESULTATS_CACHE["ts"]) >= _CACHE_TTL_SECONDS:
         _ensure_live_cache_bg()
 
+    jb_key, gz_key = ("json_bytes", "gzip_bytes") if full_access else ("public_json_bytes", "public_gzip_bytes")
+    jb = _LIVE_RESULTATS_CACHE.get(jb_key) or _LIVE_RESULTATS_CACHE.get("json_bytes")
+
+    ae = (request.headers.get("accept-encoding") or "").lower()
+    if "gzip" in ae:
+        import gzip
+        gz = _LIVE_RESULTATS_CACHE.get(gz_key)
+        if gz is None:
+            gz = gzip.compress(jb, compresslevel=9)
+        return Response(
+            content=gz,
+            media_type="application/json",
+            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+        )
     return Response(content=jb, media_type="application/json")
 
 

@@ -59,6 +59,13 @@ def _insert(conn, user_id, type_, avis_id, key, titre, message, payload):
 def generate_radar(conn, user_id: int) -> int:
     """Alerte quand une entreprise surveillée a (récemment) remporté un marché."""
     created = 0
+    # Les notifications de radar sont réservées aux offres Pro/Entreprise.
+    # Le plan Gratuit peut suivre 1 concurrent pour tester, mais sans notification.
+    from backend.plans import has_feature, FEAT_RADAR_NOTIF
+    prow = conn.execute("SELECT plan_id FROM users WHERE id = ?", (user_id,)).fetchone()
+    plan_id = (dict(prow).get("plan_id") if prow else None)
+    if not has_feature(plan_id, FEAT_RADAR_NOTIF):
+        return 0
     noms = [r[0] for r in conn.execute(
         "SELECT entreprise_nom FROM radar_concurrents WHERE user_id = ?", (user_id,)
     ).fetchall()]

@@ -28,8 +28,17 @@ IS_POSTGRES = _USE_PG  # exposé aux routers devant court-circuiter du DDL spéc
 # Backend Postgres (Supabase) — couche de compatibilité sqlite3
 # ===========================================================================
 if _USE_PG:
+    import decimal
+
     import psycopg2
     import psycopg2.extensions
+
+    def _adapt(v):
+        # Postgres renvoie NUMERIC / SUM(...) en decimal.Decimal, alors que SQLite
+        # renvoyait des float. Les routers font de l'arithmétique mixte
+        # (ex. Decimal / 1e9, 100.0 * Decimal) qui lève TypeError en Postgres.
+        # On rétablit le comportement SQLite en convertissant les Decimal en float.
+        return float(v) if type(v) is decimal.Decimal else v
 
     class SqliteRow:
         """Ligne compatible sqlite3.Row : indexation par nom ou position, dict()."""
@@ -89,16 +98,16 @@ if _USE_PG:
 
         def fetchone(self):
             row = super().fetchone()
-            return SqliteRow(self._cols(), list(row)) if row is not None else None
+            return SqliteRow(self._cols(), [_adapt(v) for v in row]) if row is not None else None
 
         def fetchall(self):
             cols = self._cols()
-            return [SqliteRow(cols, list(r)) for r in super().fetchall()]
+            return [SqliteRow(cols, [_adapt(v) for v in r]) for r in super().fetchall()]
 
         def fetchmany(self, size=None):
             cols = self._cols()
             rows = super().fetchmany(size) if size is not None else super().fetchmany()
-            return [SqliteRow(cols, list(r)) for r in rows]
+            return [SqliteRow(cols, [_adapt(v) for v in r]) for r in rows]
 
     class _Conn:
         """Enveloppe psycopg2 offrant l'API sqlite3 utilisée par les routers."""

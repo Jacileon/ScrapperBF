@@ -102,3 +102,13 @@ IS_DEV = os.getenv("VEILLEBF_ENV", "dev").lower() in ("dev", "development", "loc
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://xuuxlgfarskzrttugrkh.supabase.co").rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "").strip()
+
+# --- Administrateurs ---
+# Ces adresses sont automatiquement promues au rôle "admin" à la connexion.
+# Surchargeable via VEILLEBF_ADMIN_EMAILS (liste séparée par des virgules).
+_DEFAULT_ADMIN_EMAILS = "jacileonayedji@gmail.com"
+ADMIN_EMAILS = {
+    e.strip().lower()
+    for e in os.getenv("VEILLEBF_ADMIN_EMAILS", _DEFAULT_ADMIN_EMAILS).split(",")
+    if e.strip()
+}

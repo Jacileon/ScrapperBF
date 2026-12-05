@@ -14,11 +14,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import require_user, resolve_opaque_user_int
+from backend.deps import plan_of, require_feature, require_user, resolve_opaque_user_int
+from backend.plans import FEAT_ALERTE_WHATSAPP, has_feature
 from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/alertes", tags=["alertes"])
 
+# Canaux disponibles. Le SMS d'urgence n'est pas proposé (désactivé pour toutes les offres).
+# L'email de synthèse est ouvert à toute offre disposant des alertes ; le WhatsApp direct
+# est réservé aux offres Pro/Entreprise (feature alerte_whatsapp).
 _CANAUX = {"email", "whatsapp"}
 
 
@@ -31,8 +35,24 @@ class AlerteIn(BaseModel):
 
 
 @router.post("")
-def creer_alerte(body: AlerteIn, user: dict = Depends(require_user)):
-    canal = body.canal if body.canal in _CANAUX else "email"
+def creer_alerte(body: AlerteIn, user: dict = Depends(require_feature("alertes"))):
+    raw_canal = (body.canal or "email").strip().lower()
+    # SMS d'urgence : non disponible (aucune offre).
+    if raw_canal == "sms":
+        raise HTTPException(
+            status_code=402,
+            detail={"code": "canal_indisponible", "canal": "sms",
+                    "message": "Les alertes SMS d'urgence ne sont pas disponibles."},
+        )
+    canal = raw_canal if raw_canal in _CANAUX else "email"
+    # WhatsApp direct : réservé aux offres Pro/Entreprise.
+    if canal == "whatsapp" and not has_feature(plan_of(user), FEAT_ALERTE_WHATSAPP):
+        raise HTTPException(
+            status_code=402,
+            detail={"code": "upgrade_required", "feature": FEAT_ALERTE_WHATSAPP,
+                    "plan_actuel": plan_of(user),
+                    "message": "Le canal WhatsApp direct nécessite l'offre Pro ou Entreprise."},
+        )
     cible = (body.cible or "").strip()
     if len(cible) < 4:
         raise HTTPException(status_code=400, detail="Email ou numéro requis.")
@@ -51,7 +71,7 @@ def creer_alerte(body: AlerteIn, user: dict = Depends(require_user)):
 
 
 @router.get("")
-def mes_alertes(user: dict = Depends(require_user)):
+def mes_alertes(user: dict = Depends(require_feature("alertes"))):
     conn = get_db()
     try:
         rows = conn.execute(
@@ -70,7 +90,7 @@ def mes_alertes(user: dict = Depends(require_user)):
 
 
 @router.delete("/{alerte_ref}")
-def supprimer_alerte(alerte_ref: str, user: dict = Depends(require_user)):
+def supprimer_alerte(alerte_ref: str, user: dict = Depends(require_feature("alertes"))):
     alerte_id = resolve_opaque_user_int(alerte_ref, "al", user["id"], "Alerte introuvable.")
     conn = get_db()
     try:

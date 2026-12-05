@@ -165,10 +165,30 @@
     return _openModal({ title: opts.title || 'Saisie', message: message, input: true, multiline: !!opts.multiline, placeholder: opts.placeholder || '', defaultValue: opts.defaultValue || '', okText: opts.okText || 'Valider', cancelText: opts.cancelText || 'Annuler' });
   }
 
+  function exportCsv(filename, headers, rows) {
+    function cell(v) {
+      var s = v === null || v === undefined ? '' : String(v);
+      return '"' + s.replace(/"/g, '""').replace(/\r?\n/g, ' ') + '"';
+    }
+    var lines = [headers.map(cell).join(';')];
+    (rows || []).forEach(function (r) { lines.push(r.map(cell).join(';')); });
+    var blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = filename || 'export-veille-bf.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    toast('Export CSV téléchargé (' + (rows ? rows.length : 0) + ' ligne(s))');
+  }
+
   window.VBF = {
     api: api, me: me, logout: logout,
     planRank: planRank, hasFeature: hasFeature, planAtLeast: planAtLeast,
     fmtFcfa: fmtFcfa, gate: gate, ORDER: ORDER,
-    toast: toast, confirm: confirmModal, prompt: promptModal
+    toast: toast, confirm: confirmModal, prompt: promptModal,
+    exportCsv: exportCsv
   };
 })();

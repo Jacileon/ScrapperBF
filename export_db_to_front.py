@@ -157,6 +157,22 @@ def format_amount(amount):
         return f"{round(amount / 1_000_000, 1)} M FCFA".replace(".", ",")
     return f"{amount:,} FCFA".replace(",", " ")
 
+def normalize_procurement_category(raw: str | None, title: str = "") -> str:
+    """Normalise la catégorie administrative vers les trois valeurs métier."""
+    value = (raw or "").lower()
+    if "travaux" in value:
+        return "Travaux"
+    if "intellect" in value:
+        return "Prestations intellectuelles"
+    if "fourn" in value or "service" in value:
+        return "Fournitures et Services courants"
+    sector = detect_sector(raw or "", title)
+    if "travaux" in sector.lower() or "btp" in sector.lower():
+        return "Travaux"
+    if "intellect" in sector.lower() or "tude" in sector.lower() or "audit" in sector.lower():
+        return "Prestations intellectuelles"
+    return "Fournitures et Services courants"
+
 def _tok(kind: str, val: str | None) -> str | None:
     if not val:
         return None
@@ -218,6 +234,12 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
     open_count = 0
     awarded_count = 0
 
+    def window_date_fallback(iso):
+        if not iso:
+            return "Novembre 2026"
+        parts = iso.split("-")
+        return f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else iso
+
     for idx, r in enumerate(rows, 1):
         aid = r["id"]
         lots = lots_by_annonce.get(aid, [])
@@ -226,6 +248,15 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         sector = r["secteur_activite"] or "Services Généraux & Divers"
         # Correction automatique si un marché d'eau/barrage a hérité de Sécurité
         obj_lower = (r["objet_marche"] or "").lower()
+        # Garde-fou : la famille administrative (Travaux / Fournitures et Services /
+        # Prestations intellectuelles) ou toute valeur hors nomenclature métier ne doit
+        # jamais apparaître comme « secteur ». On reclasse à partir de l'objet du marché.
+        try:
+            from sector_classifier import classify_sector, LISTE_SECTEURS
+            if sector not in LISTE_SECTEURS:
+                sector = classify_sector(r["objet_marche"] or "", sector)
+        except Exception:
+            pass
         if "sécurité" in sector.lower() and any(w in obj_lower for w in ["barrage", "eau", "forage", "hydraulique"]):
             sector = "Eau, Forages & Assainissement"
         
@@ -258,7 +289,7 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         if type_code == "RP":
             status = "result"
             awarded_count += 1
-        elif (pub_iso and pub_iso[:4] in ("2024", "2025")) or (deadline_iso and deadline_iso < today_iso):
+        elif (pub_iso and (pub_iso[:4] in ("2024", "2025") or (not deadline_iso and pub_iso < "2026-11-01"))) or (deadline_iso and deadline_iso < today_iso):
             status = "closed"
         else:
             status = "open"
@@ -355,7 +386,10 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "status": status,
             "region": region,
             "sector": sector,
+            # Conserver la catégorie historique (ex. AO, DP, AMI, Travaux...).
             "category": r["categorie_marche"] or "Général",
+            # Famille administrative dérivée séparément, sans écraser la valeur historique.
+            "category_family": normalize_procurement_category(r["categorie_marche"], r["objet_marche"] or ""),
             "pub": pub_iso,
             "pub_raw": r["date_parution"],
             "bulletin": r["numero_bulletin"] or "Quotidien DGCMEF",
@@ -394,7 +428,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         regions_count[region] = regions_count.get(region, 0) + 1
         sectors_count[sector] = sectors_count.get(sector, 0) + 1
         types_count[type_label] = types_count.get(type_label, 0) + 1
-        publications_by_date[pub_iso] = publications_by_date.get(pub_iso, 0) + 1
+        if pub_iso:
+            publications_by_date[pub_iso] = publications_by_date.get(pub_iso, 0) + 1
 
         aut_name = r["autorite_contractante"] or "Autorité non spécifiée"
         if aut_name not in authorities_dict:
@@ -472,10 +507,9 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
 
     communiques_list = []
     communique_types_count = {}
-    has_communiques = c.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='communiques'"
-    ).fetchone()
-    if has_communiques:
+    # Lire directement la table : ce chemin fonctionne avec SQLite et Postgres
+    # et évite qu'un test de métadonnées incomplet masque les communiqués en prod.
+    try:
         c.execute(
             """
             SELECT id, numero_bulletin, bulletin_num, date_parution, page,
@@ -486,7 +520,10 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             ORDER BY COALESCE(bulletin_num, 0) DESC, COALESCE(numero_ordre, 0) ASC
             """
         )
-        for idx_c, rc in enumerate(c.fetchall(), 1):
+        communique_rows = c.fetchall()
+    except Exception:
+        communique_rows = []
+    for idx_c, rc in enumerate(communique_rows, 1):
             raw_ct = (rc["type_communique"] or "COMMUNIQUE").strip().upper()
             ct_label = COMMUNIQUE_LABELS.get(raw_ct, raw_ct.replace("_", " ").title())
             communique_types_count[raw_ct] = communique_types_count.get(raw_ct, 0) + 1
@@ -555,16 +592,11 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
     if own_conn:
         conn.close()
 
-    def window_date_fallback(iso):
-        if not iso: return "Novembre 2026"
-        parts = iso.split("-")
-        return f"{parts[2]}/{parts[1]}/{parts[0]}"
-
     top_ministries = sorted(ministries_count.items(), key=lambda x: x[1], reverse=True)[:6]
     top_regions = sorted(regions_count.items(), key=lambda x: x[1], reverse=True)[:6]
     top_sectors = sorted(sectors_count.items(), key=lambda x: x[1], reverse=True)
 
-    sorted_dates = sorted(publications_by_date.keys())
+    sorted_dates = sorted(k for k in publications_by_date.keys() if k)
     series = [publications_by_date[d] for d in sorted_dates]
     series_labels = [d[5:] for d in sorted_dates]
 
@@ -576,7 +608,7 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
     }
     types_list = []
     for tp, cnt in sorted(types_count.items(), key=lambda x: x[1], reverse=True):
-        pct = round((cnt / total_annonces) * 100, 1)
+        pct = round((cnt / total_annonces) * 100, 1) if total_annonces else 0.0
         types_list.append([tp, pct, type_palette.get(tp, "#059669")])
 
     authorities_list = []

@@ -300,16 +300,16 @@
           }
         }
 
-        .filterbar {
-          flex-wrap: wrap;
-        }
+        .filterbar { flex-wrap: nowrap; gap: 8px; }
         .filterbar .search-box {
-          flex: 1 1 260px;
-          min-width: 220px;
+          flex: 1 1 auto;
+          min-width: 180px;
         }
         .filterbar select {
-          max-width: 210px;
+          max-width: 190px;
+          flex: 0 1 auto;
         }
+        @media (max-width: 900px) { .filterbar { flex-wrap: wrap; } }
         .mk-filter-extras {
           display: flex;
           align-items: center;
@@ -420,7 +420,10 @@
 </head>
 
 <body>
-  <div id="app" data-page="resultats" data-requires="resultats"></div>
+  <!-- Pas de data-requires : la page est accessible à tout utilisateur connecté.
+       Le gating est appliqué champ par champ côté serveur (/api/data/resultats-live
+       renvoie une variante bridée au plan Gratuit : liste visible, détails masqués). -->
+  <div id="app" data-page="resultats"></div>
   <main class="main" id="main-content">
     <section class="markets-hero" style="margin-bottom:16px">
       <p class="eyebrow">Attributions &amp; délibérations</p>
@@ -475,16 +478,28 @@
           <span>Multi-lots</span>
         </label>
       </div>
-      <div class="mk-range-wrap">
-        <label for="f-range-months"><i data-icon="calendar" data-size="14"></i> Période :</label>
-        <input type="range" id="f-range-months" min="1" max="12" value="6" step="1">
-        <span class="mk-range-badge" id="range-label">6 derniers mois</span>
-        <div class="mk-presets" id="range-presets">
-          <button type="button" class="mk-preset-btn" data-rm="1">1m</button>
-          <button type="button" class="mk-preset-btn" data-rm="3">3m</button>
-          <button type="button" class="mk-preset-btn active" data-rm="6">6m</button>
-          <button type="button" class="mk-preset-btn" data-rm="12">12m</button>
-          <button type="button" class="mk-preset-btn" data-rm="999">Tout</button>
+      <div class="mk-range-wrap" style="flex-wrap:wrap;gap:10px">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <label><i data-icon="calendar" data-size="14"></i> Période :</label>
+          <span class="mk-range-badge" id="range-label">6 derniers mois</span>
+          <div class="mk-presets" id="range-presets">
+            <button type="button" class="mk-preset-btn" data-rm="1">1m</button>
+            <button type="button" class="mk-preset-btn" data-rm="3">3m</button>
+            <button type="button" class="mk-preset-btn active" data-rm="6">6m</button>
+            <button type="button" class="mk-preset-btn" data-rm="12">12m</button>
+            <button type="button" class="mk-preset-btn" data-rm="999">Tout</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <label for="f-amount-max"><i data-icon="coins" data-size="14"></i> Montant :</label>
+          <div style="display:flex;flex-direction:column;gap:2px;min-width:160px">
+            <span class="mk-range-badge" id="amount-label" style="text-align:center">Tous les montants</span>
+            <input type="range" id="f-amount-max" min="0" max="500" value="0" step="10">
+          </div>
+          <div class="mk-presets" id="amount-presets">
+            <button type="button" class="mk-preset-btn active" data-am="0">Tout</button>
+            <button type="button" class="mk-preset-btn" data-am="-1" title="Résultats sans montant chiffré">N.C.</button>
+          </div>
         </div>
         <button type="button" class="mk-reset-btn" id="btn-reset-filters" title="Réinitialiser tous les filtres">
           <i data-icon="rotate-ccw" data-size="13"></i> Réinitialiser
@@ -500,6 +515,9 @@
 
     <div class="results-bar">
       <div class="rb-count" id="count">—</div>
+      <div class="rb-tools">
+        <button class="button secondary-button" id="btn-export-res-csv" style="padding:9px 13px;font-size:13px"><i data-icon="download" data-size="15"></i> Exporter CSV</button>
+      </div>
     </div>
     <section class="mk-grid" id="grid"></section>
     <div id="more-wrap" style="text-align:center;margin-top:18px" hidden><button class="button secondary-button"
@@ -605,6 +623,21 @@
 
       function initPage(DR) {
         DR = DR || { resultats: [], entreprises: [], stats: {}, ready: false };
+        var LOCKED = !!DR.locked;  // plan Gratuit : liste visible, détails verrouillés
+        if (LOCKED) {
+          var gridEl = document.getElementById('grid');
+          if (gridEl && !document.getElementById('res-upsell')) {
+            var bn = document.createElement('div');
+            bn.id = 'res-upsell';
+            bn.className = 'panel';
+            bn.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:14px 16px;border:1.5px solid var(--primary);background:var(--primary-light,#ecfdf5)';
+            bn.innerHTML = '<i data-icon="lock" data-size="20"></i>'
+              + '<div style="flex:1;min-width:200px"><strong style="font-size:14px">Résultats en aperçu</strong>'
+              + '<div style="font-size:12.5px;color:var(--muted)">Avec l’offre Gratuite, vous voyez les marchés attribués (objet, référence, région) mais pas l’attributaire, le montant, ni l’aperçu détaillé.</div></div>'
+              + '<a class="button" href="/tarifs" style="white-space:nowrap"><i data-icon="sparkles" data-size="15"></i> Passer à Pro</a>';
+            gridEl.parentNode.insertBefore(bn, gridEl);
+          }
+        }
         var rawList = DR.resultats || [], LIMIT = 60;
         var groupedMap = {};
         var list0 = [];
@@ -702,11 +735,38 @@
         })();
         var maxDParts = maxDateIso.split('-'), minDParts = minDateIso.split('-');
         var totalSpanMonths = Math.max(6, (parseInt(maxDParts[0], 10) - parseInt(minDParts[0], 10)) * 12 + (parseInt(maxDParts[1], 10) - parseInt(minDParts[1], 10)) + 1);
-        var rangeInput = document.getElementById('f-range-months');
         var rangeLabel = document.getElementById('range-label');
-        rangeInput.max = totalSpanMonths;
+        var amountInput = document.getElementById('f-amount-max');
+        var amountLabel = document.getElementById('amount-label');
+        function updateAmountUI() {
+          var v = state.maxAmountM || 0;
+          if (v === -1) amountLabel.textContent = 'Non chiffrés (N.C.)';
+          else if (v > 0) amountLabel.textContent = v + ' millions F';
+          else amountLabel.textContent = 'Tous les montants';
+          var ap = document.getElementById('amount-presets');
+          if (ap) ap.querySelectorAll('.mk-preset-btn').forEach(function (b) {
+            b.classList.toggle('active', parseInt(b.getAttribute('data-am'), 10) === v);
+          });
+        }
+        if (amountInput) {
+          amountInput.addEventListener('input', function () {
+            state.maxAmountM = parseInt(this.value, 10) || 0;
+            updateAmountUI();
+            LIMIT = 60; render();
+          });
+        }
+        var apEl = document.getElementById('amount-presets');
+        if (apEl) {
+          apEl.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-am]'); if (!b) return;
+            state.maxAmountM = parseInt(b.getAttribute('data-am'), 10);
+            if (isNaN(state.maxAmountM)) state.maxAmountM = 0;
+            if (amountInput) amountInput.value = Math.max(0, state.maxAmountM);
+            updateAmountUI();
+            LIMIT = 60; render();
+          });
+        }
         if (state.rangeMonths > totalSpanMonths) state.rangeMonths = totalSpanMonths;
-        rangeInput.value = state.rangeMonths;
 
         function computeCutoffIso(monthsBack) {
           if (monthsBack >= totalSpanMonths) return '';
@@ -758,7 +818,28 @@
           return o;
         }
 
+        function lockPill(txt) {
+          return '<span class="deadline-pill" style="background:var(--bg-alt);color:var(--muted)"><i data-icon="lock" data-size="12"></i> ' + txt + '</span>';
+        }
+
+        function lockedCard(r) {
+          var meta = '<span class="deadline-pill result"><i data-icon="calendar-days" data-size="12"></i> ' + window.cleanVal(r.date, '—') + '</span>';
+          var refChip = r.reference ? '<span class="res-mini-pill" title="' + r.reference + '">' + String(r.reference).slice(0, 28) + '</span>' : '';
+          var regionChip = r.region ? '<span class="res-mini-pill"><i data-icon="map-pin" data-size="11"></i> ' + r.region + '</span>' : '';
+          var lotBadge = r.lot ? '<span class="res-lot">Lot ' + r.lot + '</span>' : '';
+          return '<div class="mk-card res-card locked" data-rid="' + (r._rkey || '') + '">'
+            + '<div class="mk-card-top">' + window.sectorChip(r.secteur) + lotBadge + '</div>'
+            + '<div class="mk-card-title">' + cleanObj(r) + '</div>'
+            + '<div class="mk-card-auth"><i data-icon="landmark" data-size="13"></i><span>' + window.cleanVal(r.autorite, 'Autorité contractante') + '</span></div>'
+            + ((refChip || regionChip) ? '<div class="res-meta-chips">' + regionChip + refChip + '</div>' : '')
+            + '<div class="res-winner"><div class="rw-ico"><i data-icon="lock" data-size="15"></i></div><div style="min-width:0"><span class="rw-k">Attributaire</span><span class="rw-v">Réservé aux abonnés Pro</span></div></div>'
+            + '<div class="mk-card-bottom">' + meta + lockPill('Montant masqué') + '</div>'
+            + '<div class="res-card-actions"><a class="res-btn-detail" href="/tarifs" style="justify-content:center;flex:1"><i data-icon="sparkles" data-size="13"></i> Débloquer l’attributaire &amp; le montant (Pro)</a></div>'
+            + '</div>';
+        }
+
         function card(r) {
+          if (LOCKED) return lockedCard(r);
           var tag = r.infructueux
             ? '<span class="deadline-pill closed"><i data-icon="x" data-size="12"></i> Infructueux</span>'
             : (r.attributaire ? '<span class="deadline-pill result"><i data-icon="trophy" data-size="12"></i> Attribué</span>' : '<span class="deadline-pill" style="background:var(--bg-alt);color:var(--muted)"><i data-icon="file-text" data-size="12"></i> Délibération</span>');
@@ -821,6 +902,9 @@
             if (state.montant === '15_50' && !(mnt >= 15000000 && mnt <= 50000000)) return false;
             if (state.montant === '50_250' && !(mnt > 50000000 && mnt <= 250000000)) return false;
             if (state.montant === 'gt250' && !(mnt > 250000000)) return false;
+            var maxAmt = state.maxAmountM || 0;
+            if (maxAmt === -1 && mnt > 0) return false;
+            if (maxAmt > 0 && !(mnt > 0 && mnt <= maxAmt * 1000000)) return false;
             if (state.hasAvis && !r.avis_tok) return false;
             if (state.lowComp && !((r.nb_plis || 0) > 0 && r.nb_plis <= 3)) return false;
             if (state.multilot && !((r.lots_count || 1) > 1)) return false;
@@ -1134,6 +1218,11 @@
         }
 
         document.getElementById('grid').addEventListener('click', function (e) {
+          if (LOCKED) {
+            var lc = e.target.closest('.res-card');
+            if (lc && !e.target.closest('a')) location.href = '/tarifs';
+            return;
+          }
           var repTrigger = e.target.closest('[data-report-rid]');
           if (repTrigger) {
             e.stopPropagation();
@@ -1168,18 +1257,11 @@
         document.getElementById('f-has-avis').addEventListener('change', function () { state.hasAvis = this.checked; LIMIT = 60; render(); });
         document.getElementById('f-low-comp').addEventListener('change', function () { state.lowComp = this.checked; LIMIT = 60; render(); });
         document.getElementById('f-multilot').addEventListener('change', function () { state.multilot = this.checked; LIMIT = 60; render(); });
-        rangeInput.addEventListener('input', function () {
-          state.rangeMonths = parseInt(this.value, 10) || totalSpanMonths;
-          updateRangeUI();
-          LIMIT = 60;
-          render();
-        });
         document.getElementById('range-presets').addEventListener('click', function (e) {
           var b = e.target.closest('.mk-preset-btn');
           if (!b) return;
           var rm = parseInt(b.getAttribute('data-rm'), 10);
           state.rangeMonths = (rm >= 999 || rm > totalSpanMonths) ? totalSpanMonths : rm;
-          rangeInput.value = state.rangeMonths;
           updateRangeUI();
           LIMIT = 60;
           render();
@@ -1197,7 +1279,9 @@
           document.getElementById('f-has-avis').checked = false;
           document.getElementById('f-low-comp').checked = false;
           document.getElementById('f-multilot').checked = false;
-          rangeInput.value = state.rangeMonths;
+          if (amountInput) amountInput.value = 0;
+          state.maxAmountM = 0;
+          updateAmountUI();
           document.getElementById('sort').value = 'recent';
           document.getElementById('chips').querySelectorAll('.chip-btn').forEach(function (x) {
             x.classList.toggle('active', x.dataset.v === 'all');
@@ -1209,6 +1293,14 @@
         document.getElementById('sort').addEventListener('change', function () { state.sort = this.value; render(); });
         document.getElementById('chips').addEventListener('click', function (e) { var b = e.target.closest('.chip-btn'); if (!b) return; this.querySelectorAll('.chip-btn').forEach(function (x) { x.classList.remove('active'); }); b.classList.add('active'); state.status = b.dataset.v; LIMIT = 60; render(); });
         document.getElementById('btn-more').addEventListener('click', function () { LIMIT += 60; render(); });
+        var expResBtn = document.getElementById('btn-export-res-csv');
+        if (expResBtn) expResBtn.addEventListener('click', function () {
+          var list = filtered();
+          var rows = list.map(function (r) {
+            return [r.bulletin || '', r.date || '', r.reference || '', r.autorite || '', r.objet || '', r.attributaire || '', r.montant_fcfa || r.montant || '', r.infructueux ? 'Infructueux' : 'Attribué'];
+          });
+          VBF.exportCsv('resultats-veille-bf.csv', ['Bulletin', 'Date', 'Référence', 'Autorité', 'Objet', 'Attributaire', 'Montant FCFA', 'Statut'], rows);
+        });
         render();
       }
 

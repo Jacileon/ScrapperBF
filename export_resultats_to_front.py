@@ -132,8 +132,8 @@ def build_front_payload(db_path: Path = DB, con=None) -> dict:
         con = sqlite3.connect(db_path, timeout=10)
         con.execute("PRAGMA journal_mode=WAL")
     cur = con.cursor()
-    if own_con:
-        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not hasattr(con, "_raw"):
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
     else:
         # Postgres (base live) : pas de sqlite_master ni de PRAGMA.
         tables = {r[0] for r in cur.execute(
@@ -148,7 +148,7 @@ def build_front_payload(db_path: Path = DB, con=None) -> dict:
     # Pré-charger budgets prévisionnels des annonces liées pour enrichir les résultats
     avis_budgets = {}
     if "annonces_avis" in tables:
-        for a_id, a_bud in cur.execute("SELECT id, budget_previsionnel_fcfa FROM annonces_avis WHERE budget_previsionnel_fcfa IS NOT NULL"):
+        for a_id, a_bud in cur.execute("SELECT id, budget_previsionnel_fcfa FROM annonces_avis WHERE budget_previsionnel_fcfa IS NOT NULL").fetchall():
             avis_budgets[a_id] = a_bud
 
     marches = {m["id"]: m for m in rows(cur, "SELECT * FROM resultats_marches")}

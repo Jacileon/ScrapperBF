@@ -494,6 +494,7 @@
         + '<h1>' + V(m.title, 'Avis de marché public') + '</h1>'
         + '<p class="mkt-ref"><strong>Réf. ' + V(m.ref, 'non spécifiée') + '</strong> · ' + V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, '—') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '</p>'
         + '<div class="mkt-actions">'
+        + '<button class="button secondary-button" id="source-md-btn"><i data-icon="file-text" data-size="14"></i> Voir le texte source</button>'
         + '<button class="button" id="follow-btn"><i data-icon="bookmark" data-size="14"></i> Suivre ce marché</button>'
         + '<button class="button secondary-button" onclick="window.print()"><i data-icon="printer" data-size="14"></i> Imprimer</button>'
         + '<button class="button secondary-button" onclick="navigator.clipboard.writeText(location.href);window.toast(\'Lien copié\')"><i data-icon="share2" data-size="14"></i> Partager</button>'
@@ -654,6 +655,23 @@
         + '</div></div>';
 
       document.getElementById('detail').innerHTML = html;
+      var sourceBtn = document.getElementById('source-md-btn');
+      if (sourceBtn) sourceBtn.addEventListener('click', function () {
+        var panel = document.getElementById('source-md-panel');
+        if (!panel) {
+          panel = document.createElement('section');
+          panel.id = 'source-md-panel';
+          panel.className = 'panel';
+          panel.style.cssText = 'padding:20px;margin-top:16px;white-space:pre-wrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.65;max-height:720px;overflow:auto';
+          document.getElementById('detail').appendChild(panel);
+        }
+        panel.textContent = 'Chargement du texte Markdown source...';
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        fetch('/api/markets/' + encodeURIComponent(m.tok) + '/source', { credentials: 'include' })
+          .then(function (res) { if (!res.ok) throw new Error('source'); return res.json(); })
+          .then(function (data) { panel.textContent = data.markdown || 'Texte Markdown non disponible.'; })
+          .catch(function () { panel.textContent = 'Le texte source n’est pas disponible pour ce marché.'; });
+      });
 
       // Fil d'Ariane dynamique
       if (m.sector) {

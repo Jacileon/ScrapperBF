@@ -12,7 +12,8 @@ from pydantic import BaseModel
 from typing import Optional
 
 from backend.db import get_db
-from backend.deps import require_user, resolve_opaque_str
+from backend.deps import plan_of, require_user, resolve_opaque_str
+from backend.plans import get_quota
 from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/radar", tags=["radar"])
@@ -85,6 +86,31 @@ def add_radar(body: RadarIn, user: dict = Depends(require_user)):
         ).fetchone()
         if not exists:
             raise HTTPException(status_code=404, detail="Entreprise introuvable dans l'historique.")
+
+        # Limite de concurrents surveillés selon l'offre (gratuit=1, pro=5, entreprise=illimité).
+        # L'ajout d'une entreprise déjà suivie reste idempotent et ne consomme pas de quota.
+        limit = get_quota(plan_of(user), "radar_concurrents_max")
+        if limit >= 0:
+            already = conn.execute(
+                "SELECT 1 FROM radar_concurrents WHERE user_id = ? AND entreprise_nom = ?",
+                (user["id"], nom),
+            ).fetchone()
+            if not already:
+                used = conn.execute(
+                    "SELECT COUNT(*) AS n FROM radar_concurrents WHERE user_id = ?",
+                    (user["id"],),
+                ).fetchone()["n"]
+                if used >= limit:
+                    raise HTTPException(
+                        status_code=402,
+                        detail={
+                            "code": "quota_depasse",
+                            "quota": "radar_concurrents_max",
+                            "limite": limit,
+                            "plan_actuel": plan_of(user),
+                            "message": f"Votre offre permet de surveiller {limit} concurrent(s). Passez à une offre supérieure pour en suivre davantage.",
+                        },
+                    )
         conn.execute(
             "INSERT OR IGNORE INTO radar_concurrents (user_id, entreprise_nom) VALUES (?, ?)",
             (user["id"], nom),

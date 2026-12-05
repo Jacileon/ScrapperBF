@@ -32,7 +32,7 @@ from backend.security import encode_opaque_id, generate_api_key
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
 
-VALID_CYCLES = ("mensuel", "annuel")
+VALID_CYCLES = ("mensuel", "trimestriel", "annuel")
 VALID_OPERATEURS = ("orange", "moov", "wave", "carte")
 
 
@@ -68,13 +68,24 @@ class ApiKeyIn(BaseModel):
 # --------------------------------------------------------------------------- #
 def _amount_for(plan_id: str, cycle: str) -> int:
     p = get_plan(plan_id)
-    return p["prix_annuel_fcfa"] if cycle == "annuel" else p["prix_mensuel_fcfa"]
+    if cycle == "annuel":
+        return p["prix_annuel_fcfa"]
+    if cycle == "trimestriel":
+        return p["prix_trimestriel_fcfa"]
+    return p["prix_mensuel_fcfa"]
 
 
-def _activate_subscription(conn, user_id: int, plan_id: str, cycle: str) -> int:
-    """Clôture les abonnements actifs et en crée un nouveau. Met à jour users.plan_id."""
+def _activate_subscription(conn, user_id: int, plan_id: str, cycle: str,
+                           duree_jours: int | None = None) -> int:
+    """Clôture les abonnements actifs et en crée un nouveau. Met à jour users.plan_id.
+
+    duree_jours permet de forcer la durée (ex : essai gratuit de 14 jours) ;
+    sinon elle est déduite du cycle.
+    """
     now = datetime.utcnow()
-    fin = now + (timedelta(days=365) if cycle == "annuel" else timedelta(days=30))
+    if duree_jours is None:
+        duree_jours = {"annuel": 365, "trimestriel": 90}.get(cycle, 30)
+    fin = now + timedelta(days=duree_jours)
     conn.execute(
         "UPDATE subscriptions SET statut='expiree' WHERE user_id=? AND statut='active'",
         (user_id,),
@@ -135,7 +146,7 @@ def subscribe(body: SubscribeIn, request: Request):
     if plan_id not in PLANS or plan_id == "gratuit":
         raise HTTPException(status_code=400, detail="Offre payante invalide.")
     if body.cycle not in VALID_CYCLES:
-        raise HTTPException(status_code=400, detail="Cycle invalide (mensuel/annuel).")
+        raise HTTPException(status_code=400, detail="Cycle invalide (mensuel/trimestriel/annuel).")
     if body.operateur not in VALID_OPERATEURS:
         raise HTTPException(status_code=400, detail="Opérateur de paiement invalide.")
 
@@ -153,8 +164,14 @@ def subscribe(body: SubscribeIn, request: Request):
                 raise HTTPException(status_code=400, detail="Code coupon invalide ou expiré.")
             if c_row["max_utilisations"] and c_row["utilisations"] >= c_row["max_utilisations"]:
                 raise HTTPException(status_code=400, detail="Ce coupon a atteint sa limite d'utilisations.")
+            if c_row["type_remise"] == "essai":
+                raise HTTPException(status_code=400,
+                                    detail="Ce code est un essai gratuit : utilisez « Appliquer le code » pour l'activer sans paiement.")
             if c_row["plan_id"] and c_row["plan_id"].lower() != plan_id:
                 raise HTTPException(status_code=400, detail="Ce coupon ne s'applique pas à cette offre.")
+            if c_row["cycle"] and c_row["cycle"] != body.cycle:
+                raise HTTPException(status_code=400,
+                                    detail=f"Ce coupon est réservé au cycle {c_row['cycle']}.")
             if c_row["type_remise"] == "pourcent":
                 montant = max(0, int(montant * (100 - c_row["valeur"]) / 100))
             else:
@@ -420,14 +437,80 @@ def validate_coupon(body: CouponValidateIn, request: Request):
             raise HTTPException(status_code=404, detail="Coupon introuvable ou inactif.")
         if c_row["max_utilisations"] and c_row["utilisations"] >= c_row["max_utilisations"]:
             raise HTTPException(status_code=400, detail="Coupon épuisé.")
+        if c_row["type_remise"] == "essai":
+            return {"ok": True, "type": "essai", "code": code,
+                    "message": "Code d'essai gratuit — activez-le via « Appliquer le code »."}
         if c_row["plan_id"] and c_row["plan_id"].lower() != plan_id:
             raise HTTPException(status_code=400, detail="Coupon non applicable à cette offre.")
+        if c_row["cycle"] and c_row["cycle"] != (body.cycle if body.cycle in VALID_CYCLES else "mensuel"):
+            raise HTTPException(status_code=400, detail=f"Coupon réservé au cycle {c_row['cycle']}.")
         if c_row["type_remise"] == "pourcent":
             nouveau = max(0, int(montant * (100 - c_row["valeur"]) / 100))
             label = f"-{c_row['valeur']}%"
         else:
             nouveau = max(0, montant - int(c_row["valeur"]))
             label = f"-{c_row['valeur']} FCFA"
-        return {"ok": True, "code": code, "remise": label, "montant_initial": montant, "montant_final": nouveau}
+        return {"ok": True, "type": "remise", "code": code, "remise": label,
+                "montant_initial": montant, "montant_final": nouveau}
+    finally:
+        conn.close()
+
+
+class RedeemIn(BaseModel):
+    code: str
+
+
+@router.post("/redeem-coupon")
+def redeem_coupon(body: RedeemIn, request: Request):
+    """
+    Active un coupon d'essai gratuit (type_remise='essai') : accès offert à l'offre
+    ciblée pendant `valeur` jours, sans paiement. Pour une remise classique, renvoie
+    simplement le type afin que le front applique la réduction au paiement.
+    """
+    user = require_user(request)
+    code = (body.code or "").strip().upper()
+    if len(code) < 3:
+        raise HTTPException(status_code=400, detail="Code requis.")
+    conn = get_db()
+    try:
+        c_row = conn.execute("SELECT * FROM coupons WHERE code = ? AND actif = 1", (code,)).fetchone()
+        if not c_row:
+            raise HTTPException(status_code=404, detail="Code introuvable ou inactif.")
+        if c_row["max_utilisations"] and c_row["utilisations"] >= c_row["max_utilisations"]:
+            raise HTTPException(status_code=400, detail="Ce code a atteint sa limite d'utilisations.")
+
+        if c_row["type_remise"] != "essai":
+            # Remise classique : à appliquer au moment du paiement.
+            return {"ok": True, "type": "remise", "code": code,
+                    "message": "Code de réduction valide. Il sera appliqué au paiement."}
+
+        plan_cible = (c_row["plan_id"] or "pro").lower()
+        if plan_cible not in PLANS or plan_cible == "gratuit":
+            raise HTTPException(status_code=400, detail="Coupon d'essai mal configuré.")
+        jours = int(c_row["valeur"]) or 14
+
+        # Un même utilisateur ne peut pas enchaîner deux fois le même essai.
+        deja = conn.execute(
+            "SELECT 1 FROM payments WHERE user_id = ? AND reference_externe = ? LIMIT 1",
+            (user["id"], "COUPON:" + code),
+        ).fetchone()
+        if deja:
+            raise HTTPException(status_code=400, detail="Vous avez déjà utilisé ce code d'essai.")
+
+        sub_id = _activate_subscription(conn, user["id"], plan_cible, "essai", duree_jours=jours)
+        reference = "ESSAI-" + datetime.utcnow().strftime("%Y%m%d") + "-" + secrets.token_hex(3).upper()
+        conn.execute(
+            """INSERT INTO payments (user_id, plan_id, cycle, montant_fcfa, provider,
+                                     operateur, reference_interne, reference_externe, statut, subscription_id)
+               VALUES (?, ?, 'essai', 0, 'coupon', 'coupon', ?, ?, 'paye', ?)""",
+            (user["id"], plan_cible, reference, "COUPON:" + code, sub_id),
+        )
+        conn.execute("UPDATE coupons SET utilisations = utilisations + 1 WHERE id = ?", (c_row["id"],))
+        conn.commit()
+        return {
+            "ok": True, "type": "essai", "activated": True,
+            "plan_id": plan_cible, "jours": jours,
+            "message": f"Essai gratuit activé : offre {PLANS[plan_cible]['nom']} pendant {jours} jours.",
+        }
     finally:
         conn.close()

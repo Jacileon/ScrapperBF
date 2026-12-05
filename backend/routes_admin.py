@@ -17,10 +17,26 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+import json
+
 from backend.db import IS_POSTGRES, get_db
 from backend.deps import require_admin, resolve_opaque_user_int
-from backend.plans import PLAN_ORDER
+from backend.plans import (
+    EDITABLE_FEATURE_KEYS,
+    EDITABLE_PRICE_KEYS,
+    EDITABLE_QUOTA_KEYS,
+    PLAN_ORDER,
+    PLANS,
+    get_plan,
+    invalidate_overrides_cache,
+)
 from backend.security import encode_opaque_id
+
+# Clés d'affichage (limites) éditables par l'admin.
+_EDITABLE_LIMITE_KEYS = (
+    "utilisateurs", "historique", "bulletins_pdf", "recherches_jour", "fiches_jour",
+    "radar_concurrents", "radar_opportunites", "radar_mots_cles", "canal_email",
+)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -232,12 +248,133 @@ def admin_update_payment(payment_ref: str, body: PaymentPatch, admin: dict = Dep
         conn.close()
 
 
+# ── Offres : limites / prix / features éditables par l'admin ─────────────────
+class PlanConfigIn(BaseModel):
+    prix: Optional[dict] = None       # {prix_mensuel_fcfa, prix_trimestriel_fcfa, prix_annuel_fcfa}
+    quotas: Optional[dict] = None     # {recherches_par_jour, ..., radar_*_max}  (-1 = illimité)
+    features: Optional[dict] = None   # {resultats: bool, alertes: bool, ...}
+    limites: Optional[dict] = None    # textes d'affichage {utilisateurs, historique, ...}
+
+
+@router.get("/plans")
+def admin_list_plans(admin: dict = Depends(require_admin)):
+    """Configuration effective (défauts + surcharges) de chaque offre, pour l'éditeur admin."""
+    conn = get_db()
+    try:
+        raw = {r["plan_id"]: r["data_json"] for r in
+               conn.execute("SELECT plan_id, data_json FROM plan_overrides").fetchall()}
+    finally:
+        conn.close()
+    out = []
+    for pid in PLAN_ORDER:
+        p = get_plan(pid)
+        try:
+            override = json.loads(raw.get(pid) or "{}")
+        except Exception:
+            override = {}
+        out.append({
+            "id": p["id"], "nom": p["nom"],
+            "prix": {k: p.get(k, 0) for k in EDITABLE_PRICE_KEYS},
+            "quotas": {k: p.get("quotas", {}).get(k, 0) for k in EDITABLE_QUOTA_KEYS},
+            "features": {k: bool(p.get("features", {}).get(k, False)) for k in EDITABLE_FEATURE_KEYS},
+            "limites": {k: p.get("limites", {}).get(k, "") for k in _EDITABLE_LIMITE_KEYS},
+            "override": override,
+        })
+    return {"results": out,
+            "quota_keys": list(EDITABLE_QUOTA_KEYS),
+            "feature_keys": list(EDITABLE_FEATURE_KEYS),
+            "price_keys": list(EDITABLE_PRICE_KEYS),
+            "limite_keys": list(_EDITABLE_LIMITE_KEYS)}
+
+
+@router.put("/plans/{plan_id}")
+def admin_update_plan(plan_id: str, body: PlanConfigIn, admin: dict = Depends(require_admin)):
+    plan_id = (plan_id or "").lower()
+    if plan_id not in PLANS:
+        raise HTTPException(status_code=404, detail="Offre inconnue.")
+    override: dict = {}
+    # Prix (entiers >= 0)
+    if body.prix:
+        for k in EDITABLE_PRICE_KEYS:
+            if k in body.prix and body.prix[k] is not None:
+                try:
+                    v = int(body.prix[k])
+                except (TypeError, ValueError):
+                    raise HTTPException(status_code=400, detail=f"Prix invalide : {k}")
+                if v < 0:
+                    raise HTTPException(status_code=400, detail=f"Prix négatif interdit : {k}")
+                override[k] = v
+    # Quotas (entiers, -1 = illimité)
+    if body.quotas:
+        q = {}
+        for k in EDITABLE_QUOTA_KEYS:
+            if k in body.quotas and body.quotas[k] is not None:
+                try:
+                    v = int(body.quotas[k])
+                except (TypeError, ValueError):
+                    raise HTTPException(status_code=400, detail=f"Quota invalide : {k}")
+                if v < -1:
+                    raise HTTPException(status_code=400, detail=f"Quota invalide (< -1) : {k}")
+                q[k] = v
+        if q:
+            override["quotas"] = q
+    # Features (booléens)
+    if body.features:
+        f = {k: bool(body.features[k]) for k in EDITABLE_FEATURE_KEYS if k in body.features}
+        if f:
+            override["features"] = f
+    # Limites (textes d'affichage, bornés)
+    if body.limites:
+        lim = {}
+        for k in _EDITABLE_LIMITE_KEYS:
+            if k in body.limites and body.limites[k] is not None:
+                lim[k] = str(body.limites[k])[:60]
+        if lim:
+            override["limites"] = lim
+
+    conn = get_db()
+    try:
+        payload = json.dumps(override, ensure_ascii=False)
+        if IS_POSTGRES:
+            conn.execute(
+                "INSERT INTO plan_overrides (plan_id, data_json, maj_le) VALUES (?, ?, now()) "
+                "ON CONFLICT (plan_id) DO UPDATE SET data_json = EXCLUDED.data_json, maj_le = now()",
+                (plan_id, payload),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO plan_overrides (plan_id, data_json) VALUES (?, ?) "
+                "ON CONFLICT(plan_id) DO UPDATE SET data_json = excluded.data_json",
+                (plan_id, payload),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    invalidate_overrides_cache()
+    return {"ok": True, "plan_id": plan_id, "plan": get_plan(plan_id)}
+
+
+@router.delete("/plans/{plan_id}")
+def admin_reset_plan(plan_id: str, admin: dict = Depends(require_admin)):
+    """Réinitialise l'offre aux valeurs par défaut (supprime la surcharge)."""
+    plan_id = (plan_id or "").lower()
+    conn = get_db()
+    try:
+        conn.execute("DELETE FROM plan_overrides WHERE plan_id = ?", (plan_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    invalidate_overrides_cache()
+    return {"ok": True}
+
+
 # ── Coupons de réduction ──────────────────────────────────────────────────────
 class CouponIn(BaseModel):
     code: str
-    type_remise: str = "pourcent"  # 'pourcent' | 'montant'
-    valeur: int
-    plan_id: Optional[str] = None
+    type_remise: str = "pourcent"  # 'pourcent' | 'montant' | 'essai'
+    valeur: int                    # % | FCFA | (essai) nombre de jours
+    plan_id: Optional[str] = None  # requis pour 'essai' (offre offerte)
+    cycle: Optional[str] = None    # None = tous ; sinon 'mensuel'|'trimestriel'|'annuel'
     max_utilisations: int = 0
     expire_le: Optional[str] = None
 
@@ -261,16 +398,26 @@ def admin_create_coupon(body: CouponIn, admin: dict = Depends(require_admin)):
     code = (body.code or "").strip().upper()
     if not code or len(code) < 3:
         raise HTTPException(status_code=400, detail="Code coupon invalide (min 3 caractères).")
-    if body.type_remise not in {"pourcent", "montant"}:
+    if body.type_remise not in {"pourcent", "montant", "essai"}:
         raise HTTPException(status_code=400, detail="Type de remise invalide.")
     if body.valeur <= 0:
-        raise HTTPException(status_code=400, detail="Valeur de remise doit être > 0.")
+        raise HTTPException(status_code=400, detail="Valeur doit être > 0.")
+    plan_cible = (body.plan_id or "").lower() or None
+    if body.type_remise == "essai":
+        if not plan_cible or plan_cible not in PLANS or plan_cible == "gratuit":
+            raise HTTPException(status_code=400,
+                                detail="Un coupon d'essai doit cibler une offre payante (pro / entreprise).")
+    elif plan_cible and plan_cible not in PLANS:
+        raise HTTPException(status_code=400, detail="Offre ciblée inconnue.")
+    cycle_cible = (body.cycle or "").lower() or None
+    if cycle_cible and cycle_cible not in {"mensuel", "trimestriel", "annuel"}:
+        raise HTTPException(status_code=400, detail="Cycle ciblé invalide.")
     conn = get_db()
     try:
         conn.execute(
-            """INSERT INTO coupons (code, type_remise, valeur, plan_id, max_utilisations, expire_le)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (code, body.type_remise, body.valeur, body.plan_id or None, body.max_utilisations or 0, body.expire_le or None),
+            """INSERT INTO coupons (code, type_remise, valeur, plan_id, cycle, max_utilisations, expire_le)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (code, body.type_remise, body.valeur, plan_cible, cycle_cible, body.max_utilisations or 0, body.expire_le or None),
         )
         conn.commit()
         return {"ok": True, "code": code}

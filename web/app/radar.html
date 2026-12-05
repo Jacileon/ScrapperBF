@@ -246,7 +246,7 @@
 
   // ---------- state ----------
   var DEFAULT_PREFS = {
-    whatsapp: true, email: true, sms: true,
+    whatsapp: true, email: true, sms: false,
     whatsapp_num: '+226 70 24 18 12', email_addr: 'contact@entreprise.bf',
     keywords: ['BTP', 'Génie civil', 'Pavage', 'Réhabilitation'],
     sectors: ['BTP, Génie Civil & Construction', 'Eau, Forages & Assainissement'],
@@ -287,8 +287,25 @@
     editAuth: false,
     archivedIds: loadArchived(),
     showArchived: false,
-    suiviIds: {}
+    suiviIds: {},
+    plan: {}
   };
+
+  // Accès aux capacités / quotas de l'offre courante (alimentés par V.me()).
+  function planFeat(key){ return !!(ST.plan && ST.plan.features && ST.plan.features[key]); }
+  function planQuota(key, dflt){
+    var q = ST.plan && ST.plan.quotas ? ST.plan.quotas[key] : undefined;
+    return (q === undefined || q === null) ? (dflt === undefined ? -1 : dflt) : q;
+  }
+  function planNom(){ return (ST.plan && ST.plan.nom) || 'Gratuit'; }
+  function canAddKeyword(){
+    var lim = planQuota('radar_mots_cles_max', -1);
+    if(lim >= 0 && (ST.prefs.keywords||[]).length >= lim){
+      toast('Offre '+planNom()+' : '+lim+' mot(s)-clé(s) surveillé(s) maximum. Passez à Pro pour en ajouter plus.');
+      return false;
+    }
+    return true;
+  }
 
   function effectiveCompView(){
     if(ST.compView==='cards' || ST.compView==='compact') return ST.compView;
@@ -693,6 +710,18 @@
 
   function interceptionsSection(precomputed){
     var rows=precomputed||computeInterceptions();
+    // Gating par offre : nombre d'opportunités détectées accessibles.
+    var oppLimit=planQuota('radar_opportunites_max', -1);
+    if(oppLimit===0){
+      return '<section class="rd-tbl-card"><div style="text-align:center;padding:34px 20px">'
+        +'<div class="es-ico"><i data-icon="lock" data-size="26"></i></div>'
+        +'<h3 style="margin:10px 0 4px">Opportunités réservées aux abonnés</h3>'
+        +'<p style="color:var(--muted);font-size:13px;max-width:470px;margin:0 auto 16px">Passez à l’offre Pro pour recevoir les opportunités détectées automatiquement selon vos filtres (secteurs, mots-clés, budget, autorités).</p>'
+        +'<a class="button" href="/tarifs"><i data-icon="sparkles" data-size="15"></i> Passer à Pro</a></div></section>';
+    }
+    var oppTotal=rows.length;
+    if(oppLimit>0 && rows.length>oppLimit) rows=rows.slice(0, oppLimit);
+    var oppHidden=oppTotal-rows.length;
     var archCount=Object.keys(ST.archivedIds||{}).length;
     var fcfa=window.fmtAmount||function(n){return n?Number(n).toLocaleString('fr-FR')+' FCFA':'Selon DAO';};
     var p=ST.prefs;
@@ -729,7 +758,9 @@
       +'</div></div>'
       +'<div style="overflow-x:auto"><table class="rd-tbl"><thead><tr>'
       +'<th>Bulletin / Réf</th><th>Objet du Marché</th><th>Autorité / Secteur</th><th>Budget Est.</th><th>Score</th><th>Échéance</th><th>Action</th>'
-      +'</tr></thead><tbody>'+body+'</tbody></table></div></section>';
+      +'</tr></thead><tbody>'+body+'</tbody></table></div>'
+      +(oppHidden>0 ? '<div style="text-align:center;padding:14px;border-top:1px solid var(--line);margin-top:10px"><span style="font-size:12.5px;color:var(--muted)">+ '+oppHidden+' autre(s) opportunité(s) masquée(s) par votre offre '+esc(planNom())+'. </span><a class="link" href="/tarifs" style="font-weight:700;font-size:12.5px">Tout débloquer avec Pro →</a></div>' : '')
+      +'</section>';
   }
 
   function radarPrefsSection(){
@@ -751,17 +782,19 @@
       +'<div class="rd-pref-head"><div class="rd-pref-ico green"><i data-icon="smartphone" data-size="18"></i></div>'
       +'<div><h3>Vos Canaux d’alerte immédiats</h3><p>Soyez informé dès publication au Journal Officiel ou en ligne.</p></div></div>'
       +'<div class="rd-chan-row"><div class="rd-chan-ico"><i data-icon="message-square" data-size="17"></i></div>'
-      +'<div class="rd-chan-body"><div class="rd-chan-title">WhatsApp Direct Pro <span class="rd-chan-tag inst">Instantané</span></div>'
-      +'<div class="rd-chan-sub">'+esc(p.whatsapp_num)+' (Alertes &lt; 10 min)</div></div>'
-      +'<label class="rd-switch"><input type="checkbox" id="rd-ch-wa"'+(p.whatsapp?' checked':'')+'><span></span></label></div>'
+      +'<div class="rd-chan-body"><div class="rd-chan-title">WhatsApp Direct '+(planFeat('alerte_whatsapp')?'<span class="rd-chan-tag inst">Instantané</span>':'<span class="rd-chan-tag add">Pro</span>')+'</div>'
+      +'<div class="rd-chan-sub">'+(planFeat('alerte_whatsapp')?esc(p.whatsapp_num)+' (Alertes &lt; 10 min)':'Réservé aux offres Pro / Entreprise')+'</div></div>'
+      +(planFeat('alerte_whatsapp')
+        ? '<label class="rd-switch"><input type="checkbox" id="rd-ch-wa"'+(p.whatsapp?' checked':'')+'><span></span></label>'
+        : '<a href="/tarifs" class="button" style="padding:5px 10px;font-size:11.5px;white-space:nowrap">Débloquer</a>')+'</div>'
       +'<div class="rd-chan-row"><div class="rd-chan-ico"><i data-icon="mail" data-size="17"></i></div>'
       +'<div class="rd-chan-body"><div class="rd-chan-title">Email Synthèse Matinale <span class="rd-chan-tag daily">Quotidien</span></div>'
       +'<div class="rd-chan-sub">'+esc(p.email_addr)+' (Synthèse à 07h30)</div></div>'
       +'<label class="rd-switch"><input type="checkbox" id="rd-ch-em"'+(p.email?' checked':'')+'><span></span></label></div>'
-      +'<div class="rd-chan-row"><div class="rd-chan-ico amber"><i data-icon="asterisk" data-size="17"></i></div>'
-      +'<div class="rd-chan-body"><div class="rd-chan-title">Alertes SMS d’urgence <span class="rd-chan-tag add">Additifs</span></div>'
-      +'<div class="rd-chan-sub">Reports de dates limites &amp; rectificatifs DAO</div></div>'
-      +'<label class="rd-switch"><input type="checkbox" id="rd-ch-sms"'+(p.sms?' checked':'')+'><span class="amber"></span></label></div>'
+      +'<div class="rd-chan-row" style="opacity:.6"><div class="rd-chan-ico amber"><i data-icon="asterisk" data-size="17"></i></div>'
+      +'<div class="rd-chan-body"><div class="rd-chan-title">Alertes SMS d’urgence <span class="rd-chan-tag add">Indisponible</span></div>'
+      +'<div class="rd-chan-sub">Canal non disponible pour le moment</div></div>'
+      +'<label class="rd-switch"><input type="checkbox" disabled><span class="amber"></span></label></div>'
       +'<div class="rd-chan-foot"><span>Vérifiez vos canaux avec un envoi fictif :</span><button type="button" class="button secondary-button" id="rd-test-alerts" style="padding:6px 12px;font-size:12px">Tester mes alertes</button></div>'
       +'</div>'
       +'<div class="rd-pref-card">'
@@ -971,7 +1004,7 @@
     app.querySelectorAll('[data-kw-add]').forEach(function(b){
       b.addEventListener('click',function(){
         var kw=this.getAttribute('data-kw-add');
-        if(ST.prefs.keywords.indexOf(kw)<0) ST.prefs.keywords.push(kw);
+        if(ST.prefs.keywords.indexOf(kw)<0){ if(!canAddKeyword()) return; ST.prefs.keywords.push(kw); }
         renderApp();
       });
     });
@@ -980,7 +1013,7 @@
       VBF.prompt('Ajouter un mot-clé prioritaire :',{title:'Nouveau mot-clé',placeholder:'ex. Solaire, Forage, Informatique',okText:'Ajouter'}).then(function(kw){
         if(kw && kw.trim()){
           kw=kw.trim();
-          if(ST.prefs.keywords.indexOf(kw)<0) ST.prefs.keywords.push(kw);
+          if(ST.prefs.keywords.indexOf(kw)<0){ if(!canAddKeyword()) return; ST.prefs.keywords.push(kw); }
           renderApp();
         }
       });
@@ -1105,6 +1138,10 @@
   // ---------- lancement ----------
   V.me().then(function(u){
     if(!u){ loginPrompt(); return; }
+    ST.plan = u.plan || {};
+    // Canaux non autorisés désactivés dès le chargement (SMS off pour tous ; WhatsApp Pro+).
+    ST.prefs.sms = false;
+    if(!planFeat('alerte_whatsapp')) ST.prefs.whatsapp = false;
     Promise.all([
       window.VBF_LIVE.ready().catch(function(){ return null; }),
       loadEnts()

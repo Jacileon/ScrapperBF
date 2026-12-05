@@ -50,7 +50,7 @@
 .pricing-hero .eyebrow{display:inline-flex;gap:6px;align-items:center;color:var(--primary);background:var(--primary-light);font-weight:700;font-size:12px;padding:5px 12px;border-radius:999px}
 .pricing-hero h1{font-size:34px;margin:16px 0 10px}
 .pricing-hero p{color:var(--muted);font-size:16px;margin:0}
-.billing-toggle{display:inline-flex;gap:4px;background:var(--bg-alt);border-radius:999px;padding:4px;margin:26px auto 0}
+.billing-toggle{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:4px;background:var(--bg-alt);border-radius:999px;padding:4px;margin:26px auto 0}
 .billing-toggle button{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:13px;padding:8px 18px;border-radius:999px;cursor:pointer}
 .billing-toggle button.active{background:var(--surface);color:var(--primary);box-shadow:0 1px 4px rgba(0,0,0,.1)}
 .billing-toggle .save{font-size:11px;color:var(--primary);font-weight:700;margin-left:4px}

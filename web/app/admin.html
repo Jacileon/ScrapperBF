@@ -114,8 +114,8 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
   function chip(ic,txt){ return '<span class="ad-chip"><i data-icon="'+ic+'" data-size="13"></i> '+esc(txt)+'</span>'; }
 
   function tabs(){
-    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['coupons','Coupons','tag'],['messages','Messages','mail'],['support','Support','message-circle']];
-    return '<div class="ad-tabs">'+t.map(function(x){ return '<button class="ad-tab'+(ST.tab===x[0]?' active':'')+'" data-tab="'+x[0]+'"><i data-icon="'+x[2]+'" data-size="14"></i> '+x[1]+'</button>'; }).join('')+'</div>';
+    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['plans','Offres','layout-dashboard'],['coupons','Coupons','tag'],['messages','Messages','mail'],['support','Support','message-circle']];
+    return '<div class="ad-tabs">'+t.map(function(x){ return '<button class="ad-tab'+(ST.tab===x[0]?' active':'')+'" data-tab="'+x[0]+'"><i data-icon="'+x[2]+'" data-size="14"></i> '+x[1]+'</button>'; }).join('')+'<button class="button secondary-button" id="ad-export-csv" style="margin-left:auto;padding:6px 11px;font-size:12px;align-self:center"><i data-icon="download" data-size="13"></i> Exporter CSV</button></div>';
   }
 
   function planBadge(p){ return '<span class="ad-badge '+esc(p)+'">'+esc(p)+'</span>'; }
@@ -210,7 +210,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
           var ref=this.getAttribute('data-reply-tk');
           VBF.prompt('Réponse au ticket :',{title:'Répondre au ticket',multiline:true,placeholder:'Saisissez votre réponse…',okText:'Envoyer'}).then(function(msg){
             if(!msg || !msg.trim()) return;
-            VBF.api('/api/support/tickets/'+encodeURIComponent(ref)+'/reply',{method:'POST',body:JSON.stringify({message:msg.trim()})})
+            VBF.api('/api/support/tickets/'+encodeURIComponent(ref)+'/reply',{method:'POST',body:{message:msg.trim()}})
               .then(function(){ VBF.toast('Réponse envoyée'); renderSupport(); })
               .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
           });
@@ -219,8 +219,8 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
       box.querySelectorAll('[data-close-tk]').forEach(function(b){
         b.addEventListener('click',function(){
           var ref=this.getAttribute('data-close-tk');
-          VBF.api('/api/support/tickets/'+encodeURIComponent(ref)+'/status',{method:'PATCH',body:JSON.stringify({statut:'resolu'})})
-            .then(function(){ VBF.toast('Ticket résolu'); renderSupport(); })
+          VBF.api('/api/support/tickets/'+encodeURIComponent(ref)+'/status',{method:'PATCH',body:{statut:'ferme'}})
+            .then(function(){ VBF.toast('Ticket fermé'); renderSupport(); })
             .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
         });
       });
@@ -228,23 +228,77 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     }).catch(function(){ document.getElementById('ad-tickets').innerHTML='<div class="ad-empty">Support indisponible.</div>'; });
   }
 
+  var QLABELS={recherches_par_jour:'Recherches / jour',fiches_par_jour:'Fiches / jour',radar_concurrents_max:'Radar : concurrents',radar_opportunites_max:'Radar : opportunités',radar_mots_cles_max:'Radar : mots-clés'};
+  var FLABELS={recherche:'Recherche',fiches:'Fiches',resultats:'Résultats & attributaires',entreprises:'Répertoire entreprises',alertes:'Alertes',export:'Export CSV/Excel',api:'API & clés',equipe:'Multi-utilisateurs',archives_pdf:'Archives PDF',radar_notifications:'Notif. radar concurrent',alerte_whatsapp:'Canal WhatsApp',alerte_sms:'Canal SMS (urgence)'};
+  var PLABELS={prix_mensuel_fcfa:'Prix mensuel (FCFA)',prix_trimestriel_fcfa:'Prix trimestriel (FCFA)',prix_annuel_fcfa:'Prix annuel (FCFA)'};
+  var LLABELS={utilisateurs:'Utilisateurs',historique:'Historique',bulletins_pdf:'Bulletins PDF',recherches_jour:'Recherches/jour (affiché)',fiches_jour:'Fiches/jour (affiché)',radar_concurrents:'Radar concurrents (affiché)',radar_opportunites:'Radar opportunités (affiché)',radar_mots_cles:'Radar mots-clés (affiché)',canal_email:'Canal e-mail (affiché)'};
+
+  function renderPlans(){
+    app.querySelector('#ad-body').innerHTML='<p class="muted">Modifiez les prix, quotas, fonctionnalités et libellés de chaque offre. Les changements s’appliquent immédiatement (gating serveur + affichage front). « -1 » = illimité.</p><div id="ad-plans"><div class="ad-empty">Chargement…</div></div>';
+    VBF.api('/api/admin/plans').then(function(res){
+      var plans=res.results||[];
+      var box=document.getElementById('ad-plans');
+      box.innerHTML=plans.map(function(p){
+        function num(section,key,val){ return '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;margin:3px 0"><span>'+esc((section==='prix'?PLABELS[key]:QLABELS[key])||key)+'</span><input type="number" data-pl="'+p.id+'" data-sec="'+section+'" data-key="'+key+'" value="'+val+'" style="width:120px"></label>'; }
+        function chk(key,val){ return '<label style="display:flex;align-items:center;gap:7px;font-size:13px;margin:3px 0"><input type="checkbox" data-pl="'+p.id+'" data-sec="features" data-key="'+key+'"'+(val?' checked':'')+'> '+esc(FLABELS[key]||key)+'</label>'; }
+        function txt(key,val){ return '<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin:3px 0"><span>'+esc(LLABELS[key]||key)+'</span><input type="text" data-pl="'+p.id+'" data-sec="limites" data-key="'+key+'" value="'+esc(val||'')+'" style="width:170px"></label>'; }
+        var prix=Object.keys(p.prix).map(function(k){return num('prix',k,p.prix[k]);}).join('');
+        var quotas=Object.keys(p.quotas).map(function(k){return num('quotas',k,p.quotas[k]);}).join('');
+        var feats=Object.keys(p.features).map(function(k){return chk(k,p.features[k]);}).join('');
+        var lims=Object.keys(p.limites).map(function(k){return txt(k,p.limites[k]);}).join('');
+        var modif=p.override&&Object.keys(p.override).length?'<span class="ad-badge paye" style="margin-left:8px">personnalisé</span>':'';
+        return '<div class="ad-table-wrap" style="padding:14px 16px;margin-bottom:14px">'
+          +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">'+esc(p.nom)+modif+'</h3>'
+          +'<div><button class="button primary-button" data-save-pl="'+p.id+'" style="padding:5px 12px;font-size:12px">Enregistrer</button> <button class="button secondary-button" data-reset-pl="'+p.id+'" style="padding:5px 10px;font-size:12px">Défauts</button></div></div>'
+          +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px">'
+          +'<div><b style="font-size:12px;color:var(--muted)">PRIX</b>'+prix+'</div>'
+          +'<div><b style="font-size:12px;color:var(--muted)">QUOTAS</b>'+quotas+'</div>'
+          +'<div><b style="font-size:12px;color:var(--muted)">FONCTIONNALITÉS</b>'+feats+'</div>'
+          +'<div><b style="font-size:12px;color:var(--muted)">LIBELLÉS AFFICHÉS</b>'+lims+'</div>'
+          +'</div></div>';
+      }).join('');
+      box.querySelectorAll('[data-save-pl]').forEach(function(b){ b.addEventListener('click',function(){ savePlan(this.getAttribute('data-save-pl')); }); });
+      box.querySelectorAll('[data-reset-pl]').forEach(function(b){ b.addEventListener('click',function(){
+        var pid=this.getAttribute('data-reset-pl');
+        VBF.api('/api/admin/plans/'+pid,{method:'DELETE'}).then(function(){ VBF.toast('Offre réinitialisée'); renderPlans(); loadStats(); }).catch(function(e){ VBF.toast(e.message||'Erreur',true); });
+      }); });
+    }).catch(function(e){ document.getElementById('ad-plans').innerHTML='<div class="ad-empty">Erreur de chargement.</div>'; });
+  }
+
+  function savePlan(pid){
+    var payload={prix:{},quotas:{},features:{},limites:{}};
+    app.querySelectorAll('[data-pl="'+pid+'"]').forEach(function(el){
+      var sec=el.getAttribute('data-sec'), key=el.getAttribute('data-key');
+      if(sec==='features'){ payload.features[key]=el.checked; }
+      else if(sec==='limites'){ payload.limites[key]=el.value; }
+      else { payload[sec][key]=parseInt(el.value,10); }
+    });
+    VBF.api('/api/admin/plans/'+pid,{method:'PUT',body:payload})
+      .then(function(){ VBF.toast('Offre « '+pid+' » mise à jour'); renderPlans(); loadStats(); })
+      .catch(function(e){ VBF.toast((e.data&&e.data.detail)||e.message||'Erreur',true); });
+  }
+
   function renderCoupons(){
     var form='<div class="ad-toolbar" style="flex-wrap:wrap;gap:8px">'
       +'<input id="cp-code" placeholder="Code (ex: PROMO20)" style="width:150px">'
-      +'<select id="cp-type"><option value="pourcent">Pourcentage (%)</option><option value="montant">Montant (FCFA)</option></select>'
-      +'<input id="cp-val" type="number" placeholder="Valeur" style="width:100px">'
+      +'<select id="cp-type"><option value="pourcent">Pourcentage (%)</option><option value="montant">Montant (FCFA)</option><option value="essai">Essai gratuit (jours)</option></select>'
+      +'<input id="cp-val" type="number" placeholder="Valeur / jours" style="width:120px">'
+      +'<select id="cp-plan"><option value="">Offre ciblée (facultatif)</option><option value="pro">Pro</option><option value="entreprise">Entreprise</option></select>'
+      +'<select id="cp-cycle"><option value="">Tous cycles</option><option value="mensuel">Mensuel</option><option value="trimestriel">Trimestriel</option><option value="annuel">Annuel</option></select>'
       +'<input id="cp-max" type="number" placeholder="Max util. (0=∞)" style="width:120px">'
       +'<button class="button primary-button" id="cp-add">Créer coupon</button>'
-      +'</div><div id="ad-coupons"><div class="ad-empty">Chargement…</div></div>';
+      +'</div><p class="muted" style="font-size:12px;margin:-4px 0 10px">« Essai gratuit » : valeur = nombre de jours d’accès offert à l’offre ciblée (obligatoire), sans paiement.</p><div id="ad-coupons"><div class="ad-empty">Chargement…</div></div>';
     app.querySelector('#ad-body').innerHTML=form;
     document.getElementById('cp-add').addEventListener('click',function(){
       var code=document.getElementById('cp-code').value.trim();
       var type_remise=document.getElementById('cp-type').value;
       var valeur=parseInt(document.getElementById('cp-val').value,10)||0;
+      var plan_id=document.getElementById('cp-plan').value||null;
+      var cycle=document.getElementById('cp-cycle').value||null;
       var max_utilisations=parseInt(document.getElementById('cp-max').value,10)||0;
-      VBF.api('/api/admin/coupons',{method:'POST',body:JSON.stringify({code:code,type_remise:type_remise,valeur:valeur,max_utilisations:max_utilisations})})
+      VBF.api('/api/admin/coupons',{method:'POST',body:{code:code,type_remise:type_remise,valeur:valeur,plan_id:plan_id,cycle:cycle,max_utilisations:max_utilisations}})
         .then(function(){ VBF.toast('Coupon créé'); renderCoupons(); })
-        .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
+        .catch(function(e){ VBF.toast((e.data&&e.data.detail)||e.message||'Erreur',true); });
     });
     VBF.api('/api/admin/coupons').then(function(res){
       var rows=res.results||[];
@@ -252,13 +306,13 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
       if(!rows.length){ box.innerHTML='<div class="ad-empty">Aucun coupon.</div>'; return; }
       box.innerHTML='<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Code</th><th>Remise</th><th>Utilisations</th><th>Statut</th><th>Actions</th></tr></thead><tbody>'
         +rows.map(function(c){
-          var rem=c.type_remise==='pourcent'?(c.valeur+'%'):(c.valeur.toLocaleString('fr-FR')+' FCFA');
+          var rem=c.type_remise==='pourcent'?('-'+c.valeur+'%'):(c.type_remise==='essai'?('Essai '+c.valeur+' j'+(c.plan_id?' · '+esc(c.plan_id):'')):('-'+c.valeur.toLocaleString('fr-FR')+' FCFA'+(c.plan_id?' · '+esc(c.plan_id):'')));
           var st=c.actif?'<span class="ad-badge paye">Actif</span>':'<span class="ad-badge echec">Inactif</span>';
           return '<tr><td><code>'+esc(c.code)+'</code></td><td><b>'+esc(rem)+'</b></td><td>'+c.utilisations+' / '+(c.max_utilisations||'∞')+'</td><td>'+st+'</td><td><button class="button secondary-button" style="padding:4px 8px;font-size:12px" data-tog-cp="'+c.id+'" data-act="'+(c.actif?0:1)+'">'+(c.actif?'Désactiver':'Activer')+'</button> <button class="button secondary-button" style="padding:4px 8px;font-size:12px" data-del-cp="'+c.id+'">Suppr.</button></td></tr>';
         }).join('')+'</tbody></table></div>';
       box.querySelectorAll('[data-tog-cp]').forEach(function(b){
         b.addEventListener('click',function(){
-          VBF.api('/api/admin/coupons/'+this.getAttribute('data-tog-cp'),{method:'PATCH',body:JSON.stringify({actif:this.getAttribute('data-act')==='1'})})
+          VBF.api('/api/admin/coupons/'+this.getAttribute('data-tog-cp'),{method:'PATCH',body:{actif:this.getAttribute('data-act')==='1'}})
             .then(function(){ renderCoupons(); });
         });
       });
@@ -283,7 +337,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
       var uid=parseInt(document.getElementById('msg-uid').value,10)||null;
       var titre=document.getElementById('msg-titre').value.trim();
       var message=document.getElementById('msg-body').value.trim();
-      VBF.api('/api/admin/messages',{method:'POST',body:JSON.stringify({user_id:uid,titre:titre,message:message})})
+      VBF.api('/api/admin/messages',{method:'POST',body:{user_id:uid,titre:titre,message:message}})
         .then(function(r){ VBF.toast('Message envoyé ('+(r.sent||1)+' destinataire(s))'); renderMessages(); })
         .catch(function(e){ VBF.toast(e.message||'Erreur',true); });
     });
@@ -301,6 +355,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     if(ST.tab==='users') renderUsers();
     else if(ST.tab==='subs') renderSubs();
     else if(ST.tab==='pay') renderPay();
+    else if(ST.tab==='plans') renderPlans();
     else if(ST.tab==='coupons') renderCoupons();
     else if(ST.tab==='messages') renderMessages();
     else renderSupport();
@@ -310,6 +365,14 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     app.innerHTML=(ST.stats?statsBand(ST.stats):'')+tabs()+'<div id="ad-body"></div>';
     window.renderIcons(app);
     app.querySelectorAll('[data-tab]').forEach(function(b){ b.addEventListener('click',function(){ ST.tab=this.getAttribute('data-tab'); shell(); }); });
+    var expBtn=document.getElementById('ad-export-csv');
+    if(expBtn) expBtn.addEventListener('click',function(){
+      var tbl=app.querySelector('#ad-body table.ad-table');
+      if(!tbl){ VBF.toast('Aucune donnée à exporter',true); return; }
+      var headers=Array.from(tbl.querySelectorAll('thead th')).map(function(th){ return th.textContent.trim(); });
+      var rows=Array.from(tbl.querySelectorAll('tbody tr')).map(function(tr){ return Array.from(tr.querySelectorAll('td')).map(function(td){ return td.textContent.trim(); }); });
+      VBF.exportCsv('admin-'+ST.tab+'.csv',headers,rows);
+    });
     renderTab();
   }
   function loadStats(){ V.api('/api/admin/stats').then(function(s){ ST.stats=s; var band=document.querySelector('.ad-stats'); if(band){ shell(); } }).catch(function(){}); }

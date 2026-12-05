@@ -173,6 +173,19 @@ def classify_sector(objet: Optional[str], categorie: Optional[str] = None, autor
     """
     norm_title = normalize_text(objet or "")
 
+    # Les études, missions d'architecture et de conseil restent intellectuelles,
+    # même lorsque le projet concerne une construction ou l'informatique.
+    if re.search(r'\b(?:etude|etudes|cabinet d architecture|maitrise d oeuvre|consultant|audit|diagnostic|assistance technique|evaluation)\b', norm_title):
+        return next(s["name"] for s in SECTOR_CONFIG if "Audit" in s["name"])
+
+    # Priorité 0 : l'action principale prime sur les mots secondaires.
+    # Exemple : « construction d'un bâtiment pour une entreprise informatique »
+    # reste du BTP ; le bénéficiaire ne doit pas déterminer le secteur.
+    if re.search(r'\b(?:construction|reconstruction|rehabilitation|refection|renforcement|amenagement|pavage|voirie|terrassement|mur de cloture|salles? de classe|travaux de)\b', norm_title):
+        if not re.search(r'\b(?:construction|developpement|maintenance|acquisition|fourniture)\s+(?:de\s+)?(?:logiciels?|applications?|plateformes?|solutions?\s+informatiques?)\b', norm_title):
+            if not re.search(r'\b(?:forage|chateau d eau|adduction d eau|hydraulique|assainissement|latrine|caniveau|electrification|ligne electrique|solaire|photovoltaique)\b', norm_title):
+                return next(s["name"] for s in SECTOR_CONFIG if s["name"].startswith("BTP,"))
+
     # Règle 0a : Répertoires & bases de données de fournisseurs/prestataires
     if re.search(r'\b(?:base de donn[eé]es? (?:compl[eé]mentaire )?des? fournisseurs|r[eé]pertoire des? (?:fournisseurs|prestataires)|liste de (?:candidats|fournisseurs|prestataires))', norm_title):
         return "Agréments & Répertoires Fournisseurs"

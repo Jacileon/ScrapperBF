@@ -14,7 +14,7 @@ from typing import Optional
 
 from fastapi import Depends, HTTPException, Request, status
 
-from backend.config import SESSION_COOKIE
+from backend.config import ADMIN_EMAILS, SESSION_COOKIE
 from backend.db import get_db
 from backend.plans import get_quota, has_feature, plan_at_least
 from backend.security import decode_opaque_id, decode_token, hash_api_key
@@ -32,7 +32,16 @@ def _load_user_by_id(user_id: int) -> Optional[dict]:
         row = conn.execute(
             "SELECT * FROM users WHERE id = ?", (user_id,)
         ).fetchone()
-        return _row_to_user(row) if row else None
+        if not row:
+            return None
+        user = _row_to_user(row)
+        # Promotion automatique des adresses administrateurs : applique le rôle
+        # dès la requête suivante, même si la session a été ouverte avant.
+        if (user.get("email") or "").strip().lower() in ADMIN_EMAILS and user.get("role") != "admin":
+            conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
+            conn.commit()
+            user["role"] = "admin"
+        return user
     finally:
         conn.close()
 

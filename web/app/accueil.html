@@ -170,15 +170,15 @@ tailwind.config = {
         <img alt="Veille BF Logo" class="h-8 w-auto object-contain" src="/assets/logo.svg" onerror="this.onerror=null; this.src='/assets/logo.svg';"/>
         <span class="font-headline-sm text-headline-sm font-bold text-primary tracking-tight hidden sm:inline-block">Veille <span class="text-secondary">BF</span></span>
       </a>
-      <nav class="hidden lg:flex items-center gap-1 p-1 bg-surface-container-low rounded-full" data-active-classes="bg-primary-container text-on-primary font-semibold">
+    </div>
+    <div class="flex items-center gap-3">
+      <nav class="hidden lg:flex items-center gap-1 p-1 bg-surface-container-low rounded-full mr-2" data-active-classes="bg-primary-container text-on-primary font-semibold">
         <a aria-current="page" class="px-space-md py-space-xs rounded-full transition-colors bg-primary-container text-on-primary font-semibold text-xs" data-path="accueil" href="/accueil">Accueil</a>
         <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="tableau-de-bord" href="/tableau-de-bord">Tableau de bord</a>
         <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="opportunites-detail" href="/marches">Marchés</a>
         <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="radar-alertes" href="/radar">Radar</a>
         <a class="px-space-md py-space-xs font-label-md text-xs rounded-full text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="tarifs" href="/tarifs">Tarifs</a>
       </nav>
-    </div>
-    <div class="flex items-center gap-3">
       <a id="top-alert-link" aria-label="Notifications" class="hidden relative p-2.5 rounded-full bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" href="/mes-marches" title="Mes alertes et marchés suivis">
         <span class="material-symbols-outlined leading-none text-xl">notifications</span>
         <span id="top-alert-badge" class="hidden absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-secondary-container text-on-secondary font-label-sm text-[10px] font-bold">0</span>
@@ -229,7 +229,7 @@ tailwind.config = {
             <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-secondary-container"></span>
           </span>
           <span id="hero-live-badge" class="font-label-md text-label-md text-primary font-semibold tracking-tight">
-            Veille temps réel DGCMEF · Synchronisation en direct
+            Veille temps réel · Synchronisation en direct
           </span>
         </div>
 
@@ -264,11 +264,11 @@ tailwind.config = {
         <div class="flex items-center justify-center gap-6 pt-1 text-on-surface-variant font-label-sm text-label-sm">
           <span class="flex items-center gap-1.5">
             <span class="material-symbols-outlined text-primary-container text-base">verified</span>
-            Données officielles ARCOP &amp; DG-CMEF
+            Données officielles
           </span>
           <span class="flex items-center gap-1.5">
             <span class="material-symbols-outlined text-secondary text-base">lock</span>
-            URLs chiffrées &amp; espace compte dédié
+            Information certifiée &amp; espace compte dédié
           </span>
         </div>
       </div>
@@ -282,7 +282,7 @@ tailwind.config = {
               <span class="w-3 h-3 rounded-full bg-error/70"></span>
               <span class="w-3 h-3 rounded-full bg-secondary-container/70"></span>
               <span class="w-3 h-3 rounded-full bg-primary-container/70"></span>
-              <span class="ml-3 font-label-sm text-label-sm text-on-surface-variant">Aperçu en direct de la base DGCMEF</span>
+              <span class="ml-3 font-label-sm text-label-sm text-on-surface-variant">Aperçu en direct de la base officielle</span>
             </div>
             <span class="px-3 py-1 rounded-full bg-primary/10 font-label-sm text-label-sm text-primary font-semibold">Données Live API</span>
           </div>
@@ -396,7 +396,7 @@ tailwind.config = {
           </div>
           <div class="pt-4 flex items-center gap-2 text-xs text-emerald-200/90 font-medium">
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span id="banner-fresh-txt">Chargement en direct de la base DGCMEF…</span>
+            <span id="banner-fresh-txt">Chargement en direct de la base officielle…</span>
           </div>
         </div>
       </div>
@@ -406,7 +406,7 @@ tailwind.config = {
     <section class="w-full max-w-[1440px] mx-auto px-margin-mobile lg:px-margin pb-16 pt-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <!-- Stat 1 -->
-        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center justify-between border border-outline-variant/20">
           <span class="p-3 rounded-2xl bg-primary-container/10 text-primary material-symbols-outlined text-2xl mb-4">folder_special</span>
           <div>
             <div id="stat-count-markets" class="font-headline-xl text-headline-xl text-primary font-extrabold tracking-tight counter">—</div>
@@ -414,7 +414,7 @@ tailwind.config = {
           </div>
         </div>
         <!-- Stat 2 -->
-        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center justify-between border border-outline-variant/20">
           <span class="p-3 rounded-2xl bg-secondary-container/15 text-secondary material-symbols-outlined text-2xl mb-4">payments</span>
           <div>
             <div id="stat-amount-markets" class="font-headline-xl text-headline-xl text-secondary font-extrabold tracking-tight">—</div>
@@ -422,7 +422,7 @@ tailwind.config = {
           </div>
         </div>
         <!-- Stat 3 -->
-        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center justify-between border border-outline-variant/20">
           <span class="p-3 rounded-2xl bg-tertiary-container/15 text-tertiary material-symbols-outlined text-2xl mb-4">inventory_2</span>
           <div>
             <div id="stat-count-lots" class="font-headline-xl text-headline-xl text-on-surface font-extrabold tracking-tight">—</div>
@@ -430,7 +430,7 @@ tailwind.config = {
           </div>
         </div>
         <!-- Stat 4 -->
-        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-start justify-between border border-outline-variant/20">
+        <div class="p-8 rounded-3xl bg-surface-container-lowest shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center justify-between border border-outline-variant/20">
           <span class="p-3 rounded-2xl bg-primary/10 text-primary material-symbols-outlined text-2xl mb-4">apartment</span>
           <div>
             <div id="stat-count-ent" class="font-headline-xl text-headline-xl text-primary font-extrabold tracking-tight">—</div>
@@ -449,14 +449,14 @@ tailwind.config = {
             Transformez votre veille réglementaire en un puissant moteur de croissance
           </h2>
           <p class="font-body-lg text-body-lg text-on-surface-variant">
-            Des outils pensés pour les réalités du marché burkinabè : fluidité mobile, détection des risques et conformité stricte ARCOP.
+            Des outils pensés pour les réalités du marché burkinabè : fluidité mobile et détection des risques.
           </p>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
           <!-- Feature 1: Radar IA -->
           <div class="group p-8 rounded-3xl bg-surface-container-lowest/90 backdrop-blur-md shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between transform hover:-translate-y-1">
             <div class="space-y-6">
-              <div class="w-14 h-14 rounded-2xl bg-primary-container/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-primary-container/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-on-primary transition-colors">
                 <span class="material-symbols-outlined text-3xl">psychology</span>
               </div>
               <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">
@@ -476,7 +476,7 @@ tailwind.config = {
           <!-- Feature 2: WhatsApp & Instant Alerts -->
           <div class="group p-8 rounded-3xl bg-surface-container-lowest/90 backdrop-blur-md shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between transform hover:-translate-y-1">
             <div class="space-y-6">
-              <div class="w-14 h-14 rounded-2xl bg-[#25D366]/15 flex items-center justify-center text-[#25D366] group-hover:bg-[#25D366] group-hover:text-white transition-colors">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-[#25D366]/15 flex items-center justify-center text-[#25D366] group-hover:bg-[#25D366] group-hover:text-white transition-colors">
                 <svg class="w-8 h-8 fill-current" viewBox="0 0 24 24"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm0 18.15c-1.52 0-3.01-.4-4.31-1.16l-.31-.18-3.2.84.85-3.12-.2-.32a8.188 8.188 0 0 1-1.26-4.3c0-4.54 3.7-8.24 8.24-8.24 2.2 0 4.27.86 5.82 2.42a8.183 8.183 0 0 1 2.41 5.83c.01 4.54-3.69 8.24-8.25 8.24zm4.52-6.17c-.25-.12-1.47-.72-1.7-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.79.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43s-.56-1.34-.76-1.84c-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.66.31-.23.25-.88.86-.88 2.1 0 1.23.9 2.43 1.03 2.6.12.17 1.77 2.7 4.28 3.79.6.26 1.07.41 1.43.53.6.19 1.15.16 1.58.1.48-.07 1.47-.6 1.68-1.18.21-.58.21-1.07.15-1.18-.07-.12-.23-.19-.48-.31z"/></svg>
               </div>
               <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold flex items-center gap-2">
@@ -497,7 +497,7 @@ tailwind.config = {
           <!-- Feature 3: Checklist Dossier -->
           <div class="group p-8 rounded-3xl bg-surface-container-lowest/90 backdrop-blur-md shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between transform hover:-translate-y-1">
             <div class="space-y-6">
-              <div class="w-14 h-14 rounded-2xl bg-tertiary-container/15 flex items-center justify-center text-tertiary group-hover:bg-tertiary group-hover:text-on-tertiary transition-colors">
+              <div class="w-14 h-14 mx-auto rounded-2xl bg-tertiary-container/15 flex items-center justify-center text-tertiary group-hover:bg-tertiary group-hover:text-on-tertiary transition-colors">
                 <span class="material-symbols-outlined text-3xl">checklist</span>
               </div>
               <h3 class="font-headline-sm text-headline-sm text-on-surface font-bold">
@@ -531,7 +531,11 @@ tailwind.config = {
         <!-- Billing Toggle Switch -->
         <div class="inline-flex items-center gap-3 p-1.5 rounded-full bg-surface-container-high mt-4">
           <button class="px-5 py-2 rounded-full font-label-md text-label-md font-semibold bg-surface-container-lowest text-on-surface shadow-sm transition-all" id="btn-monthly" onclick="setBilling('monthly')" type="button">
-            Facturation Mensuelle
+            Mensuel
+          </button>
+          <button class="px-5 py-2 rounded-full font-label-md text-label-md font-semibold text-on-surface-variant hover:text-on-surface transition-all flex items-center gap-1.5" id="btn-quarterly" onclick="setBilling('quarterly')" type="button">
+            <span>Trimestriel</span>
+            <span class="px-2 py-0.5 rounded-full bg-secondary-container text-on-secondary font-label-sm text-[10px] uppercase font-bold">-10%</span>
           </button>
           <button class="px-5 py-2 rounded-full font-label-md text-label-md font-semibold text-on-surface-variant hover:text-on-surface transition-all flex items-center gap-1.5" id="btn-yearly" onclick="setBilling('yearly')" type="button">
             <span>Annuel</span>
@@ -593,7 +597,7 @@ tailwind.config = {
               <p class="font-body-sm text-body-sm text-on-surface-variant">Pour les entreprises actives qui soumissionnent chaque mois.</p>
             </div>
             <div class="flex items-baseline gap-1">
-              <span class="font-headline-xl text-headline-xl font-bold text-on-surface" id="price-pro">15 000</span>
+              <span class="font-headline-xl text-headline-xl font-bold text-on-surface" id="price-pro">10 000</span>
               <span class="font-label-md text-label-md text-on-surface-variant">FCFA / mois</span>
             </div>
             <ul class="space-y-3 font-body-sm text-body-sm text-on-surface pt-4">
@@ -620,7 +624,7 @@ tailwind.config = {
             </ul>
           </div>
           <div class="mt-8 pt-4">
-            <a class="w-full block py-4 text-center rounded-full bg-primary text-on-primary font-label-md text-label-md font-bold shadow-lg shadow-primary/25 hover:bg-primary-container transition-all" href="/paiement?plan=pro">
+            <a class="w-full block py-4 text-center rounded-full bg-primary text-on-primary font-label-md text-label-md font-bold shadow-lg shadow-primary/25 hover:bg-primary-container transition-all" id="cta-pro" href="/paiement?plan=pro&cycle=mensuel">
               Démarrer avec l'offre Pro
             </a>
           </div>
@@ -634,7 +638,7 @@ tailwind.config = {
               <p class="font-body-sm text-body-sm text-on-surface-variant">Pour les grands groupes, multi-filiales et bureaux d'études.</p>
             </div>
             <div class="flex items-baseline gap-1">
-              <span class="font-headline-xl text-headline-xl font-bold text-on-surface" id="price-ent">50 000</span>
+              <span class="font-headline-xl text-headline-xl font-bold text-on-surface" id="price-ent">15 000</span>
               <span class="font-label-md text-label-md text-on-surface-variant">FCFA / mois</span>
             </div>
             <ul class="space-y-3 font-body-sm text-body-sm text-on-surface-variant pt-4">
@@ -644,11 +648,11 @@ tailwind.config = {
               </li>
               <li class="flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-primary text-base">check</span>
-                <span>Accès API développeur + clés d'intégration</span>
+                <span>Radar concurrent en illimité (concurrents, mots-clés, opportunités)</span>
               </li>
               <li class="flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-primary text-base">check</span>
-                <span>Radar concurrentiel sur les attributaires locaux</span>
+                <span>Alertes illimitées e-mail &amp; WhatsApp direct</span>
               </li>
               <li class="flex items-center gap-2.5">
                 <span class="material-symbols-outlined text-primary text-base">check</span>
@@ -657,10 +661,33 @@ tailwind.config = {
             </ul>
           </div>
           <div class="mt-8 pt-4">
-            <a class="w-full block py-3.5 text-center rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors" href="/paiement?plan=entreprise">
+            <a class="w-full block py-3.5 text-center rounded-full bg-surface-container text-on-surface font-label-md text-label-md hover:bg-surface-container-high transition-colors" id="cta-ent" href="/paiement?plan=entreprise&cycle=mensuel">
               Choisir l'offre Entreprise
             </a>
           </div>
+        </div>
+      </div>
+      <div class="mt-10 text-center">
+        <button type="button" id="btn-more-benefits" class="inline-flex items-center gap-2 px-6 py-3 rounded-full border border-primary text-primary font-label-md font-bold hover:bg-primary hover:text-on-primary transition-colors" aria-expanded="false">
+          <span>Voir plus d'avantages</span><span aria-hidden="true">⌄</span>
+        </button>
+      </div>
+      <div id="all-benefits" class="hidden mt-8 p-6 lg:p-8 rounded-3xl bg-surface-container-low border border-outline-variant/30">
+        <h3 class="text-center font-headline-md font-bold text-on-surface mb-6">Tous les avantages inclus</h3>
+        <div class="overflow-x-auto"><table class="w-full min-w-[680px] text-sm text-left"><thead><tr class="border-b border-outline-variant/30"><th class="px-4 py-3">Fonctionnalité</th><th class="px-4 py-3 text-center">Découverte</th><th class="px-4 py-3 text-center text-primary">Pro Faso</th><th class="px-4 py-3 text-center">Entreprise</th></tr></thead><tbody class="text-on-surface-variant">
+          <tr><td class="px-4 py-3">Recherche des marchés publics</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓</td></tr>
+          <tr><td class="px-4 py-3">Fiches détaillées</td><td class="text-center">✓ 10/jour</td><td class="text-center text-primary">✓ Illimité</td><td class="text-center text-primary">✓ Illimité</td></tr>
+          <tr><td class="px-4 py-3">Archives PDF complètes</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓</td></tr>
+          <tr><td class="px-4 py-3">Alertes email &amp; WhatsApp</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓ Illimité</td></tr>
+          <tr><td class="px-4 py-3">Résultats, entreprises et exports</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓</td></tr>
+          <tr><td class="px-4 py-3">Radar concurrentiel</td><td class="text-center text-error">✕</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓ Illimité</td></tr>
+          <tr><td class="px-4 py-3">Comptes collaborateurs</td><td class="text-center text-error">✕</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓ Jusqu'à 5</td></tr>
+          <tr><td class="px-4 py-3">Accès API et clés</td><td class="text-center text-error">✕</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td></tr>
+        </tbody></table></div>
+        <div class="hidden grid grid-cols-1 md:grid-cols-3 gap-6 text-sm text-on-surface-variant">
+          <div><strong class="block text-on-surface mb-2">Découverte</strong><p>Recherche manuelle, bulletins du mois en cours et fiches détaillées quotidiennes.</p></div>
+          <div><strong class="block text-on-surface mb-2">Pro Faso</strong><p>Archives complètes, alertes personnalisées, résultats d'attribution, répertoire des entreprises et exports.</p></div>
+          <div><strong class="block text-on-surface mb-2">Entreprise</strong><p>Tout Pro, comptes collaborateurs, radar concurrentiel illimité, API et support prioritaire.</p></div>
         </div>
       </div>
     </section>
@@ -681,10 +708,10 @@ tailwind.config = {
               « Avant Veille BF, nous achetions 4 quotidiens différents par jour et un stagiaire passait ses matinées à éplucher les pages d'annonces. Désormais, l'alerte tombe directement sur mon WhatsApp. Nous avons remporté 2 marchés de réhabilitation d’écoles à Bobo grâce à leur détection express. »
             </p>
             <div class="flex items-center gap-4">
-              <div class="w-14 h-14 rounded-full bg-primary-container/20 text-primary flex items-center justify-center font-bold text-lg">MS</div>
+              <div class="w-14 h-14 rounded-full bg-primary-container/20 text-primary flex items-center justify-center font-bold text-lg">NR</div>
               <div>
-                <h4 class="font-headline-sm text-headline-sm text-on-surface font-bold">Mamadou Sanogo</h4>
-                <p class="font-body-sm text-body-sm text-on-surface-variant">Directeur Général, Bobo Construction Sarl</p>
+                <h4 class="font-headline-sm text-headline-sm text-on-surface font-bold">Nadembega Romaric</h4>
+                <p class="font-body-sm text-body-sm text-on-surface-variant">Directeur de Nago IT SARL</p>
               </div>
             </div>
           </div>
@@ -707,7 +734,7 @@ tailwind.config = {
 
     <!-- ACCORDION FAQ SECTION (GRILLE 2x2) -->
     <section class="w-full max-w-5xl mx-auto px-margin-mobile lg:px-margin py-20">
-      <div class="text-center mb-12 space-y-3">
+      <div class="text-left mb-10 space-y-2">
         <span class="font-label-md text-label-md text-secondary font-bold uppercase tracking-wider">Foire aux questions</span>
         <h2 class="font-headline-lg text-headline-lg text-on-surface">Vos questions fréquentes</h2>
       </div>
@@ -803,6 +830,23 @@ tailwind.config = {
           <!-- Right: Guest Quick Signup OR Signed-in Dashboard Shortcut -->
           <div class="lg:col-span-6">
             <div id="express-auth-guest" class="rounded-3xl bg-surface-container-lowest text-on-surface p-7 sm:p-8 shadow-2xl space-y-5">
+              <div class="relative overflow-hidden rounded-2xl h-64 sm:h-80">
+                <img src="https://media-s3-us-east-1.ceros.com/bdo/images/2020/08/28/1c3026b9873b9867fea004b1ac8502c7/black-female-boss-leading-corporate-meeting-talking-to-diverse-businesspeople-image.jpg?crop=5127%2C3612%2Cx143%2Cy0&fit=bounds&imageOpt=1&width=1200" alt="Une dirigeante accompagne une équipe en réunion" class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer">
+                <div class="absolute inset-0 bg-gradient-to-t from-primary/70 via-transparent to-transparent"></div>
+                <div class="absolute bottom-3 left-4 right-4 text-sm font-bold text-white">Accompagnement professionnel, de l'inscription au pilotage</div>
+              </div>
+              <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/10 via-secondary-container/20 to-tertiary-container/20 p-5">
+                <div class="absolute -right-8 -top-10 h-28 w-28 rounded-full bg-secondary-container/30 blur-xl"></div>
+                <div class="relative flex items-center gap-4">
+                  <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-lg"><span class="material-symbols-outlined text-3xl">rocket_launch</span></div>
+                  <div><div class="text-[10px] font-bold uppercase tracking-[.16em] text-primary">Accès complet en 3 étapes</div><h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Votre espace Veille-BF</h3><p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Un pilotage professionnel des marchés publics dès votre connexion Google.</p></div>
+                </div>
+                <div class="relative mt-4 grid grid-cols-3 gap-2 text-center text-[10px] font-semibold text-on-surface-variant"><div><span class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary">1</span>Connexion</div><div><span class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-on-secondary">2</span>Profil</div><div><span class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-tertiary text-on-tertiary">3</span>Pilotage</div></div>
+              </div>
+              <style>
+                #express-auth-guest > div:nth-child(3),
+                #express-auth-guest > p { display:none }
+              </style>
               <div>
                 <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Ouvrir mon espace entreprise</h3>
                 <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Démarrez en un clic avec Google ou votre adresse professionnelle.</p>
@@ -818,13 +862,18 @@ tailwind.config = {
                 <span>Continuer avec Google</span>
               </button>
 
-              <div class="flex items-center gap-3 text-xs text-on-surface-variant uppercase tracking-wider font-semibold">
+              <div class="hidden rounded-2xl bg-primary/5 border border-primary/10 p-4 text-sm text-on-surface-variant">
+                <strong class="block text-on-surface mb-1">Accès professionnel sécurisé</strong>
+                Votre compte Google sécurise votre espace. Vous pourrez ensuite compléter votre entreprise et vos secteurs ciblés.
+              </div>
+
+              <div class="hidden flex items-center gap-3 text-xs text-on-surface-variant uppercase tracking-wider font-semibold">
                 <span class="flex-1 h-px bg-outline-variant/30"></span>
                 <span>ou par email</span>
                 <span class="flex-1 h-px bg-outline-variant/30"></span>
               </div>
 
-              <form data-auth="register" class="space-y-3" novalidate>
+              <form data-auth="register" class="hidden space-y-3" novalidate>
                 <div class="alert error text-xs text-error bg-error-container/60 p-2.5 rounded-xl font-medium" data-error hidden></div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -959,27 +1008,55 @@ tailwind.config = {
 <script src="/assets/auth.js?v=20261202"></script>
 <script>
   function setBilling(cycle) {
-    const btnMonthly = document.getElementById('btn-monthly');
-    const btnYearly = document.getElementById('btn-yearly');
+    const buttons = {
+      monthly: document.getElementById('btn-monthly'),
+      quarterly: document.getElementById('btn-quarterly'),
+      yearly: document.getElementById('btn-yearly')
+    };
+    Object.keys(buttons).forEach(function (key) {
+      const btn = buttons[key];
+      if (!btn) return;
+      const active = key === cycle;
+      btn.classList.toggle('bg-surface-container-lowest', active);
+      btn.classList.toggle('text-on-surface', active);
+      btn.classList.toggle('shadow-sm', active);
+      btn.classList.toggle('text-on-surface-variant', !active);
+    });
+
     const pricePro = document.getElementById('price-pro');
     const priceEnt = document.getElementById('price-ent');
+    const config = {
+      monthly: { pro: '10 000', ent: '15 000', api: 'mensuel' },
+      quarterly: { pro: '9 000', ent: '13 500', api: 'trimestriel' },
+      yearly: { pro: '8 000', ent: '12 000', api: 'annuel' }
+    }[cycle] || { pro: '10 000', ent: '15 000', api: 'mensuel' };
 
-    if (cycle === 'yearly') {
-      btnYearly.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-      btnYearly.classList.remove('text-on-surface-variant');
-      btnMonthly.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-      btnMonthly.classList.add('text-on-surface-variant');
-      if (pricePro) pricePro.innerText = '12 500';
-      if (priceEnt) priceEnt.innerText = '41 600';
-    } else {
-      btnMonthly.classList.add('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-      btnMonthly.classList.remove('text-on-surface-variant');
-      btnYearly.classList.remove('bg-surface-container-lowest', 'text-on-surface', 'shadow-sm');
-      btnYearly.classList.add('text-on-surface-variant');
-      if (pricePro) pricePro.innerText = '15 000';
-      if (priceEnt) priceEnt.innerText = '50 000';
-    }
+    if (pricePro) pricePro.innerText = config.pro;
+    if (priceEnt) priceEnt.innerText = config.ent;
+
+    const ctaPro = document.getElementById('cta-pro');
+    const ctaEnt = document.getElementById('cta-ent');
+    if (ctaPro) ctaPro.href = '/paiement?plan=pro&cycle=' + config.api;
+    if (ctaEnt) ctaEnt.href = '/paiement?plan=entreprise&cycle=' + config.api;
   }
+
+  (function () {
+    var btn = document.getElementById('btn-more-benefits');
+    var panel = document.getElementById('all-benefits');
+    if (!btn || !panel) return;
+    btn.addEventListener('click', function () {
+      var open = panel.classList.toggle('hidden') === false;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.querySelector('span').textContent = open ? 'Masquer les avantages' : 'Voir plus d’avantages';
+    });
+  })();
+
+  (function () {
+    var steps = document.querySelectorAll('#signup-express strong');
+    steps.forEach(function (el) {
+      if (el.textContent.indexOf('Google') >= 0) el.textContent = 'Connexion Google sécurisée';
+    });
+  })();
 
   function toggleFaq(index) {
     const ans = document.getElementById(`faq-ans-${index}`);
@@ -1156,8 +1233,8 @@ tailwind.config = {
         countUp(document.getElementById('stat-count-markets'), rAnn);
         countUp(document.getElementById('stat-count-lots'), rLots);
         countUp(document.getElementById('stat-count-ent'), rEnt);
-        if (s.budget_formate) setTxt('stat-amount-markets', s.budget_formate);
-        setTxt('hero-live-badge', `${nAnn} avis publiés · ${nLots} lots extraits · ${nBul} bulletins DGCMEF en direct`);
+        if (s.budget_formate) setTxt('stat-amount-markets', String(s.budget_formate).replace(/\s*FCFA/gi, ' F'));
+        setTxt('hero-live-badge', `${nAnn} avis publiés · ${nLots} lots extraits · ${nBul} bulletins officiels en direct`);
         setTxt('banner-fresh-txt', `Base en direct : ${nAnn} avis officiels · ${nLots} lots · ${nEnt} entreprises suivies`);
 
         const f = s.featured;
@@ -1173,7 +1250,7 @@ tailwind.config = {
             [
               f.secteur ? ('Secteur : ' + f.secteur) : null,
               f.date_limite ? ('Clôture : ' + f.date_limite) : null,
-              'Source officielle DGCMEF'
+              'Source officielle'
             ].filter(Boolean).forEach(txt => {
               const sp = document.createElement('span');
               sp.className = 'px-3 py-1 rounded-full bg-surface-container text-on-surface font-label-sm text-label-sm';

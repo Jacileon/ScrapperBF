@@ -24,8 +24,8 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, field_validator
 
-from backend.config import (COOKIE_SAMESITE, COOKIE_SECURE, JWT_TTL_SECONDS,
-                            SESSION_COOKIE, SUPABASE_ANON_KEY,
+from backend.config import (ADMIN_EMAILS, COOKIE_SAMESITE, COOKIE_SECURE,
+                            JWT_TTL_SECONDS, SESSION_COOKIE, SUPABASE_ANON_KEY,
                             SUPABASE_JWT_SECRET, SUPABASE_URL)
 from backend.db import IS_POSTGRES, get_db
 from backend.deps import require_user
@@ -289,6 +289,11 @@ def auth_supabase(body: SupabaseAuthIn, response: Response):
                 "VALUES (?, 'gratuit', 'active', 'mensuel')",
                 (user_id,),
             )
+            conn.commit()
+
+        # Promotion automatique des adresses administrateurs (ex. propriétaire).
+        if email in ADMIN_EMAILS:
+            conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user_id,))
             conn.commit()
 
         row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
