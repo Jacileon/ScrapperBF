@@ -450,6 +450,50 @@ def admin_delete_coupon(coupon_id: int, admin: dict = Depends(require_admin)):
         conn.close()
 
 
+# ── Journal anti-extraction (activité suspecte par compte) ────────────────────
+@router.get("/securite")
+def admin_securite(limit: int = 100, admin: dict = Depends(require_admin)):
+    """
+    Journal des comptes ayant déclenché une sur-sollicitation ou une aspiration
+    des données (rate-limit par compte dépassé). Alimenté par security_mw.
+    """
+    from backend.security_mw import ensure_scraping_table
+
+    limit = max(1, min(int(limit or 100), 500))
+    conn = get_db()
+    try:
+        ensure_scraping_table(conn)  # tolère l'absence d'incident (table vide)
+        rows = conn.execute(
+            f"""SELECT s.id, s.user_id, s.user_email, s.ip, s.categorie, s.chemin,
+                       s.methode, s.compteur, s.fenetre_sec, s.seuil, s.cree_le,
+                       u.email AS compte_email, u.plan_id, u.role
+                FROM scraping_log s LEFT JOIN users u ON u.id = s.user_id
+                ORDER BY s.id DESC LIMIT {limit}"""
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            sid = d.pop("id", None)
+            d["tok"] = encode_opaque_id("sec", sid, owner_id=admin["id"]) if sid is not None else None
+            out.append(d)
+
+        since_sql = "now() - interval '24 hours'" if IS_POSTGRES else "datetime('now','-1 day')"
+        try:
+            top = [dict(t) for t in conn.execute(
+                f"""SELECT user_id, user_email, categorie, COUNT(*) AS n,
+                           MAX(cree_le) AS dernier
+                    FROM scraping_log WHERE cree_le >= {since_sql}
+                    GROUP BY user_id, user_email, categorie
+                    ORDER BY n DESC LIMIT 20"""
+            ).fetchall()]
+        except Exception:
+            conn.rollback()
+            top = []
+        return {"results": out, "total": len(out), "top": top}
+    finally:
+        conn.close()
+
+
 # ── Messagerie Admin -> Clients ───────────────────────────────────────────────
 class AdminMessageIn(BaseModel):
     user_id: Optional[int] = None  # None = broadcast à tous les utilisateurs

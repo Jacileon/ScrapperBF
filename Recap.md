@@ -377,3 +377,13 @@
 - **Secteurs métier** : reclassification des catégories génériques à partir de l’objet du marché afin d’orienter les annonces vers Informatique, Santé, Eau, BTP, etc., tout en conservant la famille administrative séparément.
 - **Audit** : constat que `Audit` ne provient pas d’une catégorie administrative source ; il était inféré par le moteur de secteurs à partir du texte des objets. À renommer en `Études & Conseil` ou à retirer lors de la prochaine normalisation métier.
 - **Vérifications** : compilation Python réussie pour `backend/routes_data.py` et `export_db_to_front.py`, et `git diff --check` sans erreur.
+
+## 2026-12-05 — Durcissement anti-extraction (rate-limit par compte + journal admin)
+- **Demande** : Protéger les ~9 300 marchés contre l'aspiration par un abonné malveillant (bloc 4/5 de la feuille de route sécurité).
+- **Actions** :
+  - `backend/security_mw.py` : Ajout de seuils de rate-limit **par compte authentifié** (cookie de session, Bearer ou clé d'API — décodage du jeton signé, sans requête base) en plus des seuils par IP existants, sur les endpoints de données en masse. Trois catégories, fenêtres glissantes de 60 s, ajustables par variables d'environnement : `bulk` (`/api/data/bootstrap`, `/api/data/resultats-live`, `/api/export/csv`) = 40/min (`VBF_RL_BULK`), `fiche` (`/api/markets/*`, `/api/data/entreprise`, `/api/data/resultat`) = 200/min (`VBF_RL_FICHE`), `search` (`/api/markets`, `/api/resultats`, `/api/entreprises`, `/api/authorities`) = 150/min (`VBF_RL_SEARCH`). Dépassement → `429`.
+  - **Détection d'aspiration** : fenêtre longue (600 req / 300 s, tous endpoints data confondus, via `VBF_RL_ASPIRATION`/`VBF_RL_ASPIRATION_WINDOW`) → `429` + enregistrement d'un incident. Les seuils IP existants (15/60s auth, 20/60s support, 300/60s global) sont inchangés.
+  - **Journal persistant** : nouvelle table `scraping_log` (créée paresseusement sur SQLite comme sur Postgres via `ensure_scraping_table`, et déclarée dans `backend/schema_postgres.sql` + index). Enregistrement anti-spam (1 incident / compte / type toutes les 120 s) du compte (user_id/email), de l'IP, de la catégorie, de l'endpoint, du seuil et de la fenêtre. Écriture tolérante aux pannes (ne casse jamais la requête).
+  - `backend/routes_admin.py` : Endpoint admin `GET /api/admin/securite` (via `require_admin`, jetons opaques `sec_…`) listant les incidents récents + agrégat 24 h des comptes les plus actifs.
+  - `web/app/admin.html` : Nouvel onglet **Sécurité** (table des activités suspectes : date, compte + offre, type, endpoint, seuil, fenêtre, IP).
+  - Vérifications : `py_compile` (security_mw, routes_admin, db) **OK** ; `node --check` du JS inline d'admin.html **OK** ; import des modules + smoke-test des classifieurs **OK**.

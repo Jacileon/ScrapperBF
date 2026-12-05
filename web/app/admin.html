@@ -114,7 +114,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
   function chip(ic,txt){ return '<span class="ad-chip"><i data-icon="'+ic+'" data-size="13"></i> '+esc(txt)+'</span>'; }
 
   function tabs(){
-    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['plans','Offres','layout-dashboard'],['coupons','Coupons','tag'],['messages','Messages','mail'],['support','Support','message-circle']];
+    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['plans','Offres','layout-dashboard'],['coupons','Coupons','tag'],['messages','Messages','mail'],['support','Support','message-circle'],['securite','Sécurité','shield-alert']];
     return '<div class="ad-tabs">'+t.map(function(x){ return '<button class="ad-tab'+(ST.tab===x[0]?' active':'')+'" data-tab="'+x[0]+'"><i data-icon="'+x[2]+'" data-size="14"></i> '+x[1]+'</button>'; }).join('')+'<button class="button secondary-button" id="ad-export-csv" style="margin-left:auto;padding:6px 11px;font-size:12px;align-self:center"><i data-icon="download" data-size="13"></i> Exporter CSV</button></div>';
   }
 
@@ -351,6 +351,24 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     });
   }
 
+  // ---- Sécurité (anti-extraction) ----
+  function renderSecurite(){
+    app.querySelector('#ad-body').innerHTML='<p class="muted" style="margin:0 0 12px;font-size:13px">Comptes ayant déclenché une sur-sollicitation ou une aspiration des données (rate-limit par compte dépassé).</p>'
+      +'<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Date</th><th>Compte</th><th>Type</th><th>Endpoint</th><th>Seuil</th><th>Fenêtre</th><th>IP</th></tr></thead><tbody id="ad-rows"><tr><td colspan="7" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
+    V.api('/api/admin/securite').then(function(d){
+      var rows=d.results||[], body=document.getElementById('ad-rows');
+      if(!rows.length){ body.innerHTML='<tr><td colspan="7" class="ad-empty">Aucune activité suspecte détectée.</td></tr>'; return; }
+      body.innerHTML=rows.map(function(r){
+        var compte=esc(r.compte_email||r.user_email||(r.user_id?('#'+r.user_id):'clé API'));
+        var plan=r.plan_id?' '+planBadge(r.plan_id):'';
+        var col=r.categorie==='aspiration'?'#c0392b':'#b8860b';
+        var typ='<b style="color:'+col+'">'+esc(r.categorie||'—')+'</b>';
+        return '<tr><td>'+fdate(r.cree_le)+'</td><td>'+compte+plan+'</td><td>'+typ+'</td><td><code>'+esc(r.chemin||'—')+'</code></td><td>'+esc(r.seuil!=null?r.seuil:'—')+'</td><td>'+esc(r.fenetre_sec!=null?(r.fenetre_sec+'s'):'—')+'</td><td><code>'+esc(r.ip||'—')+'</code></td></tr>';
+      }).join('');
+      window.renderIcons(body);
+    }).catch(err);
+  }
+
   function renderTab(){
     if(ST.tab==='users') renderUsers();
     else if(ST.tab==='subs') renderSubs();
@@ -358,6 +376,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     else if(ST.tab==='plans') renderPlans();
     else if(ST.tab==='coupons') renderCoupons();
     else if(ST.tab==='messages') renderMessages();
+    else if(ST.tab==='securite') renderSecurite();
     else renderSupport();
   }
 
