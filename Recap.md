@@ -387,3 +387,16 @@
   - `backend/routes_admin.py` : Endpoint admin `GET /api/admin/securite` (via `require_admin`, jetons opaques `sec_…`) listant les incidents récents + agrégat 24 h des comptes les plus actifs.
   - `web/app/admin.html` : Nouvel onglet **Sécurité** (table des activités suspectes : date, compte + offre, type, endpoint, seuil, fenêtre, IP).
   - Vérifications : `py_compile` (security_mw, routes_admin, db) **OK** ; `node --check` du JS inline d'admin.html **OK** ; import des modules + smoke-test des classifieurs **OK**.
+
+## 2026-12-05 — SEO classique + SEO pour IA (Bloc 5)
+- **Demande** : Mettre en place le SEO (moteurs + IA) du SaaS Veille BF, sans exposer de donnees privees ni fuiter la stack.
+- **Actions** :
+  - `backend/main.py` : 3 nouvelles routes publiques servies avant le catch-all `/{slug}` :
+    - `/robots.txt` (text/plain) : `Allow` sur accueil/offres/tarifs, `Disallow` sur toutes les routes de `PROTECTED_ROUTES`, les pages auth, le slug admin furtif, `/api/`, `/assets/data` et `/bulletins_pdf/` ; ligne `Sitemap:` incluse.
+    - `/sitemap.xml` (application/xml) : pages publiques canoniques uniquement (`/` et `/tarifs`), `lastmod` du jour.
+    - `/llms.txt` (text/plain) : description du service pour les IA (couverture des sources officielles, offres, mention explicite que les donnees detaillees sont reservees aux comptes connectes).
+    - Helper `_public_base()` : origine derivee du header `Host` + `x-forwarded-proto` (fonctionne en local, sur Vercel et sur un domaine custom, sans URL codee en dur).
+  - `web/app/accueil.html` : canonical `/`, `robots index,follow`, Open Graph + Twitter Card, JSON-LD `@graph` (Organization + WebSite + Service, areaServed Burkina Faso).
+  - `web/app/pricing.html` : ajout meta description (absente), canonical `/tarifs`, Open Graph + Twitter Card, JSON-LD `WebPage` + `Service`.
+- **Securite** : aucune page gatee rendue indexable ; les routes privees renvoient toujours 302 -> /connexion et sont en `Disallow`. Le middleware conserve `X-Robots-Tag: noindex` sur `/api/` et les pages auth. canonical/og:url relatifs (pas de domaine en dur) => pas de fuite ni de mauvais domaine.
+- **Verifs** : `py_compile backend/main.py` OK ; `FastAPI TestClient` : `/`, `/tarifs`, `/offres`, `/robots.txt`, `/sitemap.xml`, `/llms.txt` = 200 (bons content-types) ; `/tableau-de-bord` = 302 -> /connexion ; JSON-LD des 2 pages valides (`json.loads`).
