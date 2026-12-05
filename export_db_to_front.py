@@ -148,9 +148,18 @@ def detect_sector(category: str, title: str) -> str:
         return "Prestations intellectuelles"
     return "Marché public"
 
+def _row_get(row, key):
+    """Lecture tolerante d'une colonne eventuellement absente (ex: colonnes
+    canoniques *_iso sur une base non encore normalisee, ou Postgres)."""
+    try:
+        return row[key]
+    except (IndexError, KeyError):
+        return None
+
+
 def format_amount(amount):
     if not amount:
-        return "—"
+        return "N.C."
     if amount >= 1_000_000_000:
         return f"{round(amount / 1_000_000_000, 2)} Md FCFA".replace(".", ",")
     if amount >= 1_000_000:
@@ -229,8 +238,10 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         if "sécurité" in sector.lower() and any(w in obj_lower for w in ["barrage", "eau", "forage", "hydraulique"]):
             sector = "Eau, Forages & Assainissement"
         
-        deadline_iso = parse_date_to_iso(r["date_limite_depot"])
-        pub_iso = parse_date_to_iso(r["date_parution"])
+        # Prefere la colonne canonique ISO (scripts/tools/normalize_dates_prix.py)
+        # si elle existe ; sinon recalcule a la volee.
+        deadline_iso = _row_get(r, "date_limite_depot_iso") or parse_date_to_iso(r["date_limite_depot"])
+        pub_iso = _row_get(r, "date_parution_iso") or parse_date_to_iso(r["date_parution"])
         time_display, time_iso = normalize_time(r["heure_limite_depot"])
         deadline_full = f"{deadline_iso}T{time_iso}" if deadline_iso else None
 
@@ -668,9 +679,9 @@ def export_data():
 window.DATA = {json.dumps(data_export, ensure_ascii=False, separators=(",", ":"))};
 
 window.fmtAmount = function(n) {{
-  if (n == null || n === '') return '—';
+  if (n == null || n === '') return 'N.C.';
   n = Number(n);
-  if (isNaN(n) || n === 0) return '—';
+  if (isNaN(n) || n === 0) return 'N.C.';
   if (n >= 1e9) return (n / 1e9).toLocaleString('fr-FR', {{ maximumFractionDigits: 2 }}) + ' Md FCFA';
   if (n >= 1e6) return (n / 1e6).toLocaleString('fr-FR', {{ maximumFractionDigits: 1 }}) + ' M FCFA';
   return n.toLocaleString('fr-FR') + ' FCFA';
