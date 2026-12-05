@@ -124,17 +124,25 @@ def write(data):
     )
 
 
-def build_front_payload(db_path: Path = DB) -> dict:
-    if not db_path.exists():
-        return {"resultats": [], "entreprises": [], "stats": {}, "ready": False}
-
-    con = sqlite3.connect(db_path, timeout=10)
-    con.execute("PRAGMA journal_mode=WAL")
+def build_front_payload(db_path: Path = DB, con=None) -> dict:
+    own_con = con is None
+    if own_con:
+        if not db_path.exists():
+            return {"resultats": [], "entreprises": [], "stats": {}, "ready": False}
+        con = sqlite3.connect(db_path, timeout=10)
+        con.execute("PRAGMA journal_mode=WAL")
     cur = con.cursor()
-    tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if own_con:
+        tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    else:
+        # Postgres (base live) : pas de sqlite_master ni de PRAGMA.
+        tables = {r[0] for r in cur.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
+        ).fetchall()}
     need = {"resultats_marches", "resultats_lots", "resultats_soumissionnaires"}
     if not need.issubset(tables):
-        con.close()
+        if own_con:
+            con.close()
         return {"resultats": [], "entreprises": [], "stats": {}, "ready": False}
 
     # Pré-charger budgets prévisionnels des annonces liées pour enrichir les résultats
@@ -361,7 +369,8 @@ def build_front_payload(db_path: Path = DB) -> dict:
     }
 
     payload = {"resultats": resultats, "entreprises": entreprises, "stats": stats, "ready": True}
-    con.close()
+    if own_con:
+        con.close()
     return payload
 
 

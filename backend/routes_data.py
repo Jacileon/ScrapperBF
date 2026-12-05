@@ -116,7 +116,11 @@ def _build_bootstrap_bytes():
         cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
         jb = _BOOTSTRAP_CACHE["json_bytes"]
         if jb is None or cur_mtime != _BOOTSTRAP_CACHE["mtime"] or (now - _BOOTSTRAP_CACHE["ts"]) >= _BOOTSTRAP_TTL:
-            payload = build_bootstrap_payload(DB_PATH)
+            conn = get_db()
+            try:
+                payload = build_bootstrap_payload(db_path=DB_PATH, conn=conn)
+            finally:
+                conn.close()
             jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             _BOOTSTRAP_CACHE["json_bytes"] = jb
             _BOOTSTRAP_CACHE["mtime"] = cur_mtime
@@ -343,7 +347,11 @@ def _refresh_live_cache_bg():
     try:
         with _ensure_live_lock():
             cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
-            payload = build_front_payload(DB_PATH)
+            conn = get_db()
+            try:
+                payload = build_front_payload(db_path=DB_PATH, con=conn)
+            finally:
+                conn.close()
             _LIVE_RESULTATS_CACHE["json_bytes"] = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime
             _LIVE_RESULTATS_CACHE["ts"] = time.time()
@@ -389,7 +397,11 @@ def get_resultats_live(user: dict = Depends(require_user)):
         with _ensure_live_lock():
             jb = _LIVE_RESULTATS_CACHE["json_bytes"]
             if jb is None:
-                payload = build_front_payload(DB_PATH)
+                conn = get_db()
+                try:
+                    payload = build_front_payload(db_path=DB_PATH, con=conn)
+                finally:
+                    conn.close()
                 jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
                 _LIVE_RESULTATS_CACHE["json_bytes"] = jb
                 _LIVE_RESULTATS_CACHE["mtime"] = cur_mtime

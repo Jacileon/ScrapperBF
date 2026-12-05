@@ -167,13 +167,18 @@ def _tok(kind: str, val: str | None) -> str | None:
         return None
 
 
-def build_bootstrap_payload(db_path: Path = DB_PATH) -> dict:
-    """Construit dynamiquement le payload complet (marchés, communiqués, stats, autorités) depuis la base."""
-    if not db_path.exists():
-        return {"markets": [], "communiques": [], "authorities": [], "bulletins": [], "stats": {}, "sectors": [], "ready": False}
+def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
+    """Construit dynamiquement le payload complet (marchés, communiqués, stats, autorités) depuis la base.
 
-    conn = sqlite3.connect(db_path, timeout=15)
-    conn.row_factory = sqlite3.Row
+    - En production (Vercel/Postgres) : passer une connexion live `conn` (backend.db.get_db()).
+    - En mode hors-ligne/dev : ouvre le fichier SQLite `db_path`.
+    """
+    own_conn = conn is None
+    if own_conn:
+        if not db_path.exists():
+            return {"markets": [], "communiques": [], "authorities": [], "bulletins": [], "stats": {}, "sectors": [], "ready": False}
+        conn = sqlite3.connect(db_path, timeout=15)
+        conn.row_factory = sqlite3.Row
     c = conn.cursor()
 
     # 1. Charger tous les lots par annonce_id
@@ -194,7 +199,7 @@ def build_bootstrap_payload(db_path: Path = DB_PATH) -> dict:
         })
 
     # 2. Charger toutes les annonces
-    c.execute("SELECT * FROM annonces_avis ORDER BY rowid ASC")
+    c.execute("SELECT * FROM annonces_avis ORDER BY id ASC")
     rows = c.fetchall()
     
     total_annonces = len(rows)
@@ -420,11 +425,26 @@ def build_bootstrap_payload(db_path: Path = DB_PATH) -> dict:
                 "date": pub_iso,
                 "date_raw": r["date_parution"] or window_date_fallback(pub_iso),
                 "avis": 0,
+                "resultats": 0,
                 "budget_fcfa": 0
             }
         bulletins_dict[b_key]["avis"] += 1
         if amount:
             bulletins_dict[b_key]["budget_fcfa"] += amount
+
+    # 2b. Compter les résultats par bulletin
+    try:
+        for res_b, res_cnt in conn.execute("SELECT bulletin, COUNT(*) FROM resultats_marches GROUP BY bulletin").fetchall():
+            if not res_b:
+                continue
+            m_num = re.search(r'(\d+)', str(res_b))
+            if not m_num:
+                continue
+            b_k = f"Quotidien N°{m_num.group(1)}" + (" (bis)" if "bis" in str(res_b).lower() else "")
+            if b_k in bulletins_dict:
+                bulletins_dict[b_k]["resultats"] += res_cnt
+    except Exception as e:
+        print(f"Erreur comptage resultats par bulletin : {e}")
 
     # 3. Charger tous les communiqués
     try:
@@ -532,7 +552,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH) -> dict:
                 "texte": texte_full[:2500] if texte_full else None,
             })
 
-    conn.close()
+    if own_conn:
+        conn.close()
 
     def window_date_fallback(iso):
         if not iso: return "Novembre 2026"
