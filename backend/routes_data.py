@@ -19,8 +19,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from backend.db import get_db
-from backend.deps import (consume_quota, get_current_user_optional,
+from backend.deps import (consume_quota, get_current_user_optional, plan_of,
                           require_feature, require_user, resolve_opaque_str)
+from backend.plans import FEAT_ARCHIVES_PDF, has_feature
 from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api", tags=["data"])
@@ -207,6 +208,182 @@ def get_market(market_ref: str, user: dict = Depends(require_user)):
     market_data["lots"] = [dict(r) for r in c.fetchall()]
     conn.close()
     return market_data
+
+
+# Libellés lisibles pour la reconstitution du texte source à partir de json_brut.
+_SOURCE_FIELD_LABELS = [
+    ("objet_marche", "Objet du marché"),
+    ("autorite_contractante", "Autorité contractante"),
+    ("ministere_tutelle", "Ministère de tutelle"),
+    ("reference_dossier", "Référence du dossier"),
+    ("type_procedure", "Type de procédure"),
+    ("categorie_marche", "Catégorie"),
+    ("allotissement_type", "Allotissement"),
+    ("nombre_lots", "Nombre de lots"),
+    ("budget_previsionnel_fcfa", "Budget prévisionnel (FCFA)"),
+    ("garantie_soumission_fcfa", "Garantie de soumission (FCFA)"),
+    ("cout_acquisition_dossier_fcfa", "Coût d'acquisition du dossier (FCFA)"),
+    ("source_financement", "Source de financement"),
+    ("exercice_budgetaire", "Exercice budgétaire"),
+    ("date_limite_depot", "Date limite de dépôt"),
+    ("heure_limite_depot", "Heure limite de dépôt"),
+    ("delai_execution_jours", "Délai d'exécution (jours)"),
+    ("delai_validite_offres_jours", "Validité des offres (jours)"),
+    ("lieu_depot_offres", "Lieu de dépôt des offres"),
+    ("date_heure_ouverture_plis", "Ouverture des plis"),
+    ("lieu_ouverture_plis", "Lieu d'ouverture des plis"),
+    ("marche_reserve", "Marché réservé"),
+    ("qualifications_ou_agrement", "Qualifications / agréments exigés"),
+    ("contacts_renseignements", "Contacts & renseignements"),
+    ("signataire_nom_fonction", "Signataire"),
+    ("remarque", "Remarque"),
+]
+
+
+def _is_empty_source_val(v) -> bool:
+    return v is None or str(v).strip().lower() in ("", "null", "none", "0", "n/a")
+
+
+def _normalize_ref(ref: str) -> str:
+    """Normalise une référence de marché pour le rapprochement avec les communiqués."""
+    import re
+    return re.sub(r"[^A-Z0-9]", "", (ref or "").upper())
+
+
+@router.get("/markets/{market_ref}/source")
+def get_market_source(market_ref: str, user: dict = Depends(require_user)):
+    """
+    Texte source documentaire de l'avis (BLOC 2 + 3).
+
+    - Connexion obligatoire.
+    - Offres Pro et Entreprise : accès complet (détail de l'extraction, PDF officiel,
+      communiqués liés au texte intégral).
+    - Offre Gratuit : réponse HTTP 200 avec un message « Document en cours de
+      numérisation » plutôt qu'une erreur brute, pour un gating propre côté front.
+    """
+    import json
+
+    market_id = resolve_opaque_str(market_ref, "mkt", "Marché non trouvé")
+    conn = get_db()
+    c = conn.cursor()
+    row = c.execute("SELECT * FROM annonces_avis WHERE id = ?", (market_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Marché non trouvé")
+    data = dict(row)
+
+    # BLOC 3 — gating : le texte source / PDF officiel est réservé aux offres Pro+.
+    if not has_feature(plan_of(user), FEAT_ARCHIVES_PDF):
+        conn.close()
+        return {
+            "tok": market_ref,
+            "available": False,
+            "gated": True,
+            "feature": FEAT_ARCHIVES_PDF,
+            "plan_actuel": plan_of(user),
+            "plan_requis": "pro",
+            "message": (
+                "Document en cours de numérisation. La consultation et le "
+                "téléchargement du texte source intégral de l'avis (et du PDF "
+                "officiel) sont inclus dans les offres Pro et Entreprise."
+            ),
+        }
+
+    # BLOC 2 — reconstitution lisible du texte source à partir des champs extraits.
+    sections = []
+    raw = None
+    if data.get("json_brut"):
+        try:
+            raw = json.loads(data["json_brut"])
+        except Exception:
+            raw = None
+    source_map = raw if isinstance(raw, dict) else data
+
+    extraction_lines = []
+    for key, label in _SOURCE_FIELD_LABELS:
+        val = source_map.get(key)
+        if not _is_empty_source_val(val):
+            extraction_lines.append(f"{label} : {val}")
+    if extraction_lines:
+        sections.append({
+            "titre": "Détail de l'extraction structurée",
+            "origine": "Champs extraits automatiquement de l'avis publié au Quotidien DGCMEF.",
+            "texte": "\n".join(extraction_lines),
+        })
+
+    # Communiqués liés (texte intégral verbatim) rapprochés par référence.
+    communiques = []
+    try:
+        has_comm = c.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='communiques'"
+        ).fetchone()
+    except Exception:
+        has_comm = True  # Postgres : la table existe
+    if has_comm:
+        ref_norm = _normalize_ref(data.get("reference_dossier") or "")
+        if len(ref_norm) >= 6:
+            try:
+                rows = c.execute(
+                    """SELECT id, type_communique, autorite_emetteur, date_parution,
+                              page, texte_integral, reference_marche_lie, reference_normalisee
+                       FROM communiques
+                       WHERE texte_integral IS NOT NULL"""
+                ).fetchall()
+            except Exception:
+                rows = []
+            for rc in rows:
+                rc = dict(rc)
+                cand = _normalize_ref(
+                    (rc.get("reference_normalisee") or "") + (rc.get("reference_marche_lie") or "")
+                )
+                if ref_norm and (ref_norm in cand or cand[:14] and cand[:14] in ref_norm):
+                    communiques.append({
+                        "tok": encode_opaque_id("com", str(rc["id"])),
+                        "type": rc.get("type_communique") or "Communiqué",
+                        "autorite": rc.get("autorite_emetteur"),
+                        "date_parution": rc.get("date_parution"),
+                        "page": rc.get("page"),
+                        "texte": (rc.get("texte_integral") or "").strip(),
+                    })
+
+    conn.close()
+
+    source_file = data.get("source_file")
+    pdf_url = None
+    if source_file and str(source_file).strip():
+        from urllib.parse import quote
+        pdf_url = "/bulletins_pdf/" + quote(str(source_file).strip())
+
+    # Texte intégral de l'avis si la colonne annonces_avis.texte_integral est présente
+    # (migration menée par la session « données »). Exposé sous `markdown` pour rester
+    # compatible avec l'endpoint /source simple de cette branche.
+    markdown = ""
+    if "texte_integral" in data and not _is_empty_source_val(data.get("texte_integral")):
+        markdown = str(data["texte_integral"]).strip()
+
+    return {
+        "tok": market_ref,
+        "id": market_id,
+        "title": data.get("objet_marche") or "Avis de marché public",
+        "markdown": markdown,
+        "available": True,
+        "gated": False,
+        "document": {
+            "bulletin": data.get("numero_bulletin"),
+            "pages": data.get("pages"),
+            "date_parution": data.get("date_parution"),
+            "source_file": source_file,
+        },
+        "pdf_url": pdf_url,
+        "fields": {
+            "qualifications": None if _is_empty_source_val(data.get("qualifications_ou_agrement"))
+                              else data.get("qualifications_ou_agrement"),
+            "garantie_fcfa": None if _is_empty_source_val(data.get("garantie_soumission_fcfa"))
+                             else data.get("garantie_soumission_fcfa"),
+        },
+        "sections": sections,
+        "communiques": communiques,
+    }
 
 
 @router.get("/markets/{market_ref}/similar-open")
