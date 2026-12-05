@@ -82,7 +82,7 @@ def secteur_page(slug: str, request: Request):
                                       "<p><a href=/marches>Voir tous les marchés</a></p>"), status_code=404)
         rows = conn.execute(
             """SELECT id, objet_marche, autorite_contractante, date_limite_depot, budget_previsionnel_fcfa
-               FROM annonces_avis WHERE secteur_activite = ? ORDER BY rowid DESC LIMIT 50""", (match,),
+               FROM annonces_avis WHERE secteur_activite = ? ORDER BY id DESC LIMIT 50""", (match,),
         ).fetchall()
     finally:
         conn.close()
@@ -160,7 +160,7 @@ async def whatsapp_incoming(request: Request):
             """SELECT objet_marche, autorite_contractante, date_limite_depot
                FROM annonces_avis
                WHERE objet_marche LIKE ? OR secteur_activite LIKE ? OR autorite_contractante LIKE ?
-               ORDER BY rowid DESC LIMIT 3""",
+               ORDER BY id DESC LIMIT 3""",
             (f"%{texte}%", f"%{texte}%", f"%{texte}%"),
         ).fetchall()
     finally:

@@ -65,7 +65,7 @@ def get_stats():
         FROM annonces_avis
         WHERE budget_previsionnel_fcfa IS NOT NULL AND budget_previsionnel_fcfa > 0
           AND objet_marche IS NOT NULL
-        ORDER BY rowid DESC LIMIT 1
+        ORDER BY id DESC LIMIT 1
     """).fetchone()
     featured = None
     if feat:
@@ -171,7 +171,7 @@ def list_markets(
                reference_dossier, autorite_contractante, ministere_tutelle, objet_marche,
                allotissement_type, nombre_lots, budget_previsionnel_fcfa, date_limite_depot,
                heure_limite_depot, source_financement, remarque, secteur_activite
-        FROM annonces_avis {where_clause} ORDER BY rowid ASC LIMIT ? OFFSET ?
+        FROM annonces_avis {where_clause} ORDER BY id ASC LIMIT ? OFFSET ?
     """
     params.extend([limit, offset])
     c.execute(query, params)
@@ -410,7 +410,7 @@ def export_csv_file(user: dict = Depends(require_feature("export"))):
     """Export complet CSV — réservé aux offres Pro et Entreprise."""
     conn = get_db()
     c = conn.cursor()
-    c.execute("SELECT * FROM annonces_avis ORDER BY rowid ASC")
+    c.execute("SELECT * FROM annonces_avis ORDER BY id ASC")
     rows = c.fetchall()
     headers = [col[0] for col in c.description]
     csv_lines = [";".join(headers)]
@@ -446,7 +446,7 @@ def list_resultats(
     c.execute(f"""
         SELECT id, bulletin, date_parution, autorite_contractante, reference_dossier,
                objet, secteur_activite, methode_selection, date_deliberation, nombre_lots
-        FROM resultats_marches {where_sql} ORDER BY rowid DESC LIMIT ? OFFSET ?
+        FROM resultats_marches {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?
     """, params + [limit, offset])
     rows = [dict(r) for r in c.fetchall()]
     conn.close()
@@ -660,7 +660,7 @@ def get_resultat_detail(
     c.execute("SELECT * FROM resultats_marches WHERE id = ?", (marche_id,))
     row_m = c.fetchone()
     if not row_m:
-        c.execute("SELECT * FROM resultats_marches WHERE annonce_avis_id = ? OR id LIKE ? LIMIT 1", (marche_id, f"%{marche_id}%"))
+        c.execute("SELECT * FROM resultats_marches WHERE annonce_avis_id = ? OR CAST(id AS TEXT) LIKE ? LIMIT 1", (marche_id, f"%{marche_id}%"))
         row_m = c.fetchone()
 
     if not row_m:

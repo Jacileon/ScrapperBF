@@ -40,7 +40,7 @@ def v1_marches(
         rows = conn.execute(
             f"""SELECT id, objet_marche, autorite_contractante, secteur_activite,
                        type_procedure, date_limite_depot, budget_previsionnel_fcfa
-                FROM annonces_avis {where} ORDER BY rowid DESC LIMIT ? OFFSET ?""",
+                FROM annonces_avis {where} ORDER BY id DESC LIMIT ? OFFSET ?""",
             params + [limit, offset],
         ).fetchall()
         out = []
@@ -72,7 +72,7 @@ def v1_resultats(
         rows = conn.execute(
             f"""SELECT id, objet, autorite_contractante, secteur_activite,
                        date_parution, nombre_lots FROM resultats_marches {where}
-                ORDER BY rowid DESC LIMIT ? OFFSET ?""",
+                ORDER BY id DESC LIMIT ? OFFSET ?""",
             params + [limit, offset],
         ).fetchall()
         out = []

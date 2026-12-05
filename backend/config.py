@@ -64,8 +64,10 @@ JWT_TTL_SECONDS = int(os.getenv("VEILLEBF_JWT_TTL", str(60 * 60 * 24 * 7)))  # 7
 
 # Nom du cookie de session et options
 SESSION_COOKIE = "veillebf_session"
-# Secure=True exige HTTPS ; en dev local (http) on le laisse à False.
-COOKIE_SECURE = os.getenv("VEILLEBF_COOKIE_SECURE", "0") == "1"
+# Secure=True exige HTTPS. En prod (URL publique https) on l'active par défaut ;
+# en dev local (http) il reste désactivé pour que le cookie de session passe.
+_default_cookie_secure = "1" if os.getenv("VEILLEBF_PUBLIC_URL", "http://").lower().startswith("https") else "0"
+COOKIE_SECURE = os.getenv("VEILLEBF_COOKIE_SECURE", _default_cookie_secure) == "1"
 COOKIE_SAMESITE = os.getenv("VEILLEBF_COOKIE_SAMESITE", "lax")
 
 # --- URL publique (pour les retours de paiement) ---

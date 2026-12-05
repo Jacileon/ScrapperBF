@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import secrets
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
@@ -143,15 +144,16 @@ def inviter(body: InviteIn, user: dict = Depends(require_feature("equipe"))):
             membre_nom = email.split("@")[0].replace(".", " ").title()
             cur = conn.execute(
                 """INSERT INTO users (email, password_hash, nom, organisation, role)
-                   VALUES (?, ?, ?, ?, 'user')""",
+                   VALUES (?, ?, ?, ?, 'user') RETURNING id""",
                 (email, hash_password(temp_password), membre_nom, owner_org),
             )
-            membre_id = cur.lastrowid
-            # Attribuer l'accès entreprise hérité de l'équipe
+            membre_id = cur.fetchone()[0]
+            # Attribuer l'accès entreprise hérité de l'équipe (1 an)
+            fin_entreprise = (datetime.utcnow() + timedelta(days=365)).isoformat(sep=" ", timespec="seconds")
             conn.execute(
                 """INSERT INTO subscriptions (user_id, plan_id, statut, cycle, fin)
-                   VALUES (?, 'entreprise', 'active', 'annuel', datetime('now', '+1 year'))""",
-                (membre_id,),
+                   VALUES (?, 'entreprise', 'active', 'annuel', ?)""",
+                (membre_id, fin_entreprise),
             )
             created_account = True
 

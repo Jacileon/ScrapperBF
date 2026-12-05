@@ -8,7 +8,6 @@
     {href:'/marches', key:'markets', icon:'briefcase-business', label:'Marchés publics'},
     {href:'/mes-marches', key:'suivis', icon:'bookmark', label:'Mes marchés'},
     {href:'/resultats', key:'resultats', icon:'trophy', label:'Résultats', feature:'resultats'},
-    {href:'/entreprises', key:'entreprises', icon:'building2', label:'Entreprises', feature:'entreprises'},
     {href:'/radar', key:'radar', icon:'radar', label:'Radar concurrent'},
     {href:'/autorites', key:'authorities', icon:'landmark', label:'Autorités'},
     {href:'/espace', key:'profil', icon:'user', label:'Mon espace'}
@@ -17,8 +16,7 @@
   var MOBILE = [
     {href:'/tableau-de-bord', key:'dashboard', icon:'house', label:'Tableau'},
     {href:'/marches', key:'markets', icon:'briefcase-business', label:'Marchés'},
-    {href:'/resultats', key:'resultats', icon:'trophy', label:'Résultats'},
-    {href:'/entreprises', key:'entreprises', icon:'building2', label:'Entreprises'}
+    {href:'/resultats', key:'resultats', icon:'trophy', label:'Résultats'}
   ];
 
   function el(html){ var t=document.createElement('template'); t.innerHTML=html.trim(); return t.content.firstChild; }
@@ -254,18 +252,19 @@
   function renderUser(u){
     var slot = document.getElementById('user-slot');
     if(!slot) return;
+    var esc = function(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); };
     var plan = (u.plan && u.plan.id) || u.plan_id || 'gratuit';
     var planNom = (u.plan && u.plan.nom) || plan;
     var name = u.nom || u.email || 'Mon compte';
     var avHtml = u.avatar_url
-      ? '<img src="'+String(u.avatar_url).replace(/"/g,'&quot;')+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">'
+      ? '<img src="'+esc(u.avatar_url)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">'
       : initials(u.nom||u.email);
     slot.className = 'user-menu';
     slot.innerHTML =
       '<div class="user-avatar" style="overflow:hidden">'+avHtml+'</div>'
-      +'<div class="user-info"><strong>'+name+'</strong><span class="plan-badge '+plan+'">'+planNom+'</span></div>'
+      +'<div class="user-info"><strong>'+esc(name)+'</strong><span class="plan-badge '+esc(plan)+'">'+esc(planNom)+'</span></div>'
       +'<div class="user-dropdown" id="user-dd">'
-      +'<div class="dd-head"><strong>'+name+'</strong><span>'+(u.email||'')+'</span></div>'
+      +'<div class="dd-head"><strong>'+esc(name)+'</strong><span>'+esc(u.email||'')+'</span></div>'
       +'<a href="/tableau-de-bord"><i data-icon="house" data-size="16"></i> Tableau de bord</a>'
       +'<a href="/espace"><i data-icon="building2" data-size="16"></i> Mon espace &amp; Équipe</a>'
       +'<a href="/compte"><i data-icon="user" data-size="16"></i> Mon compte &amp; Clés API</a>'

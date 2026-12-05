@@ -161,7 +161,7 @@ def envoyer_alertes_du_jour(limit_par_alerte: int = 5) -> dict:
             rows = conn.execute(
                 f"""SELECT objet_marche AS objet, autorite_contractante AS autorite,
                            date_limite_depot AS dl
-                    FROM annonces_avis {where} ORDER BY rowid DESC LIMIT ?""",
+                    FROM annonces_avis {where} ORDER BY id DESC LIMIT ?""",
                 params + [limit_par_alerte],
             ).fetchall()
             if not rows:

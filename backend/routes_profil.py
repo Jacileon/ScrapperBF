@@ -291,7 +291,7 @@ def fil_personnalise(user: dict = Depends(require_user)):
                        date_limite_depot AS date_limite, budget_previsionnel_fcfa AS budget
                 FROM annonces_avis
                 WHERE secteur_activite IN ({placeholders}) {budget_sql}
-                ORDER BY rowid DESC LIMIT 400""",
+                ORDER BY id DESC LIMIT 400""",
             params,
         ).fetchall()
         # Garder les marchés dont la date limite est future (ou inconnue), trier par urgence

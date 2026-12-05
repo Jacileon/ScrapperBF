@@ -63,6 +63,9 @@ if _USE_PG:
             return k in self._keys
 
     _RE_IGNORE = re.compile(r"INSERT\s+OR\s+IGNORE\s+INTO", re.IGNORECASE)
+    # SQLite LIKE est insensible à la casse ; Postgres LIKE y est sensible.
+    # On traduit LIKE -> ILIKE pour garder une recherche insensible à la casse.
+    _RE_LIKE = re.compile(r"\bLIKE\b", re.IGNORECASE)
 
     def _translate(query: str, has_params: bool) -> str:
         q = query
@@ -70,6 +73,7 @@ if _USE_PG:
             q = _RE_IGNORE.sub("INSERT INTO", q)
             if "on conflict" not in q.lower():
                 q = q.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        q = _RE_LIKE.sub("ILIKE", q)
         if has_params:
             # psycopg2 n'interprète les % que si des paramètres sont fournis.
             q = q.replace("%", "%%").replace("?", "%s")
