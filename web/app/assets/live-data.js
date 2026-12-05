@@ -14,9 +14,9 @@
   };
 
   window.fmtAmount = function (n) {
-    if (n == null || n === '') return '—';
+    if (n == null || n === '') return 'N.C.';
     n = Number(n);
-    if (isNaN(n) || n === 0) return '—';
+    if (isNaN(n) || n === 0) return 'N.C.';
     if (n >= 1e9) return (n / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' Md FCFA';
     if (n >= 1e6) return (n / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' M FCFA';
     return n.toLocaleString('fr-FR') + ' FCFA';

@@ -11,6 +11,36 @@
 - Mise à jour de `database_schema.py` et `backend/schema_postgres.sql`.
 - Vérifications : compilation Python, index FTS et `git diff --check` réussis.
 
+## 2026-12-05 — Normalisation des dates & montants (Bloc 1)
+
+### Demande
+- Auditer puis normaliser les dates et montants de `marches_publics_burkina.db` (formats mixtes, nombreux nuls issus de l'extraction LLM de PDF). Ne rien inventer, ne pas toucher à Supabase/Postgres en prod.
+
+### Audit (lecture seule) — `scripts/tools/audit_dates_prix.py`
+- **`annonces_avis`** (9 317) : `date_parution` 9 317/9 317 convertibles en ISO ; `date_limite_depot` 702 vides, 8 576 convertibles ; `date_heure_ouverture_plis` 9 032 vides.
+- **`resultats_marches`** (7 007) : `date_parution` 1 403 vides ; `date_iso` existante mais **erronée** (ex. `20/10/2026` stockée `2026-01-01`, année seule).
+- **`communiques`** (701) : `date_parution` 701/701 convertibles ; `nouvelle_date_limite`/`ancienne_date` majoritairement vides.
+- **Montants** : `budget_previsionnel_fcfa` 3 185 NULL + 12 à 0 ; `garantie_soumission_fcfa` 4 110 NULL ; aucun montant négatif. 0 négatif partout.
+
+### Normalisation (idempotente) — `scripts/tools/normalize_dates_prix.py`
+- **Dates** : colonnes brutes **inchangées** (affichage FR préservé) ; alimentation d'une colonne canonique ISO `AAAA-MM-JJ` par date, calculée avec le **même parseur que le front** (`export_db_to_front.parse_date_to_iso`). Vides/non analysables → **NULL** (rien inventé).
+  - `annonces_avis` : nouvelles colonnes `date_parution_iso` (9 317), `date_limite_depot_iso` (8 576 ; 702 vides → NULL).
+  - `communiques` : nouvelle colonne `date_parution_iso` (701).
+  - `resultats_marches.date_iso` : **recalculée depuis `date_parution`** → les ~2 109 valeurs fausses `2026-01-01` sont corrigées (0 restant).
+- **Montants** : aucune valeur fabriquée ; les montants stockés à `0` (= « non chiffré ») ramenés à **NULL** (28 au total : 12 budgets avis + 8+8 budgets résultats). Les valeurs renseignées ne sont jamais modifiées.
+- **Idempotence vérifiée** : 2ᵉ passage `--apply` ⇒ `0 date / 0 montant`. Testé d'abord sur copie `.db`, sauvegarde `.bak-bloc1` de la base réelle avant application.
+
+### Cohérence export front
+- `export_db_to_front.py` : préfère désormais les colonnes canoniques `*_iso` si présentes (sinon recalcul à la volée, via un lecteur tolérant `_row_get` compatible bases non normalisées / Postgres).
+- Montants NULL/0 affichés **« N.C. »** (au lieu de `—`/`0`) dans `format_amount` (Python) et `window.fmtAmount` (`export_db_to_front.py` + `web/app/assets/live-data.js`).
+- `data.js`/`data.json` (bundles statiques hérités, non chargés par les pages qui utilisent `live-data.js`) laissés tels quels pour éviter un diff inutile de 1,4 Mo.
+
+### Vérifications
+- `py_compile` OK sur les 2 scripts + `export_db_to_front.py` ; `git diff --check` OK ; export relancé sur base réelle : `ready=True`, 9 317 marchés, 839,73 Md FCFA.
+- **Prod non touchée** (SQLite local + scripts uniquement).
+
+---
+
 ## 2026-12-02 03:12 UTC
 - **Demande :** Ré-extraction cognitive (ZÉRO regex) de tous les fichiers `.md` du bulletin `N4540` dans `resultats_decoupes_md/2026/termine/` et sauvegarde dans `marches_publics_burkina.db` via `extract_and_load_resultats.save_resultat_to_db` (`sqlite3.connect(..., timeout=30)`).
 - **Actions réalisées :**
