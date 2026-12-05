@@ -19,10 +19,10 @@ from urllib.parse import quote, unquote
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from backend.config import CORS_ORIGINS, WEB_DIR
+from backend.config import CORS_ORIGINS, PUBLIC_URL, WEB_DIR
 from backend.db import init_saas_schema
 from backend.deps import get_current_user_optional, plan_of
 from backend.plans import plan_at_least
@@ -161,6 +161,80 @@ def _safe_next(request: Request) -> str:
 @app.get("/")
 def index():
     return _serve_page("accueil")
+
+
+# ----------------- SEO : robots, sitemap, llms (pages publiques uniquement) -----------------
+def _public_base(request: Request) -> str:
+    """Origine publique dérivée de la requête (fonctionne en local, sur Vercel et sur un domaine custom)."""
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+    host = (request.headers.get("host") or "").strip()
+    if host:
+        return f"{proto}://{host}"
+    return PUBLIC_URL.rstrip("/")
+
+
+# Pages publiques indexables : (chemin canonique, priorité). Aucune donnée gatée.
+_SEO_PUBLIC_URLS = (
+    ("/", "1.0"),        # accueil
+    ("/tarifs", "0.8"),  # offres & tarifs (/offres sert la même page)
+)
+
+
+@app.get("/robots.txt")
+def robots_txt(request: Request):
+    base = _public_base(request)
+    # Chemins privés à ne jamais indexer (routes applicatives + auth + API + assets données)
+    disallow = sorted({f"/{slug}" for slug in PROTECTED_ROUTES})
+    disallow += [
+        "/connexion", "/inscription", "/mot-de-passe-oublie", "/auth-callback",
+        f"/{STEALTH_ADMIN_SLUG}", "/api/", "/assets/data", "/bulletins_pdf/",
+    ]
+    lines = ["User-agent: *", "Allow: /$", "Allow: /accueil", "Allow: /offres", "Allow: /tarifs"]
+    lines += [f"Disallow: {p}" for p in disallow]
+    lines += ["", f"Sitemap: {base}/sitemap.xml", ""]
+    return PlainTextResponse("\n".join(lines), media_type="text/plain; charset=utf-8")
+
+
+@app.get("/sitemap.xml")
+def sitemap_xml(request: Request):
+    base = _public_base(request)
+    today = datetime.now().strftime("%Y-%m-%d")
+    entries = "".join(
+        f"<url><loc>{base}{path}</loc><lastmod>{today}</lastmod>"
+        f"<changefreq>daily</changefreq><priority>{prio}</priority></url>"
+        for path, prio in _SEO_PUBLIC_URLS
+    )
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        f"{entries}</urlset>"
+    )
+    return Response(content=xml, media_type="application/xml; charset=utf-8")
+
+
+@app.get("/llms.txt")
+def llms_txt(request: Request):
+    base = _public_base(request)
+    body = f"""# Veille BF
+
+> Plateforme de veille des marchés publics du Burkina Faso : appels d'offres de l'État, des ministères, des sociétés d'État, des ONG et des bailleurs internationaux (BAD, Banque Mondiale, Union Européenne, Agences de l'ONU), centralisés, scorés et actualisés chaque jour.
+
+Veille BF aide les entreprises burkinabè à trouver, suivre et remporter davantage de marchés publics. Le service agrège les publications officielles (ARCOP / Revue des marchés publics, DG-CMEF), les résultats d'attribution et un répertoire d'entreprises attributaires.
+
+## Pages publiques
+- [Accueil]({base}/accueil) : présentation du service et de la couverture des sources officielles.
+- [Offres & tarifs]({base}/tarifs) : offres Gratuit, Pro et Entreprise ; paiement Mobile Money (Orange Money, Moov Money, Wave) et carte bancaire.
+
+## Offres
+- Gratuit : consultation des bulletins officiels du mois en cours.
+- Pro : alertes, exports, résultats d'attribution, répertoire des entreprises, archives PDF.
+- Entreprise : usage avancé et accompagnement.
+
+## Notes
+- Les données détaillées (tableau de bord, fiches marché, résultats, répertoire) sont réservées aux comptes connectés et ne sont pas publiques.
+- Contact et support disponibles depuis l'espace client après connexion.
+"""
+    return PlainTextResponse(body, media_type="text/plain; charset=utf-8")
 
 
 @app.get("/assets/{asset_path:path}")
