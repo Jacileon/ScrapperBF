@@ -143,7 +143,7 @@
     if (_bootPromise && !force) return _bootPromise;
     _bootPromise = ensureAuth().then(function (u) {
       if (!u) return null;
-      return fetch('/api/data/bootstrap', { credentials: 'include' })
+      return fetch('/api/data/bootstrap', { credentials: 'include', cache: 'no-store' })
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
@@ -164,7 +164,7 @@
     if (_resPromise && !force) return _resPromise;
     _resPromise = ensureAuth().then(function (u) {
       if (!u) return { resultats: [], entreprises: [], stats: {}, ready: false };
-      return fetch('/api/data/resultats-live', { credentials: 'include' })
+      return fetch('/api/data/resultats-live', { credentials: 'include', cache: 'no-store' })
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();

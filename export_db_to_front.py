@@ -150,10 +150,15 @@ def detect_sector(category: str, title: str) -> str:
 
 def _row_get(row, key):
     """Lecture tolerante d'une colonne eventuellement absente (ex: colonnes
-    canoniques *_iso sur une base non encore normalisee, ou Postgres)."""
+    canoniques *_iso sur une base non encore normalisee, ou Postgres).
+
+    La couche de compatibilite Postgres (backend/db.py SqliteRow) leve ValueError
+    pour une colonne absente (``list.index``), alors que sqlite3.Row leve IndexError
+    et un dict leve KeyError : on rattrape les trois (+ TypeError) pour ne jamais
+    faire planter l'export quand la colonne canonique n'existe pas encore en base."""
     try:
         return row[key]
-    except (IndexError, KeyError):
+    except (IndexError, KeyError, ValueError, TypeError):
         return None
 
 
