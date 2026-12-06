@@ -85,3 +85,7 @@ manifeste_*.json
 
 .vbf_secret.key
 archive/
+
+# Secrets pulled from Vercel (never commit)
+.env.prod
+.env.*

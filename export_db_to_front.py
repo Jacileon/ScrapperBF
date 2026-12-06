@@ -197,6 +197,18 @@ def _tok(kind: str, val: str | None) -> str | None:
         return None
 
 
+def _com_teaser(texte_full: str | None):
+    """Court extrait nettoyé d'un communiqué pour l'aperçu/recherche (texte complet
+    servi à la demande et gaté via /api/communiques/{tok})."""
+    if not texte_full:
+        return None
+    try:
+        from backend.text_clean import teaser
+        return teaser(texte_full, 220)
+    except Exception:
+        return texte_full[:220]
+
+
 def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
     """Construit dynamiquement le payload complet (marchés, communiqués, stats, autorités) depuis la base.
 
@@ -602,7 +614,7 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
                 "linked_market_id": linked_m["id"] if linked_m else None,
                 "linked_market_tok": _tok("mkt", linked_m["id"]) if linked_m else None,
                 "status": "communique",
-                "texte": texte_full[:2500] if texte_full else None,
+                "texte": _com_teaser(texte_full),
             })
 
     if own_conn:

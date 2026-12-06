@@ -7,6 +7,13 @@
 <link rel="icon" href="/assets/logo.svg">
 <link rel="stylesheet" href="/assets/app.css?v=20261202">
 <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+<style>
+.cm-box{background:var(--bg-alt);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.cm-box span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700}
+.cm-box b{font-size:13px;color:var(--ink)}
+.cm-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.mk-card{cursor:pointer}
+</style>
 </head>
 <body>
 <div id="app" data-page="communiques"></div>
@@ -14,7 +21,7 @@
   <section class="markets-hero" style="margin-bottom:16px">
     <p class="eyebrow">Publications officielles</p>
     <h1>Communiqués officiels</h1>
-    <p class="hero-copy">Rectificatifs, reports de délai, annulations, additifs, convocations et décisions ARCOP publiés au Quotidien officiel de la DGCMEF. Cliquez un communiqué pour lire son texte intégral.</p>
+    <p class="hero-copy">Rectificatifs, reports de délai, annulations, additifs, convocations et décisions ARCOP publiés au Quotidien officiel de la DGCMEF. Cliquez un communiqué pour l'ouvrir dans un panneau latéral (texte intégral réservé aux offres Pro et Entreprise).</p>
   </section>
 
   <div class="filterbar" style="flex-wrap:wrap;gap:8px">
@@ -43,6 +50,22 @@
   <section class="mk-grid" id="grid"></section>
   <div id="more-wrap" style="text-align:center;margin-top:18px" hidden><button class="button secondary-button" id="btn-more">Afficher plus de communiqués</button></div>
 
+  <!-- Tiroir latéral glissant (aperçu communiqué, sans redirection) -->
+  <div id="cm-drawer-overlay" class="vbf-drawer-overlay" aria-hidden="true">
+    <aside id="cm-drawer" class="vbf-drawer" role="dialog" aria-modal="true" aria-label="Aperçu du communiqué">
+      <div class="vbf-drawer-head">
+        <div style="flex:1;min-width:0">
+          <div id="cm-drawer-tags" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"></div>
+          <h2 class="vbf-drawer-title" id="cm-drawer-title">Communiqué</h2>
+          <div class="vbf-drawer-sub" id="cm-drawer-auth"></div>
+        </div>
+        <button class="vbf-drawer-close" id="cm-drawer-close-btn" type="button" title="Fermer (Échap)">✕</button>
+      </div>
+      <div class="vbf-drawer-body" id="cm-drawer-body"></div>
+      <div class="vbf-drawer-foot" id="cm-drawer-footer"></div>
+    </aside>
+  </div>
+
   <div class="app-footer"><span>Données publiques issues des bulletins officiels de la DGCMEF.</span><span>© 2026 Veille BF</span></div>
 </main>
 
@@ -56,6 +79,8 @@ window.VBF_LIVE.ready().then(function(D){
   D = D || {};
   var LIMIT = 60;
   var state = { q:'', type:'', sort:'recent' };
+  var V = window.cleanVal;
+  function esc(s){ return (s==null?'':(''+s)).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
   function qp(k){ var m=location.search.match(new RegExp('[?&]'+k+'=([^&]+)')); return m?decodeURIComponent(m[1].replace(/\+/g,' ')):''; }
   state.q = qp('q') || qp('search');
@@ -99,6 +124,71 @@ window.VBF_LIVE.ready().then(function(D){
     }
     window.renderIcons(document.getElementById('main-content'));
   }
+
+  // ---- TIROIR LATÉRAL ----
+  var overlay = document.getElementById('cm-drawer-overlay');
+  var dTags = document.getElementById('cm-drawer-tags');
+  var dTitle = document.getElementById('cm-drawer-title');
+  var dAuth = document.getElementById('cm-drawer-auth');
+  var dBody = document.getElementById('cm-drawer-body');
+  var dFoot = document.getElementById('cm-drawer-footer');
+
+  function closeDrawer(){ overlay.classList.remove('open'); overlay.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+  document.getElementById('cm-drawer-close-btn').addEventListener('click', closeDrawer);
+  overlay.addEventListener('click', function(e){ if(e.target===overlay) closeDrawer(); });
+  window.addEventListener('keydown', function(e){ if(e.key==='Escape' && overlay.classList.contains('open')) closeDrawer(); });
+
+  function box(label, val, full){ return '<div class="cm-box'+(full?'" style="grid-column:1/-1':'')+'"><span>'+label+'</span><b>'+val+'</b></div>'; }
+
+  function openCom(m){
+    if(!m) return;
+    document.body.style.overflow='hidden';
+    dTags.innerHTML = '<span class="mk-type '+window.typeCls(m.type, m.communique_type)+'"><i data-icon="megaphone" data-size="11"></i> '+V(m.typeLabel,'Communiqué')+'</span>'
+      + window.sectorChip(m.sector) + (m.deadline?window.deadlinePill(m):'');
+    dTitle.textContent = V(m.title,'Communiqué officiel');
+    dAuth.innerHTML = '<i data-icon="landmark" data-size="14"></i> <span>'+V(m.authority,'DGCMEF / Autorité publique')+'</span>';
+    var meta = '<div class="cm-meta">'
+      + box('Référence', esc(V(m.ref,'—')))
+      + box('Publication', esc(V(m.bulletin,'—'))+' · '+esc(V(m.pub_raw, window.fmtDate(m.pub))))
+      + (m.motif?box('Motif / Action', esc(m.motif), true):'')
+      + (m.deadline?box('Nouvelle échéance', esc(V(m.deadline_raw, window.fmtDate(m.deadline)))+(m.deadline_time?' à '+esc(m.deadline_time):'')):'')
+      + '</div>';
+    dBody.innerHTML = meta + '<div id="cm-text"><p class="muted" style="font-size:13px">Chargement du texte…</p></div>';
+    dFoot.innerHTML = '<button type="button" class="button secondary-button" id="cm-foot-close">Fermer</button>';
+    document.getElementById('cm-foot-close').addEventListener('click', closeDrawer);
+    overlay.classList.add('open'); overlay.setAttribute('aria-hidden','false');
+    window.renderIcons(overlay);
+
+    window.VBF.api('/api/communiques/'+encodeURIComponent(m.tok)).then(function(d){
+      var host = document.getElementById('cm-text'); if(!host) return;
+      if(d && d.available && d.texte){
+        host.innerHTML = '<h3 style="font-size:14px;margin:4px 0 10px">Texte intégral du communiqué</h3>'
+          + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.7;margin:0;color:var(--ink)">'+esc(d.texte)+'</pre>';
+      } else {
+        host.innerHTML = '<div class="panel" style="padding:26px;text-align:center">'
+          + '<div class="vbf-gate-ico"><i data-icon="lock" data-size="24"></i></div>'
+          + '<h3 style="font-size:17px;margin:8px 0 8px">Réservé à l\'abonnement</h3>'
+          + '<p style="color:var(--muted);font-size:13.5px;line-height:1.6;max-width:360px;margin:0 auto 16px">'+esc((d&&d.message)||'Cette partie est réservée aux abonnés Pro et Entreprise.')+'</p>'
+          + '<a class="button" href="/tarifs?gate=archives_pdf">Débloquer avec une offre Pro</a></div>';
+      }
+      window.renderIcons(host);
+    }).catch(function(e){
+      var host=document.getElementById('cm-text'); if(!host) return;
+      if(e && e.status===401){ host.innerHTML='<div class="panel" style="padding:20px;text-align:center"><p style="margin:0 0 12px">Connectez-vous pour consulter ce communiqué.</p><a class="button" href="/connexion">Se connecter</a></div>'; }
+      else { host.innerHTML='<p class="muted" style="font-size:13px">Impossible de charger le texte pour le moment.</p>'; }
+    });
+  }
+
+  document.getElementById('grid').addEventListener('click', function(e){
+    var a = e.target.closest ? e.target.closest('a.mk-card') : null;
+    if(!a) return;
+    e.preventDefault();
+    var href = a.getAttribute('href') || '';
+    var mt = href.match(/[?&]t=([^&]+)/);
+    var tok = mt ? decodeURIComponent(mt[1]) : '';
+    var m = (D.communiques||[]).filter(function(x){ return x.tok===tok; })[0];
+    openCom(m);
+  });
 
   document.getElementById('q').addEventListener('input', function(){ state.q=this.value; LIMIT=60; render(); });
   document.getElementById('f-type').addEventListener('change', function(){ state.type=this.value; LIMIT=60; render(); });

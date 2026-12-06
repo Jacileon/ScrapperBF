@@ -351,7 +351,17 @@
           var pre = document.getElementById('com-full-text');
           if (!pre || !m.tok || !window.VBF) return;
           window.VBF.api('/api/communiques/' + encodeURIComponent(m.tok)).then(function (cd) {
-            if (cd && cd.texte && cd.texte.length > (m.texte || '').length) pre.textContent = cd.texte;
+            if (cd && cd.available && cd.texte) {
+              pre.textContent = cd.texte;
+            } else if (cd && cd.gated) {
+              var wrap = pre.parentNode;
+              wrap.innerHTML = '<h2 style="font-size:16px;margin:0 0 12px">Texte intégral du communiqué</h2>'
+                + '<div style="text-align:center;padding:12px 0"><div class="vbf-gate-ico"><i data-icon="lock" data-size="24"></i></div>'
+                + '<h3 style="font-size:17px;margin:8px 0 8px">Réservé à l\'abonnement</h3>'
+                + '<p style="color:var(--muted);font-size:14px;max-width:460px;margin:0 auto 14px">' + (cd.message || 'Réservé aux offres Pro et Entreprise.') + '</p>'
+                + '<a class="button" href="/tarifs?gate=archives_pdf">Débloquer avec une offre Pro</a></div>';
+              if (window.renderIcons) window.renderIcons(wrap);
+            }
           }).catch(function () {});
         })();
         if (window.renderIcons) window.renderIcons(document.getElementById('main-content'));

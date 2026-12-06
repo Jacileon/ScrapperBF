@@ -23,6 +23,7 @@ from backend.deps import (consume_quota, get_current_user_optional, plan_of,
                           require_feature, require_user, resolve_opaque_str)
 from backend.plans import FEAT_ARCHIVES_PDF, has_feature
 from backend.security import encode_opaque_id
+from backend.text_clean import clean_communique_text
 
 router = APIRouter(prefix="/api", tags=["data"])
 
@@ -424,7 +425,7 @@ def get_communique(com_ref: str, user: dict = Depends(require_user)):
     if not row:
         raise HTTPException(status_code=404, detail="Communiqué introuvable")
     d = dict(row)
-    return {
+    base = {
         "tok": com_ref,
         "id": d.get("id"),
         "type": d.get("type_communique"),
@@ -437,8 +438,30 @@ def get_communique(com_ref: str, user: dict = Depends(require_user)):
         "nouvelle_date_limite": d.get("nouvelle_date_limite"),
         "motif": d.get("motif_action"),
         "signataire": d.get("signataire"),
-        "texte": (d.get("texte_integral") or "").strip(),
     }
+
+    # Gating : le texte intégral du communiqué est réservé aux offres Pro / Entreprise.
+    if not has_feature(plan_of(user), FEAT_ARCHIVES_PDF):
+        base.update({
+            "available": False,
+            "gated": True,
+            "plan_actuel": plan_of(user),
+            "plan_requis": "pro",
+            "texte": "",
+            "message": (
+                "Cette partie est réservée aux abonnés Pro et Entreprise. "
+                "Passez à une offre supérieure pour lire l'intégralité des "
+                "communiqués officiels (rectificatifs, reports, décisions ARCOP)."
+            ),
+        })
+        return base
+
+    base.update({
+        "available": True,
+        "gated": False,
+        "texte": clean_communique_text(d.get("texte_integral")),
+    })
+    return base
 
 
 @router.get("/markets/{market_ref}/similar-open")
