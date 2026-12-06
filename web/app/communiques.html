@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Communiqués officiels · VEILLE BF</title>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/assets/app.css?v=20261202">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+</head>
+<body>
+<div id="app" data-page="communiques"></div>
+<main class="main" id="main-content">
+  <section class="markets-hero" style="margin-bottom:16px">
+    <p class="eyebrow">Publications officielles</p>
+    <h1>Communiqués officiels</h1>
+    <p class="hero-copy">Rectificatifs, reports de délai, annulations, additifs, convocations et décisions ARCOP publiés au Quotidien officiel de la DGCMEF. Cliquez un communiqué pour lire son texte intégral.</p>
+  </section>
+
+  <div class="filterbar" style="flex-wrap:wrap;gap:8px">
+    <div class="search-box" style="flex:1 1 280px;min-width:240px"><i data-icon="search" data-size="18"></i><input id="q" placeholder="Rechercher un objet, une autorité, une référence…"></div>
+    <select id="f-type" style="max-width:220px;font-size:13px;padding:8px 10px">
+      <option value="">Tous les types</option>
+      <option value="DECISION_ARCOP">Décision ARCOP</option>
+      <option value="RECTIFICATIF">Rectificatif</option>
+      <option value="INFORMATION">Information</option>
+      <option value="REPORT_DELAI">Report de délai / date</option>
+      <option value="ANNULATION">Annulation</option>
+      <option value="ADDITIF">Additif</option>
+      <option value="COMMUNIQUE">Communiqué</option>
+      <option value="CONVOCATION">Convocation</option>
+    </select>
+    <select id="sort" style="max-width:175px;font-size:13px;padding:8px 10px">
+      <option value="recent">Plus récents</option>
+      <option value="ancien">Plus anciens</option>
+    </select>
+  </div>
+
+  <div class="results-bar">
+    <div class="rb-count" id="count">—</div>
+  </div>
+
+  <section class="mk-grid" id="grid"></section>
+  <div id="more-wrap" style="text-align:center;margin-top:18px" hidden><button class="button secondary-button" id="btn-more">Afficher plus de communiqués</button></div>
+
+  <div class="app-footer"><span>Données publiques issues des bulletins officiels de la DGCMEF.</span><span>© 2026 Veille BF</span></div>
+</main>
+
+<script src="/assets/session.js?v=20261202"></script>
+<script src="/assets/live-data.js?v=20261202"></script>
+<script src="/assets/icons.js?v=20261202"></script>
+<script src="/assets/ui.js?v=20261202"></script>
+<script>
+(function(){
+window.VBF_LIVE.ready().then(function(D){
+  D = D || {};
+  var LIMIT = 60;
+  var state = { q:'', type:'', sort:'recent' };
+
+  function qp(k){ var m=location.search.match(new RegExp('[?&]'+k+'=([^&]+)')); return m?decodeURIComponent(m[1].replace(/\+/g,' ')):''; }
+  state.q = qp('q') || qp('search');
+  state.type = qp('type');
+  document.getElementById('q').value = state.q;
+  document.getElementById('f-type').value = state.type;
+
+  function bnum(m){ var x=((m.bulletin||'')+' '+(m.ref||'')).match(/N[°o]?\s*(\d{3,5})/i); return x?parseInt(x[1],10):0; }
+
+  function filtered(){
+    var list = (D.communiques || []).filter(function(m){
+      if(state.type){
+        var ct = (m.communique_type || '').toUpperCase();
+        if(state.type==='REPORT_DELAI'){ if(ct!=='REPORT_DELAI' && ct!=='REPORT_DE_DATE') return false; }
+        else if(ct !== state.type) return false;
+      }
+      if(state.q){
+        var q=state.q.toLowerCase();
+        var hay=(''+(m.title||'')+' '+(m.authority||'')+' '+(m.ref||'')+' '+(m.bulletin||'')+' '+(m.motif||'')+' '+(m.typeLabel||'')+' '+(m.texte||'')).toLowerCase();
+        if(hay.indexOf(q)<0) return false;
+      }
+      return true;
+    });
+    list.sort(function(a,b){
+      var na=a.bulletin_num||bnum(a), nb=b.bulletin_num||bnum(b);
+      return state.sort==='ancien' ? (na-nb) : (nb-na);
+    });
+    return list;
+  }
+
+  function render(){
+    var list = filtered();
+    var show = LIMIT==='all' ? list : list.slice(0, LIMIT);
+    document.getElementById('count').innerHTML = '<b>'+list.length.toLocaleString('fr-FR')+'</b> communiqué'+(list.length>1?'s':'');
+    if(!list.length){
+      document.getElementById('grid').innerHTML = '<div class="empty-soft"><div class="es-ico"><i data-icon="megaphone" data-size="26"></i></div><strong>Aucun communiqué ne correspond</strong>Modifiez le type ou votre recherche.</div>';
+      document.getElementById('more-wrap').hidden = true;
+    } else {
+      document.getElementById('grid').innerHTML = show.map(function(m){ return window.marketCard(m); }).join('');
+      document.getElementById('more-wrap').hidden = (LIMIT==='all' || show.length>=list.length);
+    }
+    window.renderIcons(document.getElementById('main-content'));
+  }
+
+  document.getElementById('q').addEventListener('input', function(){ state.q=this.value; LIMIT=60; render(); });
+  document.getElementById('f-type').addEventListener('change', function(){ state.type=this.value; LIMIT=60; render(); });
+  document.getElementById('sort').addEventListener('change', function(){ state.sort=this.value; render(); });
+  document.getElementById('btn-more').addEventListener('click', function(){ LIMIT += 60; render(); });
+
+  render();
+}).catch(function(){});
+})();
+</script>
+<script src="/assets/shell.js?v=20261202"></script>
+</body>
+</html>

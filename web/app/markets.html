@@ -35,8 +35,8 @@
 <main class="main" id="main-content">
   <section class="markets-hero" style="margin-bottom:16px">
     <p class="eyebrow">Toutes les opportunités</p>
-    <h1 id="mk-h1">Marchés publics &amp; Communiqués</h1>
-    <p class="hero-copy" id="mk-sub">Parcourez les appels d'offres, demandes de prix et communiqués officiels (rectificatifs, reports, annulations, décisions ARCOP) publiés au Burkina Faso.</p>
+    <h1 id="mk-h1">Marchés publics</h1>
+    <p class="hero-copy" id="mk-sub">Parcourez les appels d'offres, demandes de prix et manifestations d'intérêt publiés au Burkina Faso. Les communiqués officiels (rectificatifs, reports, décisions ARCOP) sont désormais dans l'onglet <a class="link" href="/communiques">Communiqués</a>.</p>
   </section>
 
   <div class="filterbar" style="flex-wrap:wrap;gap:8px">
@@ -52,17 +52,6 @@
         <option value="AOI">Appel d'offres international</option>
         <option value="MI">Manifestation d'intérêt</option>
         <option value="OTHER">Autres procédures</option>
-      </optgroup>
-      <optgroup label="Communiqués officiels">
-        <option value="COM">Tous les communiqués</option>
-        <option value="COM_DECISION_ARCOP">Décision ARCOP</option>
-        <option value="COM_RECTIFICATIF">Rectificatif</option>
-        <option value="COM_INFORMATION">Information</option>
-        <option value="COM_REPORT_DELAI">Report de délai / date</option>
-        <option value="COM_ANNULATION">Annulation</option>
-        <option value="COM_ADDITIF">Additif</option>
-        <option value="COM_COMMUNIQUE">Communiqué</option>
-        <option value="COM_CONVOCATION">Convocation</option>
       </optgroup>
     </select>
     <select id="sort" style="max-width:175px;font-size:13px;padding:8px 10px">
@@ -205,7 +194,8 @@ window.VBF_LIVE.ready().then(function(D){
   }
 
   function allItems(){
-    return (D.markets || []).concat(D.communiques || []);
+    // Les communiqués ont leur propre page (/communiques) : la page Marchés ne liste que les avis.
+    return (D.markets || []);
   }
 
   // Date de publication fiable (corrige les communiqués récents ayant capté 2024-03-04 de l'en-tête N°3827)

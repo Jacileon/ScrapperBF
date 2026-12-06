@@ -124,6 +124,7 @@ PUBLIC_ROUTES = {
 PROTECTED_ROUTES = {
     "tableau-de-bord": "dashboard",
     "marches": "markets",
+    "communiques": "communiques",
     "fiche": "market",
     "resultats": "resultats",
     "entreprises": "entreprises",

@@ -401,6 +401,46 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
     }
 
 
+@router.get("/communiques/{com_ref}")
+def get_communique(com_ref: str, user: dict = Depends(require_user)):
+    """Texte intégral verbatim d'un communiqué officiel.
+
+    Accessible à tout compte connecté (les communiqués — rectificatifs, reports,
+    décisions ARCOP — sont des informations officielles non gatées). Le texte
+    complet est servi à la demande pour ne pas alourdir le bootstrap.
+    """
+    com_id = resolve_opaque_str(com_ref, "com", "Communiqué introuvable")
+    conn = get_db()
+    c = conn.cursor()
+    row = c.execute(
+        """SELECT id, numero_bulletin, page, type_communique, autorite_emetteur,
+                  reference_marche_lie, reference_normalisee, bulletin_origine,
+                  date_parution, ancienne_date, nouvelle_date_limite, motif_action,
+                  signataire, texte_integral
+           FROM communiques WHERE id = ?""",
+        (com_id,),
+    ).fetchone()
+    conn.close()
+    if not row:
+        raise HTTPException(status_code=404, detail="Communiqué introuvable")
+    d = dict(row)
+    return {
+        "tok": com_ref,
+        "id": d.get("id"),
+        "type": d.get("type_communique"),
+        "autorite": d.get("autorite_emetteur"),
+        "reference": d.get("reference_marche_lie") or d.get("reference_normalisee"),
+        "bulletin": d.get("numero_bulletin"),
+        "page": d.get("page"),
+        "date_parution": d.get("date_parution"),
+        "ancienne_date": d.get("ancienne_date"),
+        "nouvelle_date_limite": d.get("nouvelle_date_limite"),
+        "motif": d.get("motif_action"),
+        "signataire": d.get("signataire"),
+        "texte": (d.get("texte_integral") or "").strip(),
+    }
+
+
 @router.get("/markets/{market_ref}/similar-open")
 def get_similar_open_markets(
     market_ref: str,

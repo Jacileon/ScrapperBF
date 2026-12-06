@@ -724,7 +724,7 @@ tailwind.config = {
           <tr><td class="px-4 py-3">Archives PDF complètes</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓</td></tr>
           <tr><td class="px-4 py-3">Alertes email &amp; WhatsApp</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓ Illimité</td></tr>
           <tr><td class="px-4 py-3">Résultats, entreprises et exports</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td><td class="text-center text-primary">✓</td></tr>
-          <tr><td class="px-4 py-3">Radar concurrentiel</td><td class="text-center text-error">✕</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓ Illimité</td></tr>
+          <tr><td class="px-4 py-3">Radar concurrentiel</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓ 5 concurrents</td><td class="text-center text-primary">✓ Illimité</td></tr>
           <tr><td class="px-4 py-3">Comptes collaborateurs</td><td class="text-center text-error">✕</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓ Jusqu'à 5</td></tr>
           <tr><td class="px-4 py-3">Accès API et clés</td><td class="text-center text-error">✕</td><td class="text-center text-error">✕</td><td class="text-center text-primary">✓</td></tr>
         </tbody></table></div>
@@ -874,23 +874,12 @@ tailwind.config = {
           <!-- Right: Guest Quick Signup OR Signed-in Dashboard Shortcut -->
           <div class="lg:col-span-6">
             <div id="express-auth-guest" class="rounded-3xl bg-surface-container-lowest text-on-surface p-7 sm:p-8 shadow-2xl space-y-5">
-              <div class="relative overflow-hidden rounded-2xl h-64 sm:h-80">
+              <div class="relative overflow-hidden rounded-2xl h-80 sm:h-[30rem]">
                 <img src="https://media-s3-us-east-1.ceros.com/bdo/images/2020/08/28/1c3026b9873b9867fea004b1ac8502c7/black-female-boss-leading-corporate-meeting-talking-to-diverse-businesspeople-image.jpg?crop=5127%2C3612%2Cx143%2Cy0&fit=bounds&imageOpt=1&width=1200" alt="Une dirigeante accompagne une équipe en réunion" class="h-full w-full object-cover" loading="lazy" referrerpolicy="no-referrer">
                 <div class="absolute inset-0 bg-gradient-to-t from-primary/70 via-transparent to-transparent"></div>
                 <div class="absolute bottom-3 left-4 right-4 text-sm font-bold text-white">Accompagnement professionnel, de l'inscription au pilotage</div>
               </div>
-              <div class="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary/10 via-secondary-container/20 to-tertiary-container/20 p-5">
-                <div class="absolute -right-8 -top-10 h-28 w-28 rounded-full bg-secondary-container/30 blur-xl"></div>
-                <div class="relative flex items-center gap-4">
-                  <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-primary text-on-primary shadow-lg"><span class="material-symbols-outlined text-3xl">rocket_launch</span></div>
-                  <div><div class="text-[10px] font-bold uppercase tracking-[.16em] text-primary">Accès complet en 3 étapes</div><h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Votre espace Veille-BF</h3><p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Un pilotage professionnel des marchés publics dès votre connexion Google.</p></div>
-                </div>
-                <div class="relative mt-4 grid grid-cols-3 gap-2 text-center text-[10px] font-semibold text-on-surface-variant"><div><span class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-on-primary">1</span>Connexion</div><div><span class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-secondary text-on-secondary">2</span>Profil</div><div><span class="mx-auto mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-tertiary text-on-tertiary">3</span>Pilotage</div></div>
-              </div>
-              <style>
-                #express-auth-guest > div:nth-child(3),
-                #express-auth-guest > p { display:none }
-              </style>
+              <style>#express-auth-guest > p { display:none }</style>
               <div>
                 <h3 class="font-headline-sm text-headline-sm font-bold text-on-surface">Ouvrir mon espace entreprise</h3>
                 <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Démarrez en un clic avec Google ou votre adresse professionnelle.</p>

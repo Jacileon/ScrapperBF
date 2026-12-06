@@ -6,6 +6,7 @@
   var NAV = [
     {href:'/tableau-de-bord', key:'dashboard', icon:'house', label:'Tableau de bord'},
     {href:'/marches', key:'markets', icon:'briefcase-business', label:'Marchés publics'},
+    {href:'/communiques', key:'communiques', icon:'megaphone', label:'Communiqués'},
     {href:'/mes-marches', key:'suivis', icon:'bookmark', label:'Mes marchés'},
     {href:'/resultats', key:'resultats', icon:'trophy', label:'Résultats', feature:'resultats'},
     {href:'/radar', key:'radar', icon:'radar', label:'Radar concurrent'},
