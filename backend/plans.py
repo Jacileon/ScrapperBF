@@ -21,7 +21,8 @@ FEAT_ALERTES = "alertes"                 # alertes email/WhatsApp
 FEAT_EXPORT = "export"                   # export CSV / Excel
 FEAT_API = "api"                         # accès API + clés
 FEAT_EQUIPE = "equipe"                   # multi-utilisateurs
-FEAT_ARCHIVES_PDF = "archives_pdf"       # accès illimité aux archives PDF des mois antérieurs
+FEAT_TEXTE_SOURCE = "texte_source"       # lire le texte intégral (MD) des avis & communiqués — Pro+
+FEAT_ARCHIVES_PDF = "archives_pdf"       # télécharger le PDF officiel du bulletin — Entreprise
 FEAT_RADAR_NOTIF = "radar_notifications" # notifications quand un concurrent surveillé gagne
 FEAT_ALERTE_WHATSAPP = "alerte_whatsapp" # canal WhatsApp direct (< 10 min)
 FEAT_ALERTE_SMS = "alerte_sms"           # canal SMS d'urgence — désactivé pour tous (non disponible)
@@ -45,6 +46,7 @@ PLANS: dict[str, dict] = {
             FEAT_EXPORT: False,
             FEAT_API: False,
             FEAT_EQUIPE: False,
+            FEAT_TEXTE_SOURCE: False,   # pas de texte intégral (avis/communiqués)
             FEAT_ARCHIVES_PDF: False,
             FEAT_RADAR_NOTIF: False,   # pas de notification concurrent
             FEAT_ALERTE_WHATSAPP: False,
@@ -93,7 +95,8 @@ PLANS: dict[str, dict] = {
             FEAT_EXPORT: True,
             FEAT_API: False,
             FEAT_EQUIPE: False,
-            FEAT_ARCHIVES_PDF: True,
+            FEAT_TEXTE_SOURCE: True,    # lecture du texte intégral (avis + communiqués)
+            FEAT_ARCHIVES_PDF: False,   # téléchargement PDF réservé à l'offre Entreprise
             FEAT_RADAR_NOTIF: True,
             FEAT_ALERTE_WHATSAPP: True,
             FEAT_ALERTE_SMS: False,    # SMS d'urgence non disponible (même en Pro)
@@ -143,7 +146,8 @@ PLANS: dict[str, dict] = {
             FEAT_EXPORT: True,
             FEAT_API: True,
             FEAT_EQUIPE: True,
-            FEAT_ARCHIVES_PDF: True,
+            FEAT_TEXTE_SOURCE: True,    # lecture du texte intégral (avis + communiqués)
+            FEAT_ARCHIVES_PDF: True,    # + téléchargement du PDF officiel du bulletin
             FEAT_RADAR_NOTIF: True,
             FEAT_ALERTE_WHATSAPP: True,
             FEAT_ALERTE_SMS: False,    # SMS d'urgence non disponible
@@ -186,8 +190,8 @@ EDITABLE_QUOTA_KEYS = (
 )
 EDITABLE_FEATURE_KEYS = (
     FEAT_RECHERCHE, FEAT_FICHES, FEAT_RESULTATS, FEAT_ENTREPRISES, FEAT_ALERTES,
-    FEAT_EXPORT, FEAT_API, FEAT_EQUIPE, FEAT_ARCHIVES_PDF, FEAT_RADAR_NOTIF,
-    FEAT_ALERTE_WHATSAPP, FEAT_ALERTE_SMS,
+    FEAT_EXPORT, FEAT_API, FEAT_EQUIPE, FEAT_TEXTE_SOURCE, FEAT_ARCHIVES_PDF,
+    FEAT_RADAR_NOTIF, FEAT_ALERTE_WHATSAPP, FEAT_ALERTE_SMS,
 )
 
 # --------------------------------------------------------------------------- #

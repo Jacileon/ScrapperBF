@@ -588,12 +588,14 @@ window.VBF_LIVE.ready().then(function(D){
   var currentYear = realCurrentYear;
   var currentMonth = realCurrentMonth;
   var selectedDate = null;
-  var isUserPro = false;
+  var isUserPro = false;        // Pro+ : lecture du texte intégral (avis/communiqués)
+  var isUserEnterprise = false; // Entreprise : téléchargement du PDF officiel
 
   if (window.VBF && window.VBF.me) {
     window.VBF.me().then(function(u){
       if (u && (u.plan_id === 'pro' || u.plan_id === 'entreprise' || (window.VBF.planAtLeast && window.VBF.planAtLeast(u, 'pro')))) {
         isUserPro = true;
+        isUserEnterprise = (u.plan_id === 'entreprise') || (window.VBF.planAtLeast && window.VBF.planAtLeast(u, 'entreprise'));
         renderCalendar();
       }
     });
@@ -710,7 +712,7 @@ window.VBF_LIVE.ready().then(function(D){
     bList.forEach(function(b){
       var pdfUrl = b.pdf_filename ? ('/bulletins_pdf/' + encodeURIComponent(b.pdf_filename)) : null;
       var isCurrentMonthBulletin = (b.year === realCurrentYear && b.month === realCurrentMonth);
-      var canAccessPdf = isUserPro || isCurrentMonthBulletin;
+      var canAccessPdf = isUserEnterprise;
 
       bodyHtml += '<div class="bulletin-card-detail">'
         + '<div class="bulletin-card-title">'
@@ -734,8 +736,8 @@ window.VBF_LIVE.ready().then(function(D){
           var safeLabel = (b.label || '').replace(/'/g, "\\'");
           var safeDate = (b.date_fr || b.date || '').replace(/'/g, "\\'");
           bodyHtml += '<a class="btn-pdf-locked" href="/tarifs?gate=archives_pdf">'
-            + '<div style="display:flex;align-items:center;gap:6px"><i data-icon="lock" data-size="15" style="color:#d97706"></i> <span>PDF officiel (archive antérieure)</span></div>'
-            + '<span class="badge-lock">Réservé Pro &amp; Entreprise</span>'
+            + '<div style="display:flex;align-items:center;gap:6px"><i data-icon="lock" data-size="15" style="color:#d97706"></i> <span>PDF officiel du bulletin</span></div>'
+            + '<span class="badge-lock">Réservé Entreprise</span>'
             + '</a>';
         }
       } else {
@@ -837,14 +839,14 @@ window.VBF_LIVE.ready().then(function(D){
     var html = filtered.map(function(b){
       var pdfUrl = b.pdf_filename ? ('/bulletins_pdf/' + encodeURIComponent(b.pdf_filename)) : null;
       var isCurrentMonthBulletin = (b.year === realCurrentYear && b.month === realCurrentMonth);
-      var canAccessPdf = isUserPro || isCurrentMonthBulletin;
+      var canAccessPdf = isUserEnterprise;
 
       var pdfCell = '';
       if (pdfUrl) {
         if (canAccessPdf) {
           pdfCell = '<a class="link" href="' + pdfUrl + '" target="_blank" style="display:inline-flex;align-items:center;gap:4px;font-weight:600"><i data-icon="file-down" data-size="14"></i> PDF ' + (b.pdf_size_mo ? '(' + b.pdf_size_mo + ' Mo)' : '') + '</a>';
         } else {
-          pdfCell = '<a class="badge-lock" href="/tarifs?gate=archives_pdf" style="text-decoration:none"><i data-icon="lock" data-size="12"></i> Réservé Pro</a>';
+          pdfCell = '<a class="badge-lock" href="/tarifs?gate=archives_pdf" style="text-decoration:none"><i data-icon="lock" data-size="12"></i> Réservé Entreprise</a>';
         }
       } else {
         pdfCell = '<span class="muted" style="font-size:12px">En attente</span>';

@@ -114,8 +114,37 @@ def clean_page_lines(raw_text: str) -> List[str]:
     return cleaned
 
 
+_CALENDRIER_CACHE: dict | None = None
+
+
+def date_fr_du_bulletin(num_bulletin) -> str:
+    """Date de parution FR autoritative, lue depuis data_bulletins_calendrier.json
+    par numéro de bulletin. C'est la SEULE source fiable : le pied de page des PDF
+    contient une ligne template jamais mise à jour (« N°3827 – lundi 04 Mars 2024 »)
+    superposée à la vraie (« N° 4546 – Vendredi 04 decembre 2026 »), et l'OCR
+    attrape souvent la mauvaise. Retourne '' si le bulletin est absent du calendrier."""
+    global _CALENDRIER_CACHE
+    import re as _re
+    if _CALENDRIER_CACHE is None:
+        _CALENDRIER_CACHE = {}
+        try:
+            from pathlib import Path
+            p = Path(__file__).resolve().parent / "data_bulletins_calendrier.json"
+            for e in json.loads(p.read_text(encoding="utf-8")):
+                key = _re.sub(r"\D", "", str(e.get("num", "")))
+                if key:
+                    _CALENDRIER_CACHE[key] = e.get("date_fr") or ""
+        except Exception:
+            _CALENDRIER_CACHE = {}
+    key = _re.sub(r"\D", "", str(num_bulletin or ""))
+    return _CALENDRIER_CACHE.get(key, "")
+
+
 def extraire_date_parution(pdf_path: str, first_page_text: str) -> str:
-    """Extrait la date de parution depuis la page 1 du bulletin."""
+    """Extrait la date de parution depuis la page 1 du bulletin.
+
+    Repli uniquement : on privilégie `date_fr_du_bulletin`. Ici on ignore la ligne
+    template (année 2024) pour ne pas renvoyer « lundi 04 Mars 2024 »."""
     txt = first_page_text or ""
     for m_pat, m_rep in [
         (r'j\s+anvier', 'janvier'), (r'f\s+[ée]vrier', 'février'), (r'm\s+ars', 'mars'),
@@ -125,15 +154,20 @@ def extraire_date_parution(pdf_path: str, first_page_text: str) -> str:
     ]:
         txt = re.sub(m_pat, m_rep, txt, flags=re.I)
 
-    m = re.search(
+    # Toutes les occurrences « N°<num> – <date> » ; on ignore la ligne template
+    # (année 2024 = pied de page figé du Quotidien).
+    for mm in re.finditer(
         r'N°\s*\d{4}(?:\s*\(bis\))?\s*(?:[–\-]|du)\s*([A-Za-zÀ-ÿ]+\s+\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+\d{4})',
-        txt,
-        re.IGNORECASE
-    )
-    if m:
-        return m.group(1).strip()
-    m2 = re.search(r'(\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+202[456])', txt)
-    return m2.group(1).strip() if m2 else ""
+        txt, re.IGNORECASE
+    ):
+        cand = mm.group(1).strip()
+        if not cand.endswith("2024"):
+            return cand
+    for mm in re.finditer(r'(\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+202[456])', txt):
+        cand = mm.group(1).strip()
+        if not cand.endswith("2024"):
+            return cand
+    return ""
 
 
 def classify_raw_type(text: str) -> str:
@@ -216,7 +250,8 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin: int) -> List[Dict[
     doc = pdfium.PdfDocument(pdf_path)
     total_pages = len(doc)
     first_page_txt = doc[0].get_textpage().get_text_range() if total_pages > 0 else ""
-    date_parution = extraire_date_parution(pdf_path, first_page_txt)
+    # Source prioritaire = calendrier (par numéro de bulletin) ; repli = page 1.
+    date_parution = date_fr_du_bulletin(num_bulletin) or extraire_date_parution(pdf_path, first_page_txt)
 
     candidate_pages = []
     for idx in range(2, total_pages):  # Ignorer couverture (0) et sommaire (1)

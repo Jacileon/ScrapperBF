@@ -16,10 +16,37 @@ import re
 _SENT_END = (".", ":", ";", "!", "?", "…", ")")
 _BULLET = re.compile(r"^\s*(?:[-•*]|\d{1,2}[.\)]|[a-z]\)|[IVX]+[.\)])\s+", re.I)
 
+# Étiquette « Libellé : … » en début de ligne (ex. « Financement : », « Montant
+# Prévisionnel : », « Date de dépouillement : »). Une telle ligne est une
+# information autonome : on ne doit JAMAIS l'agglutiner à la ligne précédente.
+_LABEL = re.compile(r"^[^:\n]{1,34}:\s")
+
+
+def _is_wrap_continuation(prev: str, cur: str, cur_is_bullet: bool) -> bool:
+    """Vrai si `cur` est la suite « wrappée » (coupée par le PDF) de `prev`, et
+    non une nouvelle ligne logique. On ne refusionne que les vraies coupures de
+    paragraphe : la ligne précédente ne finit pas une phrase, la ligne courante
+    n'est ni une puce, ni une étiquette, et elle commence en minuscule ou par un
+    chiffre « nu » (ex. « 2026. » qui complète « …gestion »). Les lignes qui
+    commencent par une MAJUSCULE (nouvelles étiquettes, « Lot », « Financement »,
+    « N° … », en-têtes de colonnes) restent donc sur leur propre ligne."""
+    if cur_is_bullet or not cur or prev.endswith(_SENT_END):
+        return False
+    if _LABEL.match(cur):
+        return False
+    c0 = cur[0]
+    if c0.isalpha() and c0.islower():
+        return True
+    # chiffre « nu » (pas un marqueur de liste « 1. »), ex. année de fin « 2026. »
+    if c0.isdigit() and not re.match(r"^\d{1,2}[.\)]\s", cur):
+        return True
+    return False
+
 
 def clean_communique_text(s: str | None) -> str:
-    """Rend un texte PDF plus lisible : fusionne les lignes « wrappées » en
-    paragraphes, normalise les espaces et réduit les lignes vides multiples."""
+    """Rend un texte PDF plus lisible : fusionne les vraies lignes « wrappées »
+    en paragraphes (sans agglutiner les étiquettes / en-têtes), normalise les
+    espaces et réduit les lignes vides multiples."""
     if not s:
         return ""
     s = s.replace("\r\n", "\n").replace("\r", "\n")
@@ -33,13 +60,98 @@ def clean_communique_text(s: str | None) -> str:
         if not out or out[-1] == "":
             out.append(ln)
             continue
-        prev = out[-1]
-        # Nouveau paragraphe si la ligne précédente termine une phrase
-        # ou si la ligne courante est une puce / un numéro.
-        if prev.endswith(_SENT_END) or _BULLET.match(ln):
-            out.append(ln)
+        if _is_wrap_continuation(out[-1], ln, bool(_BULLET.match(ln))):
+            out[-1] = out[-1] + " " + ln
         else:
-            out[-1] = prev + " " + ln
+            out.append(ln)
+    txt = "\n".join(out)
+    txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+    return txt
+
+
+# --------------------------------------------------------------------------- #
+# Variante « avis de marché »
+# --------------------------------------------------------------------------- #
+# Les textes intégraux des avis (annonces_avis.texte_integral) sont des
+# extractions PDF -> Markdown structuré : un bloc de front-matter YAML
+# (--- ... ---) de métadonnées machine redondantes avec la fiche, un titre `#`,
+# une liste `-` de métadonnées, un sous-titre `## Contenu intégral...`, puis le
+# corps de l'annonce. Le corps souffre des MÊMES wraps « durs » que les
+# communiqués (lignes coupées en plein milieu d'une phrase).
+#
+# `clean_avis_text` répare ces wraps tout en PRÉSERVANT la structure (titres,
+# puces, listes numérotées, puces Ø) : chaque élément structurant reste sur sa
+# propre ligne, seules les lignes de continuation d'un même paragraphe sont
+# refusionnées. Le front-matter YAML (bruit machine) est retiré et les marqueurs
+# d'emphase `**...**` sont nettoyés, car le texte est affiché en clair (<pre>),
+# pas interprété comme du Markdown. Aucun contenu rédactionnel n'est perdu.
+
+_AVIS_HR = re.compile(r"^(-{3,}|={3,}|\*{3,}|_{3,})$")
+_AVIS_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+_AVIS_BULLET = re.compile(
+    r"^\s*(?:[-•*▪◦]|Ø|o\s|\d{1,2}[.\)]|[a-z]\)|[IVX]+[.\)])\s*", re.I
+)
+_AVIS_FRONTMATTER = re.compile(r"^﻿?---\n.*?\n---\n", re.S)
+_MD_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_MD_BOLD_ALT = re.compile(r"__(.+?)__")
+
+
+def _strip_inline_md(t: str) -> str:
+    """Retire les marqueurs d'emphase Markdown (gras) qui, en affichage <pre>,
+    apparaissent comme du bruit littéral (`**`, `__`)."""
+    t = _MD_BOLD.sub(r"\1", t)
+    t = _MD_BOLD_ALT.sub(r"\1", t)
+    return t
+
+
+def clean_avis_text(s: str | None) -> str:
+    """Rend lisible le texte intégral d'un avis (Markdown issu d'un PDF) :
+    retire le front-matter YAML machine, répare les vraies lignes wrappées du
+    corps (sans agglutiner les étiquettes / en-têtes de colonnes), et CONSERVE
+    la structure Markdown (titres `#`, listes `-`, gras `**…**`) afin que le
+    front la restitue en HTML lisible (`VBF.renderDoc`)."""
+    if not s:
+        return ""
+    s = s.replace("\r\n", "\n").replace("\r", "\n")
+    # Retrait du bloc de métadonnées YAML en tête (redondant avec la fiche).
+    s = _AVIS_FRONTMATTER.sub("", s, count=1)
+
+    out: list[str] = []
+    for raw in s.split("\n"):
+        ln = re.sub(r"[ \t]+", " ", raw).strip()
+
+        # Filets horizontaux Markdown / délimiteurs résiduels -> séparateur.
+        if _AVIS_HR.match(ln):
+            if out and out[-1] != "":
+                out.append("")
+            continue
+
+        # Titres Markdown : conservés tels quels (le front les rend en en-têtes),
+        # isolés par des lignes vides pour couper tout paragraphe en cours.
+        mh = _AVIS_HEADING.match(ln)
+        if mh:
+            if out and out[-1] != "":
+                out.append("")
+            out.append(ln)
+            out.append("")
+            continue
+
+        if ln == "":
+            if out and out[-1] != "":
+                out.append("")
+            continue
+
+        is_bullet = bool(_AVIS_BULLET.match(ln))
+        if not out or out[-1] == "":
+            out.append(ln)
+            continue
+        # On ne refusionne que les vraies coupures de wrap (cf. _is_wrap_continuation) ;
+        # les puces et les lignes-étiquettes restent sur leur propre ligne.
+        if _is_wrap_continuation(out[-1], ln, is_bullet):
+            out[-1] = out[-1] + " " + ln
+        else:
+            out.append(ln)
+
     txt = "\n".join(out)
     txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
     return txt

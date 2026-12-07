@@ -184,11 +184,84 @@
     toast('Export CSV téléchargé (' + (rows ? rows.length : 0) + ' ligne(s))');
   }
 
+  // ------------------------------------------------------------------- //
+  // Rendu lisible d'un texte source (avis / communiqué) nettoyé côté serveur.
+  // L'entrée est un « Markdown léger » (titres `#`, listes `-`/`1.`, gras
+  // `**…**`) où les vraies lignes wrappées ont déjà été recousues. On le
+  // restitue en HTML structuré (titres, listes, paragraphes) au lieu d'un bloc
+  // <pre> brut — tout le texte est échappé (sécurité XSS), seuls les éléments
+  // de structure reconnus produisent des balises. Les lignes consécutives non
+  // structurées (colonnes de tableaux OCR aplatis) sont conservées telles
+  // quelles, séparées par <br>, pour rester lisibles sans être agglutinées.
+  function _escDoc(s) {
+    return (s == null ? '' : ('' + s)).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function _inlineMd(s) {
+    return s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/__(.+?)__/g, '<strong>$1</strong>');
+  }
+  function renderDoc(text) {
+    if (!text) return '';
+    var lines = ('' + text).replace(/\r\n?/g, '\n').split('\n');
+    var html = [], para = [], list = null;
+    var reH = /^(#{1,6})\s+(.*)$/;
+    var reBul = /^\s*(?:[-•*▪◦Ø]|o)\s+(.*)$/;
+    var reNum = /^\s*(\d{1,2})[.)]\s+(.*)$/;
+    var reHr = /^(-{3,}|={3,}|_{3,}|\*{3,})$/;
+    function flushPara() {
+      if (para.length) {
+        html.push('<p style="margin:0 0 11px;line-height:1.65;color:var(--ink);word-break:break-word">' + para.join('<br>') + '</p>');
+        para = [];
+      }
+    }
+    function flushList() {
+      if (list) {
+        html.push('<' + list.tag + ' style="margin:0 0 11px;padding-left:22px;line-height:1.6;color:var(--ink)">' + list.items.join('') + '</' + list.tag + '>');
+        list = null;
+      }
+    }
+    function flushAll() { flushPara(); flushList(); }
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i].replace(/[ \t]+/g, ' ').trim();
+      if (ln === '') { flushAll(); continue; }
+      if (reHr.test(ln)) { flushAll(); html.push('<hr style="border:0;border-top:1px dashed var(--line);margin:12px 0">'); continue; }
+      var mh = ln.match(reH);
+      if (mh) {
+        flushAll();
+        var lvl = mh[1].length;
+        var fs = lvl <= 1 ? 15.5 : 14;
+        html.push('<div style="font-weight:700;font-size:' + fs + 'px;margin:16px 0 7px;color:var(--ink)">' + _inlineMd(_escDoc(mh[2])) + '</div>');
+        continue;
+      }
+      var mb = ln.match(reBul);
+      if (mb) {
+        flushPara();
+        if (!list || list.tag !== 'ul') { flushList(); list = { tag: 'ul', items: [] }; }
+        list.items.push('<li style="margin:3px 0">' + _inlineMd(_escDoc(mb[1])) + '</li>');
+        continue;
+      }
+      var mn = ln.match(reNum);
+      if (mn) {
+        flushPara();
+        if (!list || list.tag !== 'ol') { flushList(); list = { tag: 'ol', items: [] }; }
+        // value=N : conserve la numérotation officielle d'origine.
+        list.items.push('<li value="' + _escDoc(mn[1]) + '" style="margin:4px 0">' + _inlineMd(_escDoc(mn[2])) + '</li>');
+        continue;
+      }
+      flushList();
+      para.push(_inlineMd(_escDoc(ln)));
+    }
+    flushAll();
+    return html.join('');
+  }
+
   window.VBF = {
     api: api, me: me, logout: logout,
     planRank: planRank, hasFeature: hasFeature, planAtLeast: planAtLeast,
     fmtFcfa: fmtFcfa, gate: gate, ORDER: ORDER,
     toast: toast, confirm: confirmModal, prompt: promptModal,
-    exportCsv: exportCsv
+    exportCsv: exportCsv, renderDoc: renderDoc
   };
 })();

@@ -329,37 +329,35 @@ def serve_bulletin_pdf(filename: str, request: Request):
         raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
 
     b_year, b_month, b_date = _lookup_bulletin_date(clean_fn)
-    now = datetime.now()
-    current_year, current_month = now.year, now.month
 
-    # Si le bulletin est du mois en cours, accès libre aux comptes connectés
-    is_current_month = (b_year == current_year and b_month == current_month)
-
-    if not is_current_month:
-        user_plan = plan_of(user)
-
-        if not plan_at_least(user_plan, "pro"):
-            accept = request.headers.get("accept", "")
-            if "text/html" in accept:
-                return RedirectResponse(
-                    url="/tarifs?gate=archives_pdf",
-                    status_code=303,
-                )
-            raise HTTPException(
-                status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                detail={
-                    "code": "upgrade_required",
-                    "feature": "archives_pdf",
-                    "bulletin": clean_fn,
-                    "bulletin_date": b_date,
-                    "plan_requis": "pro",
-                    "plan_actuel": user_plan,
-                    "message": (
-                        "L'accès aux archives PDF des mois précédents est réservé aux offres Pro et Entreprise. "
-                        "L'offre gratuite permet de consulter les bulletins officiels du mois en cours."
-                    ),
-                },
+    # Règle de téléchargement des PDF officiels : réservé à l'offre ENTREPRISE.
+    #   - Gratuit : ni texte intégral, ni PDF ;
+    #   - Pro     : lecture du texte intégral (avis + communiqués), PAS le PDF ;
+    #   - Entreprise : lecture du texte intégral + téléchargement du PDF officiel.
+    user_plan = plan_of(user)
+    if not plan_at_least(user_plan, "entreprise"):
+        accept = request.headers.get("accept", "")
+        if "text/html" in accept:
+            return RedirectResponse(
+                url="/tarifs?gate=archives_pdf",
+                status_code=303,
             )
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail={
+                "code": "upgrade_required",
+                "feature": "archives_pdf",
+                "bulletin": clean_fn,
+                "bulletin_date": b_date,
+                "plan_requis": "entreprise",
+                "plan_actuel": user_plan,
+                "message": (
+                    "Le téléchargement des PDF officiels des bulletins est réservé à l'offre Entreprise. "
+                    "L'offre Pro donne accès au texte intégral de chaque avis et communiqué, "
+                    "mais pas au téléchargement du PDF."
+                ),
+            },
+        )
 
     return FileResponse(
         path=pdf_path,

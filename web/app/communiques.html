@@ -139,6 +139,8 @@ window.VBF_LIVE.ready().then(function(D){
   window.addEventListener('keydown', function(e){ if(e.key==='Escape' && overlay.classList.contains('open')) closeDrawer(); });
 
   function box(label, val, full){ return '<div class="cm-box'+(full?'" style="grid-column:1/-1':'')+'"><span>'+label+'</span><b>'+val+'</b></div>'; }
+  // Date-artefact OCR récurrente (pied de page template du Quotidien) : à masquer.
+  function cleanPubDate(raw){ return (!raw || /0?4\s+mars\s+2024/i.test(raw)) ? '' : raw; }
 
   function openCom(m){
     if(!m) return;
@@ -149,7 +151,7 @@ window.VBF_LIVE.ready().then(function(D){
     dAuth.innerHTML = '<i data-icon="landmark" data-size="14"></i> <span>'+V(m.authority,'DGCMEF / Autorité publique')+'</span>';
     var meta = '<div class="cm-meta">'
       + box('Référence', esc(V(m.ref,'—')))
-      + box('Publication', esc(V(m.bulletin,'—'))+' · '+esc(V(m.pub_raw, window.fmtDate(m.pub))))
+      + box('Publication', esc(V(m.bulletin,'—'))+(cleanPubDate(V(m.pub_raw, window.fmtDate(m.pub)))?' · '+esc(cleanPubDate(V(m.pub_raw, window.fmtDate(m.pub)))):''))
       + (m.motif?box('Motif / Action', esc(m.motif), true):'')
       + (m.deadline?box('Nouvelle échéance', esc(V(m.deadline_raw, window.fmtDate(m.deadline)))+(m.deadline_time?' à '+esc(m.deadline_time):'')):'')
       + '</div>';
@@ -162,8 +164,27 @@ window.VBF_LIVE.ready().then(function(D){
     window.VBF.api('/api/communiques/'+encodeURIComponent(m.tok)).then(function(d){
       var host = document.getElementById('cm-text'); if(!host) return;
       if(d && d.available && d.texte){
-        host.innerHTML = '<h3 style="font-size:14px;margin:4px 0 10px">Texte intégral du communiqué</h3>'
-          + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:13.5px;line-height:1.7;margin:0;color:var(--ink)">'+esc(d.texte)+'</pre>';
+        var srcName = V(d.bulletin, m.bulletin);
+        var srcBits = [];
+        if(srcName) srcBits.push('Extrait de <b>'+esc(srcName)+'</b>');
+        if(d.page) srcBits.push('p. '+esc(String(d.page)));
+        // Téléchargement du PDF officiel : réservé à l'offre Entreprise.
+        var pdfBtn = d.pdf_url
+          ? '<a class="button secondary-button" style="padding:7px 12px;font-size:12.5px" href="'+esc(d.pdf_url)+(d.page?'#page='+encodeURIComponent(d.page):'')+'" target="_blank" rel="noopener" download><i data-icon="download" data-size="14"></i> Télécharger le PDF officiel</a>'
+          : (d.pdf_locked
+            ? '<a class="button secondary-button" style="padding:7px 12px;font-size:12.5px" href="/tarifs?gate=archives_pdf"><i data-icon="lock" data-size="13"></i> PDF officiel — offre Entreprise</a>'
+            : '');
+        var srcBar = (srcBits.length||pdfBtn)
+          ? '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:2px 0 10px">'
+            + '<span style="font-size:12.5px;color:var(--muted)">'+(srcBits.join(' · ')||'')+'</span>'+pdfBtn+'</div>'
+          : '';
+        var origine = (d.bulletin_origine && String(d.bulletin_origine).trim())
+          ? '<p style="font-size:12.5px;color:var(--muted);margin:0 0 10px">Se rapporte à la publication d\'origine : <b>'+esc(d.bulletin_origine)+'</b></p>'
+          : '';
+        var hint = '<p style="font-size:12px;color:var(--muted);background:var(--surface-2,#f6f7f9);border:1px solid var(--line,#e6e8ec);border-radius:8px;padding:8px 10px;margin:0 0 10px;display:flex;gap:7px;align-items:flex-start"><i data-icon="info" data-size="14"></i><span>Ce texte est une transcription automatique du PDF. Les tableaux (notes, montants, soumissionnaires) sont restitués à plat&nbsp;: pour la mise en page exacte, ouvrez le PDF officiel ci-dessus.</span></p>';
+        host.innerHTML = '<h3 style="font-size:14px;margin:4px 0 8px">Texte intégral du communiqué</h3>'
+          + srcBar + origine + hint
+          + '<div style="font-size:13.5px;line-height:1.65;color:var(--ink);overflow-x:auto">'+window.VBF.renderDoc(d.texte)+'</div>';
       } else {
         host.innerHTML = '<div class="panel" style="padding:26px;text-align:center">'
           + '<div class="vbf-gate-ico"><i data-icon="lock" data-size="24"></i></div>'

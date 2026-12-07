@@ -21,11 +21,76 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from backend.db import get_db
 from backend.deps import (consume_quota, get_current_user_optional, plan_of,
                           require_feature, require_user, resolve_opaque_str)
-from backend.plans import FEAT_ARCHIVES_PDF, has_feature
+from backend.plans import FEAT_ARCHIVES_PDF, FEAT_TEXTE_SOURCE, has_feature
 from backend.security import encode_opaque_id
-from backend.text_clean import clean_communique_text
+from backend.text_clean import clean_avis_text, clean_communique_text
 
 router = APIRouter(prefix="/api", tags=["data"])
+
+
+# --------------------------------------------------------------------------- #
+# Résolution du PDF officiel du bulletin
+# --------------------------------------------------------------------------- #
+# Les avis/communiqués stockent `numero_bulletin` (« Quotidien N°4547 »), mais le
+# nom réel du fichier PDF varie (« Quotidien N°4157.pdf » vs « Quotidien 4157.pdf »,
+# variantes « (bis) »). On résout donc le vrai fichier servable en cherchant par
+# numéro dans le dossier des PDF, au lieu de concaténer naïvement « .pdf » (ce qui
+# renvoyait un 404) ou de dériver du `source_file` (chemin .md découpé, non servable).
+import re as _re
+from pathlib import Path as _Path
+
+_PDF_DIR = _Path(__file__).resolve().parents[1] / "telechargements_pdf"
+_PDF_INDEX_CACHE: dict | None = None
+
+
+def _pdf_index() -> dict[str, str]:
+    """{digits_du_numero: nom_de_fichier.pdf} pour les PDF du dossier (hors (bis))."""
+    global _PDF_INDEX_CACHE
+    if _PDF_INDEX_CACHE is not None:
+        return _PDF_INDEX_CACHE
+    idx: dict[str, str] = {}
+    try:
+        for p in _PDF_DIR.glob("*.pdf"):
+            name = p.name
+            m = _re.search(r"(\d{3,5})", name)
+            if not m:
+                continue
+            key = m.group(1)
+            # On privilégie le fichier « principal » (sans « (bis) », nom le plus court).
+            is_bis = "(bis)" in name.lower()
+            cur = idx.get(key)
+            if cur is None:
+                idx[key] = name
+            elif ("(bis)" in cur.lower()) and not is_bis:
+                idx[key] = name
+            elif is_bis == ("(bis)" in cur.lower()) and len(name) < len(cur):
+                idx[key] = name
+    except Exception:
+        pass
+    _PDF_INDEX_CACHE = idx
+    return idx
+
+
+def resolve_bulletin_pdf_url(numero_bulletin: str | None) -> str | None:
+    """URL servable `/bulletins_pdf/<fichier réel>` du bulletin, ou None si absent."""
+    if not numero_bulletin:
+        return None
+    from urllib.parse import quote
+    num = (numero_bulletin or "").strip()
+    # 1) correspondance exacte si le PDF porte déjà ce nom
+    exact = _PDF_DIR / (num if num.lower().endswith(".pdf") else num + ".pdf")
+    try:
+        if exact.is_file():
+            return "/bulletins_pdf/" + quote(exact.name)
+    except Exception:
+        pass
+    # 2) résolution par numéro de bulletin
+    m = _re.search(r"(\d{3,5})", num)
+    if m:
+        fname = _pdf_index().get(m.group(1))
+        if fname:
+            return "/bulletins_pdf/" + quote(fname)
+    return None
 
 
 # --------------------------------------------------------------------------- #
@@ -288,20 +353,22 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
         raise HTTPException(status_code=404, detail="Marché non trouvé")
     data = dict(row)
 
-    # BLOC 3 — gating : le texte source / PDF officiel est réservé aux offres Pro+.
-    if not has_feature(plan_of(user), FEAT_ARCHIVES_PDF):
+    # BLOC 3 — gating : lire le texte intégral (MD) de l'avis est réservé aux
+    # offres Pro et Entreprise. Le TÉLÉCHARGEMENT du PDF officiel est, lui,
+    # réservé à l'offre Entreprise (voir pdf_url plus bas).
+    if not has_feature(plan_of(user), FEAT_TEXTE_SOURCE):
         conn.close()
         return {
             "tok": market_ref,
             "available": False,
             "gated": True,
-            "feature": FEAT_ARCHIVES_PDF,
+            "feature": FEAT_TEXTE_SOURCE,
             "plan_actuel": plan_of(user),
             "plan_requis": "pro",
             "message": (
-                "Document en cours de numérisation. La consultation et le "
-                "téléchargement du texte source intégral de l'avis (et du PDF "
-                "officiel) sont inclus dans les offres Pro et Entreprise."
+                "La consultation du texte intégral de l'avis est incluse dans "
+                "les offres Pro et Entreprise. Le téléchargement du PDF officiel "
+                "du bulletin est réservé à l'offre Entreprise."
             ),
         }
 
@@ -359,23 +426,29 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
                         "autorite": rc.get("autorite_emetteur"),
                         "date_parution": rc.get("date_parution"),
                         "page": rc.get("page"),
-                        "texte": (rc.get("texte_integral") or "").strip(),
+                        "texte": clean_communique_text(rc.get("texte_integral")),
                     })
 
     conn.close()
 
     source_file = data.get("source_file")
-    pdf_url = None
-    if source_file and str(source_file).strip():
-        from urllib.parse import quote
-        pdf_url = "/bulletins_pdf/" + quote(str(source_file).strip())
+    # Le PDF téléchargeable est TOUJOURS le bulletin officiel complet, résolu par
+    # numéro de bulletin (le `source_file` est un .md découpé, non servable -> 404).
+    # Téléchargement réservé à l'offre Entreprise (FEAT_ARCHIVES_PDF) : on ne révèle
+    # l'URL qu'aux comptes Entreprise ; les autres voient un appel à monter en offre.
+    pdf_can = has_feature(plan_of(user), FEAT_ARCHIVES_PDF)
+    pdf_url = resolve_bulletin_pdf_url(data.get("numero_bulletin")) if pdf_can else None
 
     # Texte intégral de l'avis si la colonne annonces_avis.texte_integral est présente
     # (migration menée par la session « données »). Exposé sous `markdown` pour rester
     # compatible avec l'endpoint /source simple de cette branche.
+    # Le texte intégral est une extraction PDF -> Markdown (front-matter YAML +
+    # corps « wrappé »). On le nettoie côté serveur (répare les retours à la ligne
+    # durs, retire le front-matter machine, préserve titres/puces/listes) pour un
+    # affichage lisible sans réécrire la source en base.
     markdown = ""
     if "texte_integral" in data and not _is_empty_source_val(data.get("texte_integral")):
-        markdown = str(data["texte_integral"]).strip()
+        markdown = clean_avis_text(str(data["texte_integral"]))
 
     return {
         "tok": market_ref,
@@ -391,6 +464,9 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
             "source_file": source_file,
         },
         "pdf_url": pdf_url,
+        # pdf_locked=True : l'utilisateur lit le texte (Pro) mais ne peut pas
+        # télécharger le PDF (réservé Entreprise) -> le front affiche un upsell.
+        "pdf_locked": (not pdf_can),
         "fields": {
             "qualifications": None if _is_empty_source_val(data.get("qualifications_ou_agrement"))
                               else data.get("qualifications_ou_agrement"),
@@ -425,6 +501,15 @@ def get_communique(com_ref: str, user: dict = Depends(require_user)):
     if not row:
         raise HTTPException(status_code=404, detail="Communiqué introuvable")
     d = dict(row)
+
+    # Lien vers le PDF officiel du bulletin d'où le communiqué a été extrait.
+    # Le nom de fichier canonique est dérivé du numéro de bulletin
+    # (« Quotidien N°4547 » -> « Quotidien N°4547.pdf »), pas de source_file
+    # (chemin machine absolu, non servable). La page permet l'ancre #page=N.
+    # Téléchargement du PDF officiel réservé à l'offre Entreprise.
+    pdf_can = has_feature(plan_of(user), FEAT_ARCHIVES_PDF)
+    pdf_url = resolve_bulletin_pdf_url(d.get("numero_bulletin")) if pdf_can else None
+
     base = {
         "tok": com_ref,
         "id": d.get("id"),
@@ -432,7 +517,10 @@ def get_communique(com_ref: str, user: dict = Depends(require_user)):
         "autorite": d.get("autorite_emetteur"),
         "reference": d.get("reference_marche_lie") or d.get("reference_normalisee"),
         "bulletin": d.get("numero_bulletin"),
+        "bulletin_origine": d.get("bulletin_origine"),
         "page": d.get("page"),
+        "pdf_url": pdf_url,
+        "pdf_locked": (not pdf_can),
         "date_parution": d.get("date_parution"),
         "ancienne_date": d.get("ancienne_date"),
         "nouvelle_date_limite": d.get("nouvelle_date_limite"),
@@ -441,7 +529,7 @@ def get_communique(com_ref: str, user: dict = Depends(require_user)):
     }
 
     # Gating : le texte intégral du communiqué est réservé aux offres Pro / Entreprise.
-    if not has_feature(plan_of(user), FEAT_ARCHIVES_PDF):
+    if not has_feature(plan_of(user), FEAT_TEXTE_SOURCE):
         base.update({
             "available": False,
             "gated": True,

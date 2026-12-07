@@ -912,23 +912,29 @@
             + '<h2 style="display:flex;align-items:center;gap:8px;font-size:16px;margin:0 0 14px"><i data-icon="file-text" data-size="18" style="color:var(--primary)"></i> Texte source de l’avis</h2>'
             + '<p style="color:var(--muted);font-size:13px;margin:0 0 14px">Document officiel : <b>' + esc(doc.bulletin || 'Quotidien DGCMEF') + '</b> (' + esc(doc.pages || '—') + ')'
             + (doc.date_parution ? ' · paru le ' + esc(doc.date_parution) : '') + '.</p>');
+          // Téléchargement du PDF officiel : réservé à l'offre Entreprise.
+          // - pdf_url présent  -> bouton de téléchargement ;
+          // - pdf_locked (Pro) -> appel à passer en Entreprise.
           if (d.pdf_url) {
-            parts.push('<a class="button" href="' + esc(d.pdf_url) + '" target="_blank" rel="noopener" style="margin-bottom:16px"><i data-icon="download" data-size="14"></i> Ouvrir le PDF officiel</a>');
+            parts.push('<a class="button" href="' + esc(d.pdf_url) + '" target="_blank" rel="noopener" download style="margin-bottom:16px"><i data-icon="download" data-size="14"></i> Télécharger le PDF du bulletin' + (doc.bulletin ? ' (' + esc(doc.bulletin) + ')' : '') + '</a>');
+          } else if (d.pdf_locked) {
+            parts.push('<a class="button ghost" href="/tarifs?gate=archives_pdf" style="margin-bottom:16px"><i data-icon="lock" data-size="13"></i> Télécharger le PDF officiel — offre Entreprise</a>');
           }
+          var docCss = 'font-size:13.5px;color:var(--ink);background:var(--bg,#f8f8f8);border-radius:10px;padding:16px;overflow-x:auto';
           if (d.markdown && ('' + d.markdown).trim()) {
             parts.push('<div style="margin-top:8px"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">Texte intégral de l’avis</div>'
-              + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;margin:0;color:var(--ink);background:var(--bg,#f8f8f8);border-radius:10px;padding:14px">' + esc(d.markdown) + '</pre></div>');
+              + '<div style="' + docCss + '">' + window.VBF.renderDoc(d.markdown) + '</div></div>');
           }
           (d.sections || []).forEach(function (s) {
             parts.push('<div style="margin-top:8px"><div style="font-weight:700;font-size:13.5px;margin-bottom:4px">' + esc(s.titre) + '</div>'
               + (s.origine ? '<div style="color:var(--muted);font-size:12px;margin-bottom:8px">' + esc(s.origine) + '</div>' : '')
-              + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;margin:0;color:var(--ink);background:var(--bg,#f8f8f8);border-radius:10px;padding:14px">' + esc(s.texte) + '</pre></div>');
+              + '<div style="' + docCss + '">' + window.VBF.renderDoc(s.texte) + '</div></div>');
           });
           (d.communiques || []).forEach(function (cm) {
             parts.push('<div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:14px">'
               + '<div style="font-weight:700;font-size:13.5px;margin-bottom:4px"><i data-icon="megaphone" data-size="13" style="color:var(--primary)"></i> ' + esc(cm.type || 'Communiqué lié')
               + (cm.date_parution ? ' <span style="color:var(--muted);font-weight:400">· ' + esc(cm.date_parution) + '</span>' : '') + '</div>'
-              + '<pre style="white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1.7;margin:0;color:var(--ink);background:var(--bg,#f8f8f8);border-radius:10px;padding:14px">' + esc(cm.texte) + '</pre></div>');
+              + '<div style="' + docCss + '">' + window.VBF.renderDoc(cm.texte) + '</div></div>');
           });
           if (!(d.markdown && ('' + d.markdown).trim()) && !(d.sections || []).length && !(d.communiques || []).length && !d.pdf_url) {
             parts.push('<p style="color:var(--muted);font-size:13.5px">Le texte source détaillé n’est pas encore disponible pour cet avis.</p>');
