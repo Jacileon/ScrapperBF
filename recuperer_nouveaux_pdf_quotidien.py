@@ -232,6 +232,51 @@ def executer_script_pipeline(script_name: str, args: List[str] = None) -> bool:
         return False
 
 
+_JOURS_FR = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+_MOIS_FR = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+            "août", "septembre", "octobre", "novembre", "décembre"]
+
+
+def _date_fr(dt: "datetime.date") -> str:
+    """'Mardi 06 octobre 2026' — même style que les dates d'avis en base."""
+    return f"{_JOURS_FR[dt.weekday()].capitalize()} {dt.day:02d} {_MOIS_FR[dt.month - 1]} {dt.year}"
+
+
+def _redater_communiques_du_bulletin(num_digits: str, dt: "datetime.date") -> None:
+    """Force la date de parution des communiqués d'un bulletin à la date connue
+    du bulletin (filet anti « lundi 04 Mars 2024 »). Non bloquant : toute erreur
+    est seulement journalisée."""
+    try:
+        from backend.db import get_db
+        date_fr = _date_fr(dt)
+        date_iso = dt.strftime("%Y-%m-%d")
+        conn = get_db()
+        c = conn.cursor()
+        cols = set()
+        try:
+            cols = {r[1] for r in c.execute("PRAGMA table_info(communiques)").fetchall()}
+        except Exception:
+            cols = set()
+        like = f"%{num_digits}%"
+        c.execute("UPDATE communiques SET date_parution=? WHERE numero_bulletin LIKE ?",
+                  (date_fr, like))
+        if "date_parution_iso" in cols:
+            c.execute("UPDATE communiques SET date_parution_iso=? WHERE numero_bulletin LIKE ?",
+                      (date_iso, like))
+        try:
+            conn.commit()
+        except Exception:
+            pass
+        try:
+            conn.close()
+        except Exception:
+            pass
+        logger.info("4b/5. Dates des communiqués du bulletin %s fixées à « %s ».",
+                    num_digits, date_fr)
+    except Exception as e:  # noqa: BLE001 — filet non bloquant
+        logger.warning("4b/5. Re-datation des communiqués ignorée (%s).", e)
+
+
 def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> None:
     """Découpe et ingère automatiquement les Avis, Résultats et Communiqués d'un nouveau bulletin."""
     logger.info("=== Traitement automatique du Quotidien N°%s (%s) ===", num, dt)
@@ -260,12 +305,21 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
         ["--bulletin", num_digits, "--date-iso", date_iso, "--year", annee_str],
     )
     logger.info("3b/5. Enrichissement complet des Avis depuis les fichiers .md...")
-    executer_script_pipeline("enrich_avis_from_md.py")
+    executer_script_pipeline("enrich_avis_from_md.py", ["--bulletin", num_digits])
 
     # 4. Extraction et structuration des Communiqués
     logger.info("4/5. Extraction et structuration des Communiqués...")
     executer_script_pipeline("agent_extracteur_communiques.py", ["--bulletin", num_digits])
     executer_script_pipeline("agent_structureur_communiques.py", ["--only-brut"])
+
+    # 4b. Filet de sécurité « ceinture + bretelles » sur les dates de communiqués.
+    # L'extracteur dérive déjà la date du n° de bulletin (en ignorant la ligne
+    # template figée « …04 Mars 2024 »). Par prudence, on force ici la date des
+    # communiqués de CE bulletin à la date connue du bulletin (`dt`, fournie à
+    # l'ingestion), qui est la source la plus fiable. Ainsi aucun communiqué ne
+    # peut rester avec la fausse date template, même si un futur PDF déjouait le
+    # parsing du pied de page.
+    _redater_communiques_du_bulletin(num_digits, dt)
 
     # 5. Rapprochement résultats <-> avis
     logger.info("5/5. Rapprochement automatique résultats <-> avis...")

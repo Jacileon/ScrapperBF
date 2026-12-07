@@ -21,6 +21,35 @@ _BULLET = re.compile(r"^\s*(?:[-•*]|\d{1,2}[.\)]|[a-z]\)|[IVX]+[.\)])\s+", re.
 # information autonome : on ne doit JAMAIS l'agglutiner à la ligne précédente.
 _LABEL = re.compile(r"^[^:\n]{1,34}:\s")
 
+# Pied de page des bulletins du Quotidien — bruit machine à retirer de l'affichage.
+# Chaque bas de page contient DEUX lignes « N°… – <date> » superposées (une ligne
+# template figée en 2024 + la vraie, qui varie selon le PDF et finit souvent par un
+# n° de page), puis une ligne d'URLs officielles. On les supprime du texte rendu.
+#   N°3827 – lundi 04 Mars 2024
+#   N° 4538 – Mardi 24 novembre 2026 82
+#   www.dgcmef.gov.bf www.finances.gov.bf
+# On exige un MOIS EN TOUTES LETTRES pour ne jamais confondre avec une vraie ligne
+# de référence à date numérique (ex. « … N° 4489 – mercredi 16/09/2026 »).
+_MONTHS_RE = (r"(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|"
+              r"septembre|octobre|novembre|d[ée]cembre)")
+_FOOTER_BULLETIN = re.compile(
+    r"^N\s*[°ºo]?\s*\d{3,5}\s*[–—-]\s*"
+    r"(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)?\s*"
+    r"\d{1,2}\s+" + _MONTHS_RE + r"\s+\d{4}\s*\d*$",
+    re.I,
+)
+_FOOTER_URL = re.compile(
+    r"^(?:www\.)?(?:dgcmef|finances)\.gov\.bf"
+    r"(?:\s+(?:www\.)?(?:dgcmef|finances)\.gov\.bf)*$",
+    re.I,
+)
+
+
+def _is_footer_noise(ln: str) -> bool:
+    """Vrai si la ligne est un artefact de pied de page de bulletin (ligne de
+    numéro/date du Quotidien, template 2024 inclus, ou ligne d'URLs officielles)."""
+    return bool(_FOOTER_BULLETIN.match(ln) or _FOOTER_URL.match(ln))
+
 
 def _is_wrap_continuation(prev: str, cur: str, cur_is_bullet: bool) -> bool:
     """Vrai si `cur` est la suite « wrappée » (coupée par le PDF) de `prev`, et
@@ -53,7 +82,7 @@ def clean_communique_text(s: str | None) -> str:
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in s.split("\n")]
     out: list[str] = []
     for ln in lines:
-        if ln == "":
+        if ln == "" or _is_footer_noise(ln):
             if out and out[-1] != "":
                 out.append("")
             continue
@@ -119,6 +148,12 @@ def clean_avis_text(s: str | None) -> str:
     out: list[str] = []
     for raw in s.split("\n"):
         ln = re.sub(r"[ \t]+", " ", raw).strip()
+
+        # Pied de page du bulletin (n°/date template + réel, URLs) -> supprimé.
+        if _is_footer_noise(ln):
+            if out and out[-1] != "":
+                out.append("")
+            continue
 
         # Filets horizontaux Markdown / délimiteurs résiduels -> séparateur.
         if _AVIS_HR.match(ln):
