@@ -103,13 +103,24 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://xuuxlgfarskzrttugrkh.supabase.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "").strip()
 
-# --- Supabase Storage (hébergement des PDF officiels des bulletins) ---
-# Les PDF (telechargements_pdf/, ~114 Mo) ne sont pas déployés sur Vercel. En
-# prod, la route /bulletins_pdf les récupère depuis un bucket PRIVÉ Supabase
-# Storage, en streaming via la clé service_role (jamais exposée au client — le
-# gating Entreprise reste appliqué côté app). Non configuré => repli local seul.
-SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
-BULLETINS_PDF_BUCKET = os.getenv("VEILLEBF_PDF_BUCKET", "bulletins-pdf").strip()
+# --- Cloudflare R2 (hébergement des PDF officiels des bulletins) ---
+# Les PDF (telechargements_pdf/, ~1,67 Go) ne sont pas déployés sur Vercel. En
+# prod, ils sont stockés dans un bucket PRIVÉ Cloudflare R2. La route
+# /bulletins_pdf (déjà gatée Entreprise) redirige vers une URL PRÉSIGNÉE R2 à
+# durée de vie courte : téléchargement direct user↔R2 (egress R2 gratuit, aucune
+# bande passante Vercel), sans jamais exposer les clés. Non configuré => repli
+# local seul (dev), donc aucune régression tant que R2 n'est pas renseigné.
+R2_ACCOUNT_ID = os.getenv("R2_ACCOUNT_ID", "").strip()
+R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "").strip()
+R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "").strip()
+R2_BUCKET = os.getenv("R2_BUCKET", "bulletins-pdf").strip()
+# Durée de vie (secondes) des URLs présignées servies au clic (court = sûr).
+R2_URL_TTL = int(os.getenv("R2_URL_TTL", "120"))
+
+
+def r2_configured() -> bool:
+    """Vrai si les 3 secrets R2 nécessaires au presign sont présents."""
+    return bool(R2_ACCOUNT_ID and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY and R2_BUCKET)
 
 # --- Administrateurs ---
 # Ces adresses sont automatiquement promues au rôle "admin" à la connexion.

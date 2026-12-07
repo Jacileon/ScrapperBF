@@ -111,8 +111,8 @@ def resolve_bulletin_pdf_url(numero_bulletin: str | None) -> str | None:
                 local_ok = False
             remote_ok = False
             try:
-                from backend.config import SUPABASE_SERVICE_KEY
-                remote_ok = bool(SUPABASE_SERVICE_KEY)
+                from backend.config import r2_configured
+                remote_ok = r2_configured()
             except Exception:
                 remote_ok = False
             if local_ok or remote_ok:

@@ -306,47 +306,57 @@ def _lookup_bulletin_date(filename: str) -> tuple[int | None, int | None, str | 
         return None, None, None
 
 
-def _stream_pdf_from_storage(clean_fn: str):
-    """Récupère un PDF depuis le bucket PRIVÉ Supabase Storage et le renvoie en
-    streaming. La clé service_role reste côté serveur (jamais exposée) ; le
-    gating Entreprise a déjà été vérifié par l'appelant. Renvoie None si le
-    stockage n'est pas configuré ou si l'objet est introuvable."""
-    from backend.config import (BULLETINS_PDF_BUCKET, SUPABASE_SERVICE_KEY,
-                                SUPABASE_URL)
-    if not SUPABASE_SERVICE_KEY or not SUPABASE_URL:
+def _r2_presigned_url(key_name: str, expires: int | None = None) -> str | None:
+    """Génère une URL GET présignée (AWS SigV4) vers un objet du bucket PRIVÉ
+    Cloudflare R2, valable `expires` secondes. 100 % stdlib (aucune dépendance
+    ajoutée à la fonction Vercel). Les clés restent côté serveur ; seule l'URL
+    courte est renvoyée au client. None si R2 n'est pas configuré."""
+    from backend.config import (R2_ACCESS_KEY_ID, R2_ACCOUNT_ID, R2_BUCKET,
+                                R2_SECRET_ACCESS_KEY, R2_URL_TTL, r2_configured)
+    if not r2_configured():
         return None
-    import urllib.error
+    import datetime as _dt
+    import hashlib
+    import hmac
     import urllib.parse
-    import urllib.request
 
-    obj = urllib.parse.quote(clean_fn)
-    url = f"{SUPABASE_URL}/storage/v1/object/{BULLETINS_PDF_BUCKET}/{obj}"
-    req = urllib.request.Request(
-        url, headers={"Authorization": f"Bearer {SUPABASE_SERVICE_KEY}"}
+    expires = expires or R2_URL_TTL
+    host = f"{R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+    region, service = "auto", "s3"
+    now = _dt.datetime.now(_dt.timezone.utc)
+    amz_date = now.strftime("%Y%m%dT%H%M%SZ")
+    datestamp = now.strftime("%Y%m%d")
+    # URI canonique : /<bucket>/<clé>, chaque segment encodé (slashs préservés).
+    canonical_uri = "/" + urllib.parse.quote(R2_BUCKET, safe="") + "/" + urllib.parse.quote(key_name, safe="")
+    scope = f"{datestamp}/{region}/{service}/aws4_request"
+    qp = {
+        "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+        "X-Amz-Credential": f"{R2_ACCESS_KEY_ID}/{scope}",
+        "X-Amz-Date": amz_date,
+        "X-Amz-Expires": str(expires),
+        "X-Amz-SignedHeaders": "host",
+    }
+    canonical_qs = "&".join(
+        f"{urllib.parse.quote(k, safe='')}={urllib.parse.quote(v, safe='')}"
+        for k, v in sorted(qp.items())
     )
-    try:
-        resp = urllib.request.urlopen(req, timeout=30)  # noqa: S310 (URL interne Supabase)
-    except Exception:
-        return None
+    canonical_request = "\n".join([
+        "GET", canonical_uri, canonical_qs, f"host:{host}\n", "host", "UNSIGNED-PAYLOAD",
+    ])
+    string_to_sign = "\n".join([
+        "AWS4-HMAC-SHA256", amz_date, scope,
+        hashlib.sha256(canonical_request.encode("utf-8")).hexdigest(),
+    ])
 
-    def _iter():
-        try:
-            while True:
-                chunk = resp.read(64 * 1024)
-                if not chunk:
-                    break
-                yield chunk
-        finally:
-            try:
-                resp.close()
-            except Exception:
-                pass
+    def _hmac(key: bytes, msg: str) -> bytes:
+        return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).digest()
 
-    headers = {"Content-Disposition": f'inline; filename="{quote(clean_fn)}"'}
-    clen = resp.headers.get("Content-Length")
-    if clen:
-        headers["Content-Length"] = clen
-    return StreamingResponse(_iter(), media_type="application/pdf", headers=headers)
+    k_date = _hmac(("AWS4" + R2_SECRET_ACCESS_KEY).encode("utf-8"), datestamp)
+    k_region = _hmac(k_date, region)
+    k_service = _hmac(k_region, service)
+    k_signing = _hmac(k_service, "aws4_request")
+    signature = hmac.new(k_signing, string_to_sign.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"https://{host}{canonical_uri}?{canonical_qs}&X-Amz-Signature={signature}"
 
 
 @app.get("/bulletins_pdf/{filename:path}")
@@ -405,8 +415,9 @@ def serve_bulletin_pdf(filename: str, request: Request):
 
     # Service du contenu :
     #   - en local (dev) : le fichier est sur le disque -> FileResponse ;
-    #   - en prod : le dossier n'est pas déployé -> streaming depuis le bucket
-    #     PRIVÉ Supabase Storage via la clé service_role (gating déjà appliqué).
+    #   - en prod : le dossier n'est pas déployé -> redirection vers une URL
+    #     présignée Cloudflare R2 (téléchargement direct user↔R2, egress gratuit,
+    #     URL à durée de vie courte ; le gating Entreprise a déjà été vérifié).
     if pdf_path.is_file():
         return FileResponse(
             path=pdf_path,
@@ -415,9 +426,9 @@ def serve_bulletin_pdf(filename: str, request: Request):
             content_disposition_type="inline",
         )
 
-    streamed = _stream_pdf_from_storage(clean_fn)
-    if streamed is not None:
-        return streamed
+    signed = _r2_presigned_url(clean_fn)
+    if signed:
+        return RedirectResponse(url=signed, status_code=307)
 
     raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
 
