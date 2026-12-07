@@ -40,11 +40,17 @@ import re as _re
 from pathlib import Path as _Path
 
 _PDF_DIR = _Path(__file__).resolve().parents[1] / "telechargements_pdf"
+_PDF_MANIFEST = _Path(__file__).resolve().parent / "bulletins_pdf_manifest.json"
 _PDF_INDEX_CACHE: dict | None = None
 
 
 def _pdf_index() -> dict[str, str]:
-    """{digits_du_numero: nom_de_fichier.pdf} pour les PDF du dossier (hors (bis))."""
+    """{digits_du_numero: nom_de_fichier.pdf} (hors « (bis) »).
+
+    En local on indexe le dossier `telechargements_pdf/`. En prod ce dossier
+    n'est pas déployé (114 Mo) : on retombe alors sur le manifeste committé
+    `backend/bulletins_pdf_manifest.json` pour connaître quand même les noms de
+    fichiers (le contenu étant servi depuis Supabase Storage, cf. main.py)."""
     global _PDF_INDEX_CACHE
     if _PDF_INDEX_CACHE is not None:
         return _PDF_INDEX_CACHE
@@ -67,6 +73,13 @@ def _pdf_index() -> dict[str, str]:
                 idx[key] = name
     except Exception:
         pass
+    if not idx:
+        # Repli prod : manifeste committé des noms de PDF.
+        try:
+            import json as _json
+            idx = _json.loads(_PDF_MANIFEST.read_text(encoding="utf-8"))
+        except Exception:
+            idx = {}
     _PDF_INDEX_CACHE = idx
     return idx
 
@@ -89,7 +102,21 @@ def resolve_bulletin_pdf_url(numero_bulletin: str | None) -> str | None:
     if m:
         fname = _pdf_index().get(m.group(1))
         if fname:
-            return "/bulletins_pdf/" + quote(fname)
+            # Le fichier est servable s'il est présent en local (dev) OU si le
+            # stockage distant est configuré (prod : Supabase Storage). Sinon on
+            # renvoie None pour ne PAS afficher un bouton qui ferait 404.
+            try:
+                local_ok = (_PDF_DIR / fname).is_file()
+            except Exception:
+                local_ok = False
+            remote_ok = False
+            try:
+                from backend.config import SUPABASE_SERVICE_KEY
+                remote_ok = bool(SUPABASE_SERVICE_KEY)
+            except Exception:
+                remote_ok = False
+            if local_ok or remote_ok:
+                return "/bulletins_pdf/" + quote(fname)
     return None
 
 

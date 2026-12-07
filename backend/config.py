@@ -103,6 +103,14 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "https://xuuxlgfarskzrttugrkh.supabase.
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "").strip()
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "").strip()
 
+# --- Supabase Storage (hébergement des PDF officiels des bulletins) ---
+# Les PDF (telechargements_pdf/, ~114 Mo) ne sont pas déployés sur Vercel. En
+# prod, la route /bulletins_pdf les récupère depuis un bucket PRIVÉ Supabase
+# Storage, en streaming via la clé service_role (jamais exposée au client — le
+# gating Entreprise reste appliqué côté app). Non configuré => repli local seul.
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "").strip()
+BULLETINS_PDF_BUCKET = os.getenv("VEILLEBF_PDF_BUCKET", "bulletins-pdf").strip()
+
 # --- Administrateurs ---
 # Ces adresses sont automatiquement promues au rôle "admin" à la connexion.
 # Surchargeable via VEILLEBF_ADMIN_EMAILS (liste séparée par des virgules).

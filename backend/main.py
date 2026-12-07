@@ -19,7 +19,7 @@ from urllib.parse import quote, unquote
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from backend.config import CORS_ORIGINS, PUBLIC_URL, WEB_DIR
@@ -306,6 +306,49 @@ def _lookup_bulletin_date(filename: str) -> tuple[int | None, int | None, str | 
         return None, None, None
 
 
+def _stream_pdf_from_storage(clean_fn: str):
+    """Récupère un PDF depuis le bucket PRIVÉ Supabase Storage et le renvoie en
+    streaming. La clé service_role reste côté serveur (jamais exposée) ; le
+    gating Entreprise a déjà été vérifié par l'appelant. Renvoie None si le
+    stockage n'est pas configuré ou si l'objet est introuvable."""
+    from backend.config import (BULLETINS_PDF_BUCKET, SUPABASE_SERVICE_KEY,
+                                SUPABASE_URL)
+    if not SUPABASE_SERVICE_KEY or not SUPABASE_URL:
+        return None
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    obj = urllib.parse.quote(clean_fn)
+    url = f"{SUPABASE_URL}/storage/v1/object/{BULLETINS_PDF_BUCKET}/{obj}"
+    req = urllib.request.Request(
+        url, headers={"Authorization": f"Bearer {SUPABASE_SERVICE_KEY}"}
+    )
+    try:
+        resp = urllib.request.urlopen(req, timeout=30)  # noqa: S310 (URL interne Supabase)
+    except Exception:
+        return None
+
+    def _iter():
+        try:
+            while True:
+                chunk = resp.read(64 * 1024)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                resp.close()
+            except Exception:
+                pass
+
+    headers = {"Content-Disposition": f'inline; filename="{quote(clean_fn)}"'}
+    clen = resp.headers.get("Content-Length")
+    if clen:
+        headers["Content-Length"] = clen
+    return StreamingResponse(_iter(), media_type="application/pdf", headers=headers)
+
+
 @app.get("/bulletins_pdf/{filename:path}")
 def serve_bulletin_pdf(filename: str, request: Request):
     """
@@ -324,8 +367,9 @@ def serve_bulletin_pdf(filename: str, request: Request):
     clean_fn = unquote(filename).strip()
     pdf_path = (PDF_DIR / clean_fn).resolve()
 
-    # Contrôle de sécurité contre le directory traversal
-    if not pdf_path.exists() or not pdf_path.is_file() or not pdf_path.is_relative_to(PDF_DIR.resolve()):
+    # Contrôle de sécurité contre le directory traversal (sans exiger que le
+    # fichier existe en local : en prod il est servi depuis Supabase Storage).
+    if ".." in clean_fn or not pdf_path.is_relative_to(PDF_DIR.resolve()):
         raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
 
     b_year, b_month, b_date = _lookup_bulletin_date(clean_fn)
@@ -359,12 +403,23 @@ def serve_bulletin_pdf(filename: str, request: Request):
             },
         )
 
-    return FileResponse(
-        path=pdf_path,
-        media_type="application/pdf",
-        filename=clean_fn,
-        content_disposition_type="inline",
-    )
+    # Service du contenu :
+    #   - en local (dev) : le fichier est sur le disque -> FileResponse ;
+    #   - en prod : le dossier n'est pas déployé -> streaming depuis le bucket
+    #     PRIVÉ Supabase Storage via la clé service_role (gating déjà appliqué).
+    if pdf_path.is_file():
+        return FileResponse(
+            path=pdf_path,
+            media_type="application/pdf",
+            filename=clean_fn,
+            content_disposition_type="inline",
+        )
+
+    streamed = _stream_pdf_from_storage(clean_fn)
+    if streamed is not None:
+        return streamed
+
+    raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
 
 
 
