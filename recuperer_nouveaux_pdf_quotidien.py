@@ -87,6 +87,69 @@ def get_ssl_context() -> ssl.SSLContext:
     return ctx
 
 
+# ---------------------------------------------------------------------------
+# Stockage Cloudflare R2 (PDF + MD classés). Totalement optionnel et NON
+# bloquant : si R2 n'est pas configuré (clés absentes) ou si boto3 manque,
+# toutes ces fonctions sont des no-op et le pipeline continue en local.
+# Il suffit de renseigner R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY
+# dans l'environnement pour activer l'upload automatique — rien d'autre à changer.
+# ---------------------------------------------------------------------------
+def _r2():
+    try:
+        from backend import r2_storage as _r2mod
+        return _r2mod if _r2mod.available() else None
+    except Exception as e:  # noqa: BLE001
+        logger.debug("R2 indisponible (%s).", e)
+        return None
+
+
+def _r2_upload_pdf(raw_path: Path, classified_path: Path, num: str) -> None:
+    """Téléverse le PDF d'un bulletin dans R2 : clé plate (servie en prod) +
+    clé classée (archive miroir de l'arborescence locale). No-op si R2 off."""
+    r2 = _r2()
+    if r2 is None:
+        return
+    try:
+        # 1) Clé plate = nom de fichier -> compatible resolver /bulletins_pdf et
+        #    les 417 PDF déjà présents.
+        flat_ok = r2.upload_file(raw_path, raw_path.name)
+        # 2) Clé classée = chemin relatif à telechargements_pdf_classes/.
+        ckey = r2.classified_key(classified_path, CLASSES_DIR)
+        class_ok = r2.upload_file(classified_path, ckey) if ckey else False
+        logger.info("R2: PDF Quotidien N°%s -> plate=%s, classée=%s",
+                    num, "OK" if flat_ok else "KO", "OK" if class_ok else "KO")
+    except Exception as e:  # noqa: BLE001
+        logger.warning("R2: upload PDF ignoré (%s).", e)
+
+
+def _r2_upload_md(num: str, pdf_path: Path, dt: datetime.date) -> None:
+    """Téléverse les .md « page source » des avis du bulletin dans R2, sous un
+    préfixe classé miroir de la semaine ISO. No-op si R2 off ou dossier absent.
+
+    Avis MD (sans --out) : telechargements_pdf/03_avis_decoupes/<stem>/*.md
+    Clé R2 : <AAAA>/<MM>/Semaine_SS/md_avis/<stem>/<fichier>.md
+    """
+    r2 = _r2()
+    if r2 is None:
+        return
+    md_dir = pdf_path.parent / "03_avis_decoupes" / pdf_path.stem
+    if not md_dir.is_dir():
+        logger.debug("R2: pas de dossier MD avis pour N°%s (%s).", num, md_dir)
+        return
+    isocal = dt.isocalendar()
+    prefix = f"{dt.year}/{dt.month:02d}/Semaine_{isocal[1]:02d}/md_avis/{pdf_path.stem}"
+    try:
+        n = 0
+        for p in sorted(md_dir.rglob("*")):
+            if p.is_file():
+                rel = p.relative_to(md_dir).as_posix()
+                if r2.upload_file(p, f"{prefix}/{rel}"):
+                    n += 1
+        logger.info("R2: %d fichier(s) MD avis du bulletin N°%s téléversé(s).", n, num)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("R2: upload MD ignoré (%s).", e)
+
+
 def interrogater_secop(taille_page: int = 15) -> List[Dict]:
     """Interroge l'API SECOP pour obtenir la liste des dernières parutions."""
     url = SECOP_API_URL.format(size=taille_page)
@@ -192,6 +255,8 @@ def telecharger_un_bulletin(item: Dict) -> Optional[Tuple[str, Path, Path, datet
                     taille_mo,
                     raw_path.name,
                 )
+                # Stockage R2 (no-op si non configuré).
+                _r2_upload_pdf(raw_path, classified_path, num)
                 return (num, raw_path, classified_path, dt)
         except Exception as e:
             logger.warning("Tentative %d/3 échouée pour Quotidien N°%s : %s", tentative, num, e)
@@ -291,6 +356,9 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
         ["--pdf", str(pdf_path)],
     )
 
+    # 1b. Archivage R2 des .md « page source » des avis (no-op si R2 off).
+    _r2_upload_md(num, pdf_path, dt)
+
     # 2. Découpage unitaire des Résultats
     logger.info("2/5. Découpage unitaire des Résultats...")
     executer_script_pipeline(
@@ -306,6 +374,15 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
     )
     logger.info("3b/5. Enrichissement complet des Avis depuis les fichiers .md...")
     executer_script_pipeline("enrich_avis_from_md.py", ["--bulletin", num_digits])
+
+    # 3c. Critères d'éligibilité par LLM (no-op tant que CRITERES_LLM_API_KEY
+    # n'est pas renseignée ; il suffit d'ajouter la clé pour activer).
+    try:
+        from extract_criteres_llm import extract_for_bulletin as _extract_crit
+        logger.info("3c/5. Extraction des critères d'éligibilité (LLM)...")
+        _extract_crit(num_digits)
+    except Exception as e:  # noqa: BLE001 — filet non bloquant
+        logger.warning("3c/5. Extraction critères LLM ignorée (%s).", e)
 
     # 4. Extraction et structuration des Communiqués
     logger.info("4/5. Extraction et structuration des Communiqués...")
@@ -324,6 +401,15 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
     # 5. Rapprochement résultats <-> avis
     logger.info("5/5. Rapprochement automatique résultats <-> avis...")
     executer_script_pipeline("link_avis_resultats.py")
+
+    # 6. Synchronisation ciblée vers Supabase (prod). No-op tant que PG_DSN
+    # n'est pas renseignée. Ne pousse QUE les tables de contenu de ce bulletin.
+    try:
+        from sync_bulletin_to_supabase import sync_bulletin as _sync_sb
+        logger.info("6/6. Synchronisation du bulletin vers Supabase (prod)...")
+        _sync_sb(num_digits)
+    except Exception as e:  # noqa: BLE001 — filet non bloquant
+        logger.warning("6/6. Sync Supabase ignorée (%s).", e)
 
     logger.info("=== Fin du traitement pour Quotidien N°%s ===", num)
 

@@ -100,7 +100,20 @@ def resolve_bulletin_pdf_url(numero_bulletin: str | None) -> str | None:
     # 2) résolution par numéro de bulletin
     m = _re.search(r"(\d{3,5})", num)
     if m:
-        fname = _pdf_index().get(m.group(1))
+        digits = m.group(1)
+        fname = _pdf_index().get(digits)
+        # Repli « automatisation » : un bulletin tout juste publié n'est pas
+        # encore dans le manifeste committé. Comme le pipeline téléverse son PDF
+        # dans R2 sous la clé déterministe « Quotidien N°<num>.pdf », on la
+        # construit directement quand R2 est configuré (aucun redéploiement
+        # nécessaire pour que le bouton de téléchargement apparaisse en prod).
+        if not fname:
+            try:
+                from backend.config import r2_configured as _r2c
+                if _r2c():
+                    fname = f"Quotidien N°{digits}.pdf"
+            except Exception:
+                fname = None
         if fname:
             # Le fichier est servable s'il est présent en local (dev) OU si le
             # stockage distant est configuré (prod : Supabase Storage). Sinon on

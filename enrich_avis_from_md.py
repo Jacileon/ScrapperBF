@@ -8,6 +8,7 @@ Patch permanent : complète automatiquement les métadonnées manquantes dans
 délais, financement, contacts, secteur) à partir des fichiers `.md` découpés.
 """
 
+import argparse
 import re
 import sqlite3
 from pathlib import Path
@@ -36,7 +37,7 @@ def parse_amt(txt_pattern: str, text: str):
     return None
 
 
-def main():
+def main(bulletin: str | None = None):
     if not DB_PATH.exists():
         print("Base introuvable.")
         return
@@ -45,8 +46,7 @@ def main():
     con.row_factory = sqlite3.Row
     cur = con.cursor()
 
-    rows = cur.execute(
-        """
+    sql = """
         SELECT * FROM annonces_avis
         WHERE source_file IS NOT NULL AND source_file != ''
           AND (
@@ -54,11 +54,20 @@ def main():
             OR date_limite_depot IS NULL OR date_limite_depot = ''
             OR reference_dossier IS NULL OR reference_dossier = ''
           )
-        """
-    ).fetchall()
+    """
+    params: tuple = ()
+    if bulletin:
+        # Filtre ciblé : n'enrichit qu'un bulletin donné (ex. "4546"),
+        # quelle que soit la forme stockée ("Quotidien N°4546" ou "4546").
+        sql += " AND numero_bulletin LIKE ?"
+        params = (f"%{bulletin}%",)
+
+    rows = cur.execute(sql, params).fetchall()
 
     updated = 0
+    errors = 0
     for r in rows:
+      try:
         sf = Path(r["source_file"])
         if not sf.exists():
             continue
@@ -166,11 +175,19 @@ def main():
                 (ref, budget, caution, cout_dao, dl, hl, delai_ex, delai_val, fin, contacts, secteur, r["id"]),
             )
             updated += 1
+      except Exception as e:
+        # Une annonce au format inattendu ne doit jamais faire échouer tout
+        # le lot (sinon un bulletin entier reste NULL en budget/date).
+        errors += 1
+        print(f"  [WARN] enrich: avis {r['id']} ignoré ({e})")
 
     con.commit()
     con.close()
-    print(f"enrich_avis_from_md : {updated} avis enrichis.")
+    print(f"enrich_avis_from_md : {updated} avis enrichis, {errors} ignorés.")
 
 
 if __name__ == "__main__":
-    main()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bulletin", help="Numéro de bulletin à cibler (ex. 4546).")
+    args = ap.parse_args()
+    main(bulletin=args.bulletin)

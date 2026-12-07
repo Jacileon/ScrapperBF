@@ -89,3 +89,16 @@ archive/
 # Secrets pulled from Vercel (never commit)
 .env.prod
 .env.*
+# ...mais on garde le modèle sans secret, utile au setup de la veille horaire.
+!.env.veille.exemple
+
+# Caches / configs locales (ne pas versionner)
+.vercel/
+.claude/settings.json
+
+# Donnees PII / prospection (ne jamais committer)
+entreprises_secteurs.csv
+messages_50_entreprises.*
+messages_prospection_veille_bf.md
+exports/*contacts*
+exports/campagne_*

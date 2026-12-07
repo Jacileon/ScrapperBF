@@ -76,10 +76,24 @@ _CSP = (
 
 
 def _client_ip(request: Request) -> str:
+    # `x-real-ip` est posé par la plateforme (Vercel) et n'est PAS transmis par
+    # le client : on le préfère au premier maillon de `x-forwarded-for`, qui est
+    # falsifiable par l'attaquant (il suffit d'envoyer son propre en-tête) et
+    # permettrait de contourner le rate-limit par IP et de polluer le journal
+    # anti-aspiration avec des adresses arbitraires.
+    real = request.headers.get("x-real-ip", "").strip()
+    if real:
+        return real
+    # Repli : adresse de connexion directe (dev local sans proxy).
+    direct = (request.client.host if request.client else "").strip()
+    if direct:
+        return direct
     xff = request.headers.get("x-forwarded-for", "").strip()
     if xff:
-        return xff.split(",")[0].strip()
-    return (request.client.host if request.client else "") or "unknown"
+        parts = [p.strip() for p in xff.split(",") if p.strip()]
+        if parts:
+            return parts[-1]  # dernier maillon = proxy de confiance le plus proche
+    return "unknown"
 
 
 def _allow_request(bucket: str, ip: str, limit: int, window_sec: int = 60) -> bool:
@@ -202,11 +216,52 @@ def record_scraping_event(
             conn.rollback()
         except Exception:
             pass
+    # Alerte poussée aux administrateurs (en plus du journal /vbf-ops → Sécurité).
+    try:
+        _notify_admins_abuse(conn, user_id, user_email, ip, categorie, chemin, seuil, fenetre_sec)
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
     finally:
         try:
             conn.close()
         except Exception:
             pass
+
+
+def _notify_admins_abuse(
+    conn, user_id: int | None, user_email: str | None, ip: str,
+    categorie: str, chemin: str, seuil: int, fenetre_sec: int,
+) -> None:
+    """Crée une notification 'securite' pour chaque administrateur, avec les
+    mesures recommandées contre le compte à l'origine de l'activité suspecte."""
+    admins = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchall()
+    if not admins:
+        return
+    cible = user_email or (f"compte #{user_id}" if user_id else f"IP {ip}")
+    is_aspiration = categorie == "aspiration"
+    titre = ("🚨 Aspiration de données détectée" if is_aspiration
+             else "⚠️ Activité anormale détectée")
+    message = (
+        f"{cible} a dépassé le seuil « {categorie} » "
+        f"({seuil} requêtes / {fenetre_sec}s) sur {chemin} — IP {ip}.\n\n"
+        "Mesures recommandées :\n"
+        "• Ouvrir la console admin → Sécurité pour voir l'historique du compte ;\n"
+        "• Si l'abus persiste : rétrograder l'offre ou réduire ses quotas, "
+        "ou supprimer/suspendre le compte (onglet Utilisateurs) ;\n"
+        "• Contacter l'abonné si l'usage peut être légitime (intégration/API)."
+    )
+    for a in admins:
+        try:
+            conn.execute(
+                "INSERT INTO notifications (user_id, type, titre, message) VALUES (?, ?, ?, ?)",
+                (a["id"] if not isinstance(a, (tuple, list)) else a[0], "securite", titre, message),
+            )
+        except Exception:
+            pass
+    conn.commit()
 
 
 def _maybe_log_abuse(

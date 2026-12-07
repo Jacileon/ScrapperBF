@@ -142,8 +142,21 @@ def whatsapp_verify(request: Request):
 @router.post("/api/whatsapp/webhook")
 async def whatsapp_incoming(request: Request):
     """Réception d'un message : répond avec les marchés correspondant au mot-clé."""
+    raw = await request.body()
+    # Vérification de la signature Meta (X-Hub-Signature-256) si un secret est
+    # configuré : sans ce verrou, un attaquant pourrait forger un payload pour
+    # faire envoyer des messages WhatsApp (coûteux) vers des numéros arbitraires.
+    app_secret = (os.environ.get("WHATSAPP_APP_SECRET") or "").strip()
+    if app_secret:
+        import hashlib
+        import hmac as _hmac
+        sig = (request.headers.get("x-hub-signature-256") or "").strip()
+        expected = "sha256=" + _hmac.new(app_secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+        if not sig or not _hmac.compare_digest(sig, expected):
+            return PlainTextResponse("forbidden", status_code=403)
     try:
-        data = await request.json()
+        import json as _json
+        data = _json.loads(raw.decode("utf-8"))
     except Exception:
         return {"ok": True}
     try:

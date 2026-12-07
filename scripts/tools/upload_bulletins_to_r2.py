@@ -101,18 +101,22 @@ def main() -> int:
     ok = skipped = failed = 0
     for i, p in enumerate(files, 1):
         key = p.name
+        mo = p.stat().st_size / (1024 ** 2)
+        print(f"  [{i}/{total}] {key} ({mo:.1f} Mo) … ", end="", flush=True)
         if not args.force and exists(key):
             skipped += 1
+            print("déjà présent", flush=True)
         else:
             try:
                 s3.upload_file(str(p), BUCKET, key,
                                ExtraArgs={"ContentType": "application/pdf"})
                 ok += 1
+                print("OK", flush=True)
             except Exception as e:  # noqa: BLE001
                 failed += 1
-                print(f"  ! échec {key}: {type(e).__name__} {e}")
+                print(f"ÉCHEC: {type(e).__name__} {e}", flush=True)
         if i % 25 == 0 or i == total:
-            print(f"  {i}/{total} (envoyés {ok}, déjà là {skipped}, échecs {failed})")
+            print(f"  --- {i}/{total} (envoyés {ok}, déjà là {skipped}, échecs {failed}) ---", flush=True)
 
     print(f"Terminé : {ok} envoyés, {skipped} déjà présents, {failed} échecs sur {total}.")
     return 0 if failed == 0 else 1

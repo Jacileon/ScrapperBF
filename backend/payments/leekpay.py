@@ -201,30 +201,35 @@ class LeekPayProvider(PaymentProvider):
         t_str = sig_parts.get("t")
         v1 = sig_parts.get("v1")
 
-        # Vérification anti-rejeu et signature si le secret webhook est configuré
-        if self.webhook_secret and t_str and v1:
-            try:
-                t_val = int(t_str)
-                # Tolérance de 5 minutes (300 secondes)
-                if abs(time.time() - t_val) > 300:
-                    logger.warning("Rejet Webhook LeekPay : horodatage expiré (t=%s)", t_val)
-                    raise ValueError("Horodatage de webhook expiré.")
-
-                raw_text = body.decode("utf-8", errors="ignore")
-                expected = hmac.new(
-                    self.webhook_secret.encode("utf-8"),
-                    f"{t_val}.{raw_text}".encode("utf-8"),
-                    hashlib.sha256,
-                ).hexdigest()
-
-                if not hmac.compare_digest(expected, v1):
-                    logger.warning("Rejet Webhook LeekPay : signature v1 invalide")
-                    raise ValueError("Signature LeekPay invalide.")
-            except ValueError:
-                raise
-            except Exception as e:
-                logger.warning("Erreur vérification signature webhook : %s", e)
-                raise ValueError(f"Échec validation signature : {e}")
+        # Vérification OBLIGATOIRE de la signature (anti-fraude paiement).
+        # Fail-closed : tout webhook est rejeté s'il manque le secret serveur,
+        # l'en-tête de signature, ou si la signature/horodatage sont invalides.
+        # (Sans ce verrou, un attaquant pourrait activer un abonnement payant
+        #  en rejouant /webhook sans en-tête de signature.)
+        if not self.webhook_secret:
+            logger.error("Rejet Webhook LeekPay : LEEKPAY_WEBHOOK_SECRET non configuré côté serveur.")
+            raise ValueError("Webhook non configuré (secret manquant).")
+        if not (t_str and v1):
+            logger.warning("Rejet Webhook LeekPay : en-tête de signature X-LeekPay-Signature-V2 manquant.")
+            raise ValueError("Signature de webhook manquante.")
+        try:
+            t_val = int(t_str)
+        except (TypeError, ValueError):
+            logger.warning("Rejet Webhook LeekPay : horodatage non numérique (t=%s)", t_str)
+            raise ValueError("Horodatage de webhook invalide.")
+        # Tolérance de 5 minutes (300 secondes) — anti-rejeu.
+        if abs(time.time() - t_val) > 300:
+            logger.warning("Rejet Webhook LeekPay : horodatage expiré (t=%s)", t_val)
+            raise ValueError("Horodatage de webhook expiré.")
+        raw_text = body.decode("utf-8", errors="ignore")
+        expected = hmac.new(
+            self.webhook_secret.encode("utf-8"),
+            f"{t_val}.{raw_text}".encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(expected, v1):
+            logger.warning("Rejet Webhook LeekPay : signature v1 invalide")
+            raise ValueError("Signature LeekPay invalide.")
 
         # Décodage du corps JSON
         try:
