@@ -108,6 +108,11 @@ AVIS:
   conditions_eligibilite_generales:
     type: string
     description: "Agréments requis, chiffres d'affaires, lignes de crédit globales"
+  criteres_eligibilite:
+    type: array
+    description: "Liste des critères d'éligibilité / de présélection / de qualification exigés des candidats (agrément, expériences et références exigées, capacités technique/humaine/financière, pièces conditionnant la participation). Chaque élément = une exigence concise et autonome, fidèle au texte, sans numérotation. Exclure objet, budget, délais, dates de dépôt, contacts, signataire."
+    items:
+      type: string
   acquisition_dossier:
     type: object
     properties:

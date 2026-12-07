@@ -391,6 +391,19 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             elif len(missing_keys) == 1:
                 quality_score = 4
 
+        # Critères d'éligibilité : stockés en JSON (liste de chaînes). L'aperçu
+        # (3 premiers) est visible par tous ; la liste complète passe par /source
+        # (réservée Pro/Entreprise). Lecture tolérante : colonne possiblement absente.
+        crit_list = []
+        try:
+            _crit_raw = _row_get(r, "criteres_eligibilite")
+            if _crit_raw:
+                _parsed = json.loads(_crit_raw) if isinstance(_crit_raw, str) else _crit_raw
+                if isinstance(_parsed, list):
+                    crit_list = [str(x).strip() for x in _parsed if str(x).strip()]
+        except Exception:
+            crit_list = []
+
         market_obj = {
             "id": aid,
             "tok": _tok("mkt", aid),
@@ -433,6 +446,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "opening_place": r["lieu_ouverture_plis"],
             "reserved": r["marche_reserve"],
             "qualifications": r["qualifications_ou_agrement"],
+            "criteres_apercu": crit_list[:3],
+            "criteres_total": len(crit_list),
             "contacts": r["contacts_renseignements"],
             "signataire": r["signataire_nom_fonction"],
             "remarque": remarque_clean,

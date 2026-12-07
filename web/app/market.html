@@ -382,6 +382,26 @@
       var srcHint = ' <a class="link" style="font-size:12px;white-space:nowrap;cursor:pointer" onclick="var b=document.getElementById(\'view-source-btn\');if(b)b.click()">↳ texte source</a>';
       var garantieMissing = !m.caution && !!(m.missing_fields && m.missing_fields.caution);
 
+      // Critères d'éligibilité : aperçu des 3 premiers visible par tous ; la liste
+      // complète s'ouvre via « Voir plus » (réservé Pro/Entreprise ; Gratuit -> upsell).
+      var escC = function (s) { return (s == null ? '' : ('' + s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+      var critApercu = (m.criteres_apercu && m.criteres_apercu.length) ? m.criteres_apercu : [];
+      var critTotal = m.criteres_total || critApercu.length;
+      var critHidden = Math.max(0, critTotal - critApercu.length);
+      var criteresBlock = '';
+      if (critApercu.length) {
+        criteresBlock =
+          '<div class="mk-t-box-highlight emerald" style="margin-top:8px">'
+          + '<span class="mk-t-k" style="color:#065f46">Critères d\'éligibilité / présélection</span>'
+          + '<ul id="crit-elig-list" style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5">'
+          + critApercu.map(function (cc) { return '<li>' + escC(cc) + '</li>'; }).join('')
+          + '</ul>'
+          + (critHidden > 0
+              ? '<button type="button" id="crit-elig-more" class="mk-elig-link" style="margin-top:8px;background:none;border:none;cursor:pointer;padding:0;color:var(--primary);font:inherit">+ Voir ' + critHidden + ' critère' + (critHidden > 1 ? 's' : '') + ' de plus →</button>'
+              : '')
+          + '</div>';
+      }
+
       // Calcul du budget ou fourchette pour la Carte 1
       var amt = Number(m.amount) || 0;
       var envelopeText = 'Selon DAO';
@@ -621,6 +641,7 @@
         + '<b>' + varQualifications + '</b>'
         + '<span>' + (qualMissing ? 'Non précisé dans l’extraction —' + srcHint : 'Validité en cours certifiée par le ministère de tutelle') + '</span>'
         + '</div>'
+        + criteresBlock
         + '<div class="mk-t-box-highlight amber">'
         + '<span class="mk-t-k" style="color:#92400e">Marché Réservé</span>'
         + '<b>' + varMarcheReserve + '</b>'
@@ -683,6 +704,31 @@
       if (sourceBtn) sourceBtn.addEventListener('click', function () {
         var gated = document.getElementById('view-source-btn');
         if (gated) gated.click();
+      });
+
+      // « Voir plus » sur les critères d'éligibilité : Pro/Entreprise -> liste
+      // complète (depuis /source) ; Gratuit -> la réponse est gatée -> upsell.
+      var critMoreBtn = document.getElementById('crit-elig-more');
+      if (critMoreBtn) critMoreBtn.addEventListener('click', function () {
+        critMoreBtn.disabled = true;
+        critMoreBtn.textContent = 'Chargement…';
+        window.VBF.api('/api/markets/' + encodeURIComponent(m.tok || '') + '/source')
+          .then(function (d) {
+            var list = document.getElementById('crit-elig-list');
+            if (d && d.available === false) {
+              // Offre Gratuit : critères complets réservés Pro/Entreprise.
+              critMoreBtn.outerHTML =
+                '<a class="button" href="/tarifs?gate=texte_source" style="margin-top:8px;display:inline-flex;font-size:12px;padding:6px 12px">'
+                + '<i data-icon="lock" data-size="12"></i> Voir tous les critères (offre Pro)</a>';
+            } else if (d && d.criteres_eligibilite && d.criteres_eligibilite.length && list) {
+              list.innerHTML = d.criteres_eligibilite.map(function (cc) { return '<li>' + escC(cc) + '</li>'; }).join('');
+              critMoreBtn.remove();
+            } else {
+              critMoreBtn.textContent = 'Aucun critère supplémentaire';
+            }
+            if (window.renderIcons) window.renderIcons(document.getElementById('main-content'));
+          })
+          .catch(function () { critMoreBtn.disabled = false; critMoreBtn.textContent = 'Réessayer'; });
       });
 
       // Fil d'Ariane dynamique

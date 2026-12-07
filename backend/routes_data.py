@@ -477,6 +477,18 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
     if "texte_integral" in data and not _is_empty_source_val(data.get("texte_integral")):
         markdown = clean_avis_text(str(data["texte_integral"]))
 
+    # Liste complète des critères d'éligibilité (réservée Pro/Entreprise via ce
+    # endpoint). L'aperçu des 3 premiers est, lui, servi à tous dans le bootstrap.
+    criteres = []
+    _crit_raw = data.get("criteres_eligibilite")
+    if _crit_raw:
+        try:
+            _parsed = json.loads(_crit_raw) if isinstance(_crit_raw, str) else _crit_raw
+            if isinstance(_parsed, list):
+                criteres = [str(x).strip() for x in _parsed if str(x).strip()]
+        except Exception:
+            criteres = []
+
     return {
         "tok": market_ref,
         "id": market_id,
@@ -500,6 +512,7 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
             "garantie_fcfa": None if _is_empty_source_val(data.get("garantie_soumission_fcfa"))
                              else data.get("garantie_soumission_fcfa"),
         },
+        "criteres_eligibilite": criteres,
         "sections": sections,
         "communiques": communiques,
     }
