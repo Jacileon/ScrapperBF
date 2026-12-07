@@ -32,15 +32,25 @@ _LABEL = re.compile(r"^[^:\n]{1,34}:\s")
 # de référence à date numérique (ex. « … N° 4489 – mercredi 16/09/2026 »).
 _MONTHS_RE = (r"(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|"
               r"septembre|octobre|novembre|d[ée]cembre)")
-_FOOTER_BULLETIN = re.compile(
-    r"^N\s*[°ºo]?\s*\d{3,5}\s*[–—-]\s*"
-    r"(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)?\s*"
-    r"\d{1,2}\s+" + _MONTHS_RE + r"\s+\d{4}\s*\d*$",
-    re.I,
-)
+_WEEKDAYS_RE = r"(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)"
+# Fragment « N° <num> – <jour?> <date en toutes lettres> <page?> » : une réf de
+# bas de page. Répété, car le PDF superpose souvent la ligne template (année
+# 2024) ET la vraie sur la même ligne, parfois suivies des URLs officielles.
+_FOOT_REF = (r"N\s*[°ºo]?\s*\d{3,5}\s*[–—\-]\s*"
+             r"(?:" + _WEEKDAYS_RE + r"\s+)?"
+             r"\d{1,2}\s+" + _MONTHS_RE + r"\s+\d{4}"
+             r"(?:\s+\d{1,4})?\s*")
+_FOOT_URLS = r"(?:(?:https?://)?(?:www\.)?(?:dgcmef|finances)\.gov\.bf\s*)*"
+# Ligne de pied de page : une ou plusieurs réfs, éventuellement suivies des URLs
+# (collées sur la même ligne). Le mois EN TOUTES LETTRES protège les vraies
+# références à date numérique (ex. « … N° 4489 – mercredi 16/09/2026 »).
+_FOOTER_BULLETIN = re.compile(r"^(?:" + _FOOT_REF + r")+" + _FOOT_URLS + r"$", re.I)
+# Ligne faite UNIQUEMENT d'URLs officielles du pied de page (bare « www.… »,
+# sans schéma). On n'inclut PAS « http://… » : une URL http isolée est en général
+# du contenu rédactionnel de l'avis, pas le pied de page.
 _FOOTER_URL = re.compile(
     r"^(?:www\.)?(?:dgcmef|finances)\.gov\.bf"
-    r"(?:\s+(?:www\.)?(?:dgcmef|finances)\.gov\.bf)*$",
+    r"(?:\s+(?:www\.)?(?:dgcmef|finances)\.gov\.bf)*\s*$",
     re.I,
 )
 
