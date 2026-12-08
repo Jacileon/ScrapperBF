@@ -87,28 +87,31 @@ def main(bulletin: str | None = None):
             if m:
                 ref = re.sub(r"\s*-\s*", "-", m.group(1).strip())
 
+        # Montants : terminateur de devise tolérant « F CFA » (avec espace),
+        # « FCFA », TTC/HTVA et « francs CFA ». On autorise tout caractère
+        # (non-greedy) jusqu'à la 1re devise rencontrée après le mot-clé, ce qui
+        # rattrape le montant entre parenthèses même à travers des virgules.
+        _CUR = r"(?:F\s*CFA|FCFA|francs?\s+CFA)"
         budget = r["budget_previsionnel_fcfa"] or parse_amt(
-            r"(?:Montant|Enveloppe|Budget)\s+pr[eé]visionnel[^.]{0,220}?(?:FCFA|TTC|HTVA)", body_flat
+            r"(?:Montant|Enveloppe|Budget)\s+pr[eé]visionnel.{0,260}?(?:" + _CUR + r"|TTC|HTVA)", body_flat
         )
         caution = r["garantie_soumission_fcfa"] or parse_amt(
-            r"(?:garantie\s+de\s+soumission|caution\s+(?:de\s+soumission|provisoire))[^.]{0,200}?FCFA", body_flat
+            r"(?:garantie\s+de\s+soumission|caution\s+(?:de\s+soumission|provisoire)).{0,260}?" + _CUR, body_flat
         )
         cout_dao = r["cout_acquisition_dossier_fcfa"] or parse_amt(
-            r"(?:moyennant\s+paiement|non\s+remboursable|co[uû]t\s+(?:d['’]achat|du\s+dossier))[^.]{0,160}?FCFA", body_flat
+            r"(?:moyennant\s+paiement|contre\s+paiement|(?:somme\s+)?non\s+remboursable|co[uû]t\s+(?:d['’]achat|du\s+dossier)).{0,200}?" + _CUR, body_flat
         )
 
         dl = r["date_limite_depot"]
         hl = r["heure_limite_depot"]
         if not dl:
             m = re.search(
-                r"(?:avant\s+le|au\s+plus\s+tard\s+le|date\s+limite[^:]*:)\s*(?:[a-zà-ÿ]+\s+)?(\d{1,2})/(\d{1,2})/(\d{4})(?:\s*(?:à|a)?\s*(\d{1,2})\s*[hH:]\s*(\d{2}))?",
+                r"(?:avant\s+le|au\s+plus\s+tard\s+le|date\s+limite[^:]*:)\s*(?:[a-zà-ÿ]+\s+)?(\d{1,2})/(\d{1,2})/(\d{4})",
                 body_flat,
                 re.I,
             )
             if m:
                 dl = f"{int(m.group(1)):02d}/{int(m.group(2)):02d}/{m.group(3)}"
-                if m.group(4):
-                    hl = f"{int(m.group(4)):02d}:{m.group(5)}"
             else:
                 m2 = re.search(
                     r"(?:avant\s+le|au\s+plus\s+tard\s+le)\s*(?:[a-zà-ÿ]+\s+)?(\d{1,2})\s+([a-zà-ÿ]+)\s+(\d{4})",
@@ -117,6 +120,22 @@ def main(bulletin: str | None = None):
                 )
                 if m2 and m2.group(2).lower() in MONTHS:
                     dl = f"{int(m2.group(1)):02d}/{MONTHS[m2.group(2).lower()]}/{m2.group(3)}"
+
+        # Heure limite : extraite INDÉPENDAMMENT de la date (correctif d'un bug
+        # où l'heure n'était cherchée que si la date manquait). Gère les formats
+        # « 09h 00 mn », « 09:00 » ET « 09 heures 00 minutes [TU] » (dominant).
+        if not hl:
+            mh = re.search(
+                r"(?:au\s+plus\s+tard|avant)\s+le.{0,90}?(\d{1,2})\s*(?:h|H|heures?|:)\s*(\d{2})",
+                body_flat, re.I,
+            )
+            if not mh:
+                mh = re.search(
+                    r"\b(\d{1,2})\s*(?:heures?|h|H)\s*(\d{2})\s*(?:mn|min|minutes?)?\b",
+                    body_flat, re.I,
+                )
+            if mh:
+                hl = f"{int(mh.group(1)):02d}:{mh.group(2)}"
 
         delai_ex = r["delai_execution_jours"]
         if not delai_ex:
