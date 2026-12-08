@@ -228,6 +228,15 @@ def telecharger_un_bulletin(item: Dict) -> Optional[Tuple[str, Path, Path, datet
         logger.debug("Quotidien N°%s déjà téléchargé (%s).", num, raw_path)
         return None
 
+    # Dédup « sans état local » : en CI (runner éphémère, aucun PDF sur disque),
+    # on s'appuie sur R2 comme mémoire persistante. Si le PDF est déjà dans R2,
+    # le bulletin a déjà été traité lors d'une passe précédente -> on l'ignore
+    # (évite re-téléchargement, re-ingestion et re-appel LLM chaque heure).
+    _r2mod = _r2()
+    if _r2mod is not None and _r2mod.object_exists(nom_fichier):
+        logger.info("Quotidien N°%s déjà présent dans R2 — ignoré (dédup CI).", num)
+        return None
+
     # Téléchargement depuis SECOP
     rang = pdfs[0].get("rang", 1)
     pdf_url = f"https://secop-gateway.finances.bf/api/revue/publications/quotidiens/{pub_id}/pdfs/{rang}?service=revue-ms"

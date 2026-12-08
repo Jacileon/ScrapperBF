@@ -1,0 +1,72 @@
+name: Veille horaire (bulletins BF)
+
+# Exécute une passe de veille chaque heure, SUR LES RUNNERS GITHUB (indépendant
+# de toute machine locale). Chaîne : détection SECOP -> téléchargement ->
+# stockage R2 (PDF + MD) -> segmentation/MD -> ingestion -> communiqués ->
+# critères (LLM si clé) -> sync Supabase ciblée.
+#
+# État : le runner est ÉPHÉMÈRE, donc la base SQLite de travail est restaurée
+# depuis R2 au début et resauvegardée à la fin (scripts/ci_state.py). La dédup
+# des bulletins déjà traités s'appuie aussi sur R2 (clé plate du PDF).
+#
+# Secrets à définir dans Settings > Secrets and variables > Actions :
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY   (requis)
+#   R2_BUCKET                                                (option, défaut bulletins-pdf)
+#   PG_DSN                                                   (requis pour la sync prod)
+#   CRITERES_LLM_API_KEY, CRITERES_LLM_BASE_URL, CRITERES_LLM_MODEL (option)
+# NE PAS définir DATABASE_URL ici : le pipeline doit rester sur SQLite en local,
+# la prod n'est écrite que via la sync ciblée (PG_DSN).
+
+on:
+  schedule:
+    - cron: "0 * * * *"      # toutes les heures (UTC)
+  workflow_dispatch: {}       # déclenchement manuel possible
+
+# Jamais deux passes en parallèle (une passe en cours n'est pas annulée).
+concurrency:
+  group: veille-horaire
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  veille:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      PG_DSN: ${{ secrets.PG_DSN }}
+      CRITERES_LLM_API_KEY: ${{ secrets.CRITERES_LLM_API_KEY }}
+      CRITERES_LLM_BASE_URL: ${{ secrets.CRITERES_LLM_BASE_URL }}
+      CRITERES_LLM_MODEL: ${{ secrets.CRITERES_LLM_MODEL }}
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Dépendances système (OCR de repli, par prudence)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-fra
+
+      - name: Dépendances Python
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-pipeline.txt boto3
+
+      - name: Restaurer l'état (base SQLite) depuis R2
+        run: python scripts/ci_state.py pull
+
+      - name: Passe de veille (une exécution)
+        run: python recuperer_nouveaux_pdf_quotidien.py
+
+      - name: Sauvegarder l'état (base SQLite) dans R2
+        if: always()
+        run: python scripts/ci_state.py push
