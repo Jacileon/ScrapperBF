@@ -445,6 +445,18 @@ def save_resultat_to_db(conn: sqlite3.Connection, data: dict, unit: dict,
         logger.error("Marché refusé : extraction vide (aucune autorité, référence ni lot). Bulletin=%s", bulletin_name)
         return ""
 
+    # Garde-fou anti-placeholder « Marché / Répertoire » : ces objets synthétiques
+    # (une seule ligne, aucun attributaire) provenaient d'un ancien pipeline d'index
+    # non sémantique. L'extraction des résultats doit être cognitive/IA (règle projet),
+    # jamais un index répertoire. On refuse donc tout objet portant cette signature.
+    objet_preview = (root.get("objet") or "").strip()
+    if re.match(r"^\s*march[ée]\s*/\s*r[ée]pertoire", objet_preview, re.IGNORECASE):
+        logger.error(
+            "Marché refusé : objet placeholder « Répertoire » (extraction non sémantique). "
+            "Bulletin=%s autorité=%r réf=%r", bulletin_name, aut_raw, ref_preview,
+        )
+        return ""
+
     if d_idx_int is not None:
         resultat_id = f"{bull_slug}_res_{aut_clean}_{unit_num:03d}_{d_idx_int:02d}"
     else:
