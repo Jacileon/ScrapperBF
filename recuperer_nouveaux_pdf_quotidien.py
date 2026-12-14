@@ -563,7 +563,21 @@ def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) ->
     logger.info("%d nouveau(x) bulletin(s) téléchargé(s) avec succès : %s", len(nouveaux), [n[0] for n in nouveaux])
 
     if not download_only:
-        for num, raw_p, cls_p, dt in nouveaux:
+        # Base éphémère (CI) : garantit que le schéma existe (sinon « no such table »).
+        try:
+            from database_schema import init_database
+            init_database()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("Initialisation du schéma impossible : %s", e)
+        # Ne traite que les bulletins récents (évite de retraiter tout l'historique
+        # quand l'état n'a pas pu être restauré). Fenêtre réglable par env.
+        fenetre = int(os.environ.get("VEILLE_FENETRE_JOURS", "3"))
+        limite = datetime.date.today() - datetime.timedelta(days=fenetre)
+        a_traiter = [n for n in nouveaux if n[3] >= limite]
+        ignores = [n[0] for n in nouveaux if n[3] < limite]
+        if ignores:
+            logger.info("Bulletins plus anciens que %d j ignorés : %s", fenetre, ignores)
+        for num, raw_p, cls_p, dt in a_traiter:
             traiter_nouveau_bulletin(num, raw_p, dt)
         synchroniser_plateforme()
 
