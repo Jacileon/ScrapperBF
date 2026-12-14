@@ -186,3 +186,83 @@ async def whatsapp_incoming(request: Request):
         reponse = "Aucun marché trouvé pour « " + texte[:40] + " ». Essayez un secteur (BTP, santé, informatique…)."
     notif.send("whatsapp", frm, "Veille BF", reponse)
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- #
+# Témoignages clients (publics sur l'accueil, administrables via /admin)
+# --------------------------------------------------------------------------- #
+_DEFAULT_TEMOIGNAGES = [
+    (
+        "Nadembega Romaric",
+        "Directeur de Nago IT SARL",
+        "Avant Veille BF, nous achetions 4 quotidiens différents par jour et un stagiaire passait ses matinées à éplucher les pages d'annonces. Désormais, l'alerte tombe directement sur mon WhatsApp. Nous avons remporté 2 marchés de réhabilitation d'écoles à Bobo grâce à leur détection express.",
+        5,
+        1,
+    ),
+    (
+        "Fatimata Ouedraogo",
+        "Fondatrice & CEO, Sahel Tech Solutions",
+        "Le scoring de conformité est impressionnant. Il nous a alertés sur une clause financière spéciale pour un marché financé par la Banque Mondiale qui nous aurait disqualifiés si nous n'avions pas adapté notre groupement. Un outil indispensable pour toute entreprise sérieuse.",
+        5,
+        2,
+    ),
+]
+
+
+def ensure_temoignages_table(conn) -> None:
+    from backend.db import IS_POSTGRES
+    if IS_POSTGRES:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS temoignages (
+                id SERIAL PRIMARY KEY,
+                auteur_nom TEXT NOT NULL,
+                auteur_role TEXT NOT NULL DEFAULT '',
+                citation TEXT NOT NULL,
+                note INTEGER NOT NULL DEFAULT 5,
+                actif INTEGER NOT NULL DEFAULT 1,
+                ordre INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute("ALTER TABLE temoignages ENABLE ROW LEVEL SECURITY;")
+    else:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS temoignages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                auteur_nom TEXT NOT NULL,
+                auteur_role TEXT NOT NULL DEFAULT '',
+                citation TEXT NOT NULL,
+                note INTEGER NOT NULL DEFAULT 5,
+                actif INTEGER NOT NULL DEFAULT 1,
+                ordre INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+    cnt = conn.execute("SELECT COUNT(*) FROM temoignages").fetchone()[0]
+    if cnt == 0:
+        from datetime import datetime as _dt
+        now = _dt.utcnow().isoformat(timespec="seconds")
+        for nom, role, cit, note, ordre in _DEFAULT_TEMOIGNAGES:
+            conn.execute(
+                "INSERT INTO temoignages (auteur_nom, auteur_role, citation, note, actif, ordre, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
+                (nom, role, cit, note, ordre, now),
+            )
+        conn.commit()
+
+
+@router.get("/api/public/temoignages")
+def list_public_temoignages():
+    """Retourne les témoignages actifs pour le carrousel de la page d'accueil."""
+    conn = get_db()
+    try:
+        ensure_temoignages_table(conn)
+        rows = conn.execute(
+            "SELECT id, auteur_nom, auteur_role, citation, note, ordre FROM temoignages WHERE actif = 1 ORDER BY ordre ASC, id DESC"
+        ).fetchall()
+        return {"results": [dict(r) for r in rows]}
+    finally:
+        conn.close()

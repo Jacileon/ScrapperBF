@@ -12,7 +12,7 @@ import os
 import re
 import json
 import sqlite3
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from pathlib import Path
 
 DB_PATH = Path("marches_publics_burkina.db")
@@ -240,8 +240,17 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "caution_fcfa": r["caution_fcfa"]
         })
 
-    # 2. Charger toutes les annonces
-    c.execute("SELECT * FROM annonces_avis ORDER BY id ASC")
+    # 2. Charger toutes les annonces et résultats liés (pour clôture immédiate)
+    linked_result_ids = set()
+    try:
+        for lr in c.execute(
+            "SELECT DISTINCT annonce_avis_id FROM resultats_marches WHERE annonce_avis_id IS NOT NULL AND TRIM(annonce_avis_id) != ''"
+        ).fetchall():
+            linked_result_ids.add(str(lr[0]))
+    except Exception:
+        linked_result_ids = set()
+
+    c.execute("SELECT * FROM annonces_avis WHERE COALESCE(categorie_marche, '') <> 'Communiqué' ORDER BY id ASC")
     rows = c.fetchall()
     
     total_annonces = len(rows)
@@ -291,7 +300,14 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         deadline_iso = _row_get(r, "date_limite_depot_iso") or parse_date_to_iso(r["date_limite_depot"])
         pub_iso = _row_get(r, "date_parution_iso") or parse_date_to_iso(r["date_parution"])
         time_display, time_iso = normalize_time(r["heure_limite_depot"])
-        deadline_full = f"{deadline_iso}T{time_iso}" if deadline_iso else None
+        implicit_deadline = None
+        if not deadline_iso and pub_iso:
+            try:
+                implicit_deadline = (date.fromisoformat(pub_iso) + timedelta(days=14)).isoformat()
+            except Exception:
+                implicit_deadline = None
+        effective_deadline = deadline_iso or implicit_deadline
+        deadline_full = f"{effective_deadline}T{time_iso}" if effective_deadline else None
 
         # Calcul du délai de soumission (délai de préparation offert entre parution et clôture)
         delai_soumission_jours = None
@@ -314,10 +330,11 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             except Exception:
                 pass
 
-        if type_code == "RP":
+        has_linked_result = str(aid) in linked_result_ids
+        if type_code == "RP" or has_linked_result:
             status = "result"
             awarded_count += 1
-        elif (pub_iso and (pub_iso[:4] in ("2024", "2025") or (not deadline_iso and pub_iso < "2026-11-01"))) or (deadline_iso and deadline_iso < today_iso):
+        elif (pub_iso and pub_iso[:4] in ("2024", "2025")) or (effective_deadline and effective_deadline < today_iso):
             status = "closed"
         else:
             status = "open"
@@ -398,11 +415,37 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         try:
             _crit_raw = _row_get(r, "criteres_eligibilite")
             if _crit_raw:
-                _parsed = json.loads(_crit_raw) if isinstance(_crit_raw, str) else _crit_raw
-                if isinstance(_parsed, list):
-                    crit_list = [str(x).strip() for x in _parsed if str(x).strip()]
+                try:
+                    _parsed = json.loads(_crit_raw) if isinstance(_crit_raw, str) else _crit_raw
+                    if isinstance(_parsed, list):
+                        crit_list = [str(x).strip() for x in _parsed if str(x).strip()]
+                except Exception:
+                    if isinstance(_crit_raw, str):
+                        crit_list = [s.strip() for s in _crit_raw.replace("\n", ";").split(";") if len(s.strip()) >= 4]
         except Exception:
             crit_list = []
+
+        _doc_terms = (
+            "attestation", "certificat", "registre de commerce", "rccm",
+            "non-faillite", "non faillite", "situation fiscale", "situation cotisante",
+            "cnss", "drtls", "lois sociales", "non-engagement", "non engagement",
+            "trésor public", "tresor public", "agence judiciaire", "aje",
+            "patente", "quittance", "déclaration", "declaration", "garantie de soumission",
+            "garantie d'offre", "copie légalisée", "piece", "pièce",
+        )
+        docs_list, other_crit = [], []
+        for _cc in crit_list:
+            if any(_t in _cc.lower() for _t in _doc_terms):
+                if _cc not in docs_list:
+                    docs_list.append(_cc)
+            else:
+                other_crit.append(_cc)
+        if r["qualifications_ou_agrement"]:
+            for _seg in str(r["qualifications_ou_agrement"]).replace("\n", ";").split(";"):
+                _s = _seg.strip()
+                if len(_s) >= 6 and any(_t in _s.lower() for _t in _doc_terms) and _s not in docs_list:
+                    docs_list.append(_s)
+        visible_crit = other_crit if other_crit else crit_list
 
         market_obj = {
             "id": aid,
@@ -415,8 +458,9 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "ref": r["reference_dossier"] or "N/A",
             "type": type_code,
             "typeLabel": type_label,
-            "deadline": deadline_iso,
-            "deadline_raw": r["date_limite_depot"],
+            "deadline": effective_deadline,
+            "deadline_implicite": bool(not deadline_iso and implicit_deadline),
+            "deadline_raw": r["date_limite_depot"] or ("Implicite (+14 j)" if implicit_deadline else None),
             "deadline_time": time_display,
             "deadline_full": deadline_full,
             "delai_soumission_jours": delai_soumission_jours,
@@ -446,8 +490,10 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "opening_place": r["lieu_ouverture_plis"],
             "reserved": r["marche_reserve"],
             "qualifications": r["qualifications_ou_agrement"],
-            "criteres_apercu": crit_list[:3],
-            "criteres_total": len(crit_list),
+            "criteres_apercu": visible_crit[:3],
+            "criteres_total": len(visible_crit),
+            "documents_a_fournir": docs_list,
+            "documents_count": len(docs_list),
             "contacts": r["contacts_renseignements"],
             "signataire": r["signataire_nom_fonction"],
             "remarque": remarque_clean,

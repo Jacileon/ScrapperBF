@@ -74,6 +74,14 @@ def ingest_avis(conn: sqlite3.Connection, num: str, date_fr: str) -> int:
         date_par = meta.get("date_parution") or date_fr
         pages = meta.get("pages") or "p. 1"
         type_proc = detect_type_procedure(body)
+        try:
+            from backend.doc_kind import COMMUNIQUE_CATEGORY, canonical_category, is_communique
+            if is_communique(type_proc, objet, categorie):
+                categorie = COMMUNIQUE_CATEGORY
+            else:
+                categorie = canonical_category(categorie) or "Fournitures et Services courants"
+        except Exception:
+            pass
         secteur = classify_sector(f"{objet} {body[:500]}")
 
         conn.execute(

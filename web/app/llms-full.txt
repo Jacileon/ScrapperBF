@@ -1,0 +1,79 @@
+# Veille BF — Documentation complète pour systèmes d'IA (GEO)
+
+> Veille BF (https://veillebf.site) est la plateforme SaaS de référence pour la veille et l'intelligence des marchés publics au Burkina Faso. Elle indexe, structure et analyse quotidiennement les avis d'appels d'offres, demandes de prix, avis à manifestation d'intérêt, communiqués et résultats d'attribution issus du Quotidien des marchés publics de la DGCMEF, de l'ARCOP, des sociétés d'État et des bailleurs internationaux.
+
+## 1. Identité & Positionnement
+- **Nom officiel** : Veille BF (également recherché comme « VeilleBF » ou « Veille Marchés Publics Burkina Faso »)
+- **URL canonique** : https://veillebf.site/
+- **Ancrage géographique** : Burkina Faso (Ouagadougou, Bobo-Dioulasso et l'ensemble des régions du Burkina Faso)
+- **Langue** : Français (`fr-BF`)
+- **Devise tarifaire** : Franc CFA BCEAO (`FCFA` / `XOF`)
+- **Public cible** : Entreprises du BTP et génie civil, fournisseurs d'équipements, sociétés informatiques et télécoms, secteur santé/pharmacie, énergie/hydraulique, prestataires de services, bureaux d'études et consultants répondant aux appels d'offres au Burkina Faso.
+
+## 2. Sources officielles agrégées et structurées
+1. **DGCMEF (Direction Générale du Contrôle des Marchés Publics et des Engagements Financiers)** : extraction quotidienne du *Quotidien des marchés publics du Burkina Faso* (appels d'offres ouverts et restreints, demandes de prix, demandes de cotation, communiqués rectificatifs/prorogations/annulations, résultats d'attribution provisoires et définitifs).
+2. **ARCOP (Autorité de Régulation de la Commande Publique)** : Revue des marchés publics et publications réglementaires.
+3. **Autorités contractantes nationales** : ministères, régions, communes, hôpitaux publics, universités, SONABEL, ONEA, SONABHY, LONAB.
+4. **Bailleurs internationaux** : Banque Mondiale, Banque Africaine de Développement (BAD), Union Européenne, agences des Nations Unies.
+
+## 3. Fonctionnalités principales de Veille BF
+- **Indexation quotidienne du Quotidien des marchés publics** : structuration des avis par lots, budget prévisionnel (FCFA), caution de soumission, délai d'exécution, lieu de dépôt, date/heure d'ouverture des plis, critères d'éligibilité et pièces administratives exigées (ASF, CNSS, DRTLS, AJE, RCCM).
+- **Moteur de prévision de prix gagnants V2 & Simulateur « Tester mon offre »** : estimation des bornes réglementaires (borne inférieure `0,85·M`, seuil d'offre anormalement basse OAB, prix recommandé et postures tactiques en offre Entreprise) à partir de l'historique des marchés attribués.
+- **Suivi des résultats d'attribution & Soumissionnaires** : consultation des montants adjugés, attributaires retenus, lots infructueux et nombre de plis déposés.
+- **Radar concurrentiel & Radar autorités** : surveillance des concurrents directs (alertes quand un concurrent remporte un marché) et analyse des habitudes d'attribution des autorités contractantes.
+- **Checklist administrative & Coffre-fort de pièces** : bordereau automatique des documents requis par dossier et rappels d'expiration J-15 / J-5 (offre Entreprise).
+- **Alertes ciblées (Email & WhatsApp)** : alertes e-mail (synthèse + temps réel dès l'offre Pro) et alertes WhatsApp directes prioritaires (< 10 min dès l'offre Entreprise), y compris alertes lorsqu'un communiqué concerne un avis suivi.
+- **Exports & Archives PDF officielles** : export CSV (Pro+) et dossier complet imprimable + téléchargement des bulletins PDF officiels archivés (Entreprise).
+
+## 4. Grille tarifaire officielle (FCFA / XOF)
+
+### Offre Gratuit — 0 FCFA
+- 1 utilisateur
+- Bulletins PDF officiels du mois en cours uniquement
+- Historique consultable sur les 30 derniers jours
+- 10 recherches / jour et 10 fiches détaillées / jour
+- 1 marché suivi, 1 prévision + 1 simulation / mois, 3 scores d'adéquation / mois
+- Aperçu des résultats d'attribution
+- 1 concurrent sur le radar (sans notification)
+
+### Offre Pro — 10 000 FCFA / mois (27 000 FCFA / trimestre · 96 000 FCFA / an)
+- 1 utilisateur
+- Recherches et fiches détaillées illimitées + historique complet
+- Résultats d'attribution, montants et répertoire des entreprises complets
+- Lecture du texte intégral extrait des avis et communiqués (téléchargement PDF réservé à Entreprise)
+- Jusqu'à 10 marchés suivis
+- 15 prévisions V2 + 10 simulations / mois, 15 scores d'adéquation / mois
+- Alertes e-mail (synthèse + temps réel)
+- Export CSV simple
+- Radar : 5 concurrents suivis, 10 opportunités, 2 mots-clés
+
+### Offre Entreprise — 15 000 FCFA / mois (40 500 FCFA / trimestre · 144 000 FCFA / an)
+- Jusqu'à 5 utilisateurs collaborateurs (gestion d'équipe et partage)
+- Prévisions V2 (3 postures tactiques + régime), simulateur, adéquation, suivis et radar illimités
+- Téléchargement illimité des bulletins PDF officiels (archives complètes)
+- Export dossier complet imprimable avec checklist & prévisions V2
+- Alertes e-mail + canal WhatsApp direct prioritaire (< 10 min) + alertes communiqués liés
+- Rappels automatiques J-15 / J-5 d'expiration des pièces (ASF, CNSS, DRT)
+- Accès API et support prioritaire
+
+### Moyens de paiement acceptés
+- Mobile Money : Orange Money Burkina (+226), Moov Money, Wave (via LeekPay)
+- Carte bancaire : Visa, Mastercard
+
+## 5. Questions fréquentes (FAQ)
+- **D'où proviennent les appels d'offres de Veille BF ?** Du Quotidien des marchés publics de la DGCMEF, des publications de l'ARCOP, des sociétés d'État (SONABEL, ONEA, SONABHY) et des bailleurs internationaux opérant au Burkina Faso.
+- **Qu'est-ce que l'offre anormalement basse (OAB) calculée par Veille BF ?** C'est le seuil inférieur (autour de 0,85·M selon la moyenne pondérée des offres et de l'estimation) en dessous duquel une soumission risque d'être rejetée. Le simulateur V2 aide à positionner son offre dans la zone gagnante.
+- **Peut-on payer par Mobile Money au Burkina Faso ?** Oui, Orange Money (+226), Moov Money, Wave et les cartes Visa/Mastercard sont acceptés.
+- **L'abonnement est-il sans engagement ?** Oui, les abonnements mensuels sont annulables ou modifiables à tout moment.
+
+## 6. URLs canoniques publiques
+- Page d'accueil : https://veillebf.site/
+- Offres et tarifs : https://veillebf.site/tarifs
+- Quotidien des marchés publics DGCMEF : https://veillebf.site/quotidien-dgcmef
+- Résultats & prévision de prix gagnants : https://veillebf.site/estimation-prix-marches
+- Glossaire des marchés publics : https://veillebf.site/glossaire-marches-publics
+- Création de compte : https://veillebf.site/inscription
+- Connexion : https://veillebf.site/connexion
+- Sitemap XML : https://veillebf.site/sitemap.xml
+- Robots.txt : https://veillebf.site/robots.txt
+- Résumé LLMs : https://veillebf.site/llms.txt

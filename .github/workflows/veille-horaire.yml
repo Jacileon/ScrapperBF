@@ -19,8 +19,14 @@ name: Veille horaire (bulletins BF)
 
 on:
   schedule:
-    - cron: "0 * * * *"      # toutes les heures (UTC)
-  workflow_dispatch: {}       # déclenchement manuel possible
+    - cron: "*/30 6-20 * * 1-5"   # toutes les 30 min (lun-ven, 6h-20h UTC = heure BF)
+    - cron: "0 */3 * * 0,6"       # toutes les 3h le week-end
+  workflow_dispatch:              # déclenchement manuel possible
+    inputs:
+      reprocess:
+        description: "Numéro de bulletin à retraiter manuellement (optionnel, ex: 4550)"
+        required: false
+        default: ""
 
 # Jamais deux passes en parallèle (une passe en cours n'est pas annulée).
 concurrency:
@@ -28,18 +34,23 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   veille:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       R2_BUCKET: ${{ secrets.R2_BUCKET }}
       PG_DSN: ${{ secrets.PG_DSN }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      EXTRACT_LLM_API_KEY: ${{ secrets.EXTRACT_LLM_API_KEY }}
+      EXTRACT_LLM_BASE_URL: ${{ secrets.EXTRACT_LLM_BASE_URL }}
+      EXTRACT_LLM_MODEL: ${{ secrets.EXTRACT_LLM_MODEL }}
       CRITERES_LLM_API_KEY: ${{ secrets.CRITERES_LLM_API_KEY }}
       CRITERES_LLM_BASE_URL: ${{ secrets.CRITERES_LLM_BASE_URL }}
       CRITERES_LLM_MODEL: ${{ secrets.CRITERES_LLM_MODEL }}
@@ -64,8 +75,25 @@ jobs:
       - name: Restaurer l'état (base SQLite) depuis R2
         run: python scripts/ci_state.py pull
 
-      - name: Passe de veille (une exécution)
-        run: python recuperer_nouveaux_pdf_quotidien.py
+      - name: Passe de veille (ou retraitement ciblé)
+        run: |
+          if [ -n "${{ inputs.reprocess }}" ]; then
+            python recuperer_nouveaux_pdf_quotidien.py --reprocess "${{ inputs.reprocess }}"
+          else
+            python recuperer_nouveaux_pdf_quotidien.py
+          fi
+
+      - name: Publier le front (git push pour déploiement Vercel)
+        run: |
+          git config user.name "veille-bot"
+          git config user.email "veille-bot@users.noreply.github.com"
+          git add -f web/app/assets/data.js web/app/assets/data.json web/app/assets/data_resultats.js 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(data): MAJ auto $(date -u +%F_%H%M)"
+            git push
+          else
+            echo "Aucune modification front-end à publier."
+          fi
 
       - name: Sauvegarder l'état (base SQLite) dans R2
         if: always()

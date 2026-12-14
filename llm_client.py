@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+llm_client.py
+=============
+Client générique compatible API OpenAI (`/v1/chat/completions`) pour l'extraction
+cognitive automatique (avis, résultats, communiqués).
+
+Configuration par variables d'environnement :
+  - EXTRACT_LLM_API_KEY       (repli : CRITERES_LLM_API_KEY)
+  - EXTRACT_LLM_BASE_URL      (défaut : https://api.openai.com/v1 ; repli : CRITERES_LLM_BASE_URL)
+  - EXTRACT_LLM_MODEL         (défaut : gpt-4o-mini ; repli : CRITERES_LLM_MODEL)
+  - EXTRACT_LLM_TIMEOUT       (défaut : 120 secondes)
+  - EXTRACT_LLM_MAX_RETRIES   (défaut : 3 tentatives)
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import time
+from typing import Any, Dict, Optional
+
+import requests
+
+logger = logging.getLogger("llm_client")
+
+_STATS: Dict[str, int] = {
+    "calls": 0,
+    "retries": 0,
+    "errors": 0,
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 0,
+}
+
+
+def _cfg() -> Dict[str, Any]:
+    api_key = (
+        os.getenv("EXTRACT_LLM_API_KEY")
+        or os.getenv("CRITERES_LLM_API_KEY")
+        or ""
+    ).strip()
+    base_url = (
+        os.getenv("EXTRACT_LLM_BASE_URL")
+        or os.getenv("CRITERES_LLM_BASE_URL")
+        or "https://api.openai.com/v1"
+    ).strip().rstrip("/")
+    model = (
+        os.getenv("EXTRACT_LLM_MODEL")
+        or os.getenv("CRITERES_LLM_MODEL")
+        or "gpt-4o-mini"
+    ).strip()
+    try:
+        timeout = int(os.getenv("EXTRACT_LLM_TIMEOUT", "120"))
+    except ValueError:
+        timeout = 120
+    try:
+        max_retries = int(os.getenv("EXTRACT_LLM_MAX_RETRIES", "3"))
+    except ValueError:
+        max_retries = 3
+    return {
+        "api_key": api_key,
+        "base_url": base_url,
+        "model": model,
+        "timeout": max(10, timeout),
+        "max_retries": max(1, max_retries),
+    }
+
+
+def available() -> bool:
+    """Retourne True si une clé API LLM est configurée."""
+    return bool(_cfg()["api_key"])
+
+
+def get_stats() -> Dict[str, int]:
+    """Retourne une copie des compteurs d'appels et de tokens de la session."""
+    return dict(_STATS)
+
+
+def _strip_json_fences(content: str) -> str:
+    txt = (content or "").strip()
+    if txt.startswith("```"):
+        txt = re.sub(r"^```(?:json|JSON)?\s*", "", txt)
+        txt = re.sub(r"\s*```$", "", txt).strip()
+    return txt
+
+
+def _parse_json_robust(content: str) -> Optional[Dict[str, Any]]:
+    cleaned = _strip_json_fences(content)
+    if not cleaned:
+        return None
+    try:
+        data = json.loads(cleaned)
+        return data if isinstance(data, dict) else {"data": data}
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", cleaned, re.DOTALL)
+        if not m:
+            return None
+        try:
+            data = json.loads(m.group(0))
+            return data if isinstance(data, dict) else {"data": data}
+        except json.JSONDecodeError:
+            return None
+
+
+def chat_json(
+    system: str,
+    user: str,
+    schema_hint: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Appelle `{BASE_URL}/chat/completions` avec `temperature=0` et tente d'obtenir
+    un objet JSON strict. Bascule sans `response_format` si le fournisseur renvoie 400.
+    Effectue un backoff exponentiel sur 429 / 5xx / erreurs réseau.
+    """
+    cfg = _cfg()
+    if not cfg["api_key"]:
+        logger.debug("llm_client: aucune clé API configurée.")
+        return None
+
+    url = f"{cfg['base_url']}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {cfg['api_key']}",
+        "Content-Type": "application/json",
+    }
+    sys_msg = system.strip()
+    if schema_hint:
+        sys_msg += f"\n\nSchéma JSON attendu :\n{schema_hint.strip()}"
+
+    use_response_format = True
+    max_attempts = cfg["max_retries"]
+
+    for attempt in range(1, max_attempts + 1):
+        payload: Dict[str, Any] = {
+            "model": cfg["model"],
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": sys_msg},
+                {"role": "user", "content": user},
+            ],
+        }
+        if use_response_format:
+            payload["response_format"] = {"type": "json_object"}
+
+        _STATS["calls"] += 1
+        try:
+            resp = requests.post(
+                url,
+                headers=headers,
+                json=payload,
+                timeout=cfg["timeout"],
+            )
+        except requests.RequestException as exc:
+            _STATS["errors"] += 1
+            if attempt < max_attempts:
+                _STATS["retries"] += 1
+                time.sleep(min(2 ** attempt, 16))
+                continue
+            logger.warning("llm_client: échec réseau après %d essais (%s).", attempt, exc)
+            return None
+
+        # Certains fournisseurs OpenAI-compatibles refusent `response_format` (400)
+        if resp.status_code == 400 and use_response_format:
+            use_response_format = False
+            _STATS["retries"] += 1
+            logger.debug("llm_client: response_format refusé (400), repli sans contrainte.")
+            continue
+
+        if resp.status_code in (429, 500, 502, 503, 504):
+            _STATS["errors"] += 1
+            if attempt < max_attempts:
+                _STATS["retries"] += 1
+                delay = min(2 ** attempt, 20)
+                logger.warning("llm_client: HTTP %s, nouvelle tentative dans %ds...", resp.status_code, delay)
+                time.sleep(delay)
+                continue
+            logger.warning("llm_client: HTTP %s définitif.", resp.status_code)
+            return None
+
+        if resp.status_code >= 400:
+            _STATS["errors"] += 1
+            logger.warning("llm_client: HTTP %s (%s).", resp.status_code, resp.text[:300])
+            return None
+
+        try:
+            body = resp.json()
+        except ValueError:
+            _STATS["errors"] += 1
+            return None
+
+        usage = body.get("usage") or {}
+        _STATS["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
+        _STATS["completion_tokens"] += int(usage.get("completion_tokens") or 0)
+        _STATS["total_tokens"] += int(usage.get("total_tokens") or 0)
+
+        try:
+            content = body["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            _STATS["errors"] += 1
+            return None
+
+        parsed = _parse_json_robust(content)
+        if parsed is None:
+            _STATS["errors"] += 1
+            logger.warning("llm_client: JSON invalide retourné par le modèle.")
+        return parsed
+
+    return None

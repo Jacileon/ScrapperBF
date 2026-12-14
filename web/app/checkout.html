@@ -3,67 +3,506 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Paiement sécurisé · VEILLE BF</title>
 <link rel="icon" href="/assets/logo.svg">
-<link rel="stylesheet" href="/assets/app.css?v=20261202">
-<link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
-<link rel="stylesheet" href="/assets/saas.css?v=20261202">
+<link rel="stylesheet" href="/assets/app.css?v=20261208b">
+<link rel="stylesheet" href="/assets/app-shell.css?v=20261208b">
+<link rel="stylesheet" href="/assets/saas.css?v=20261208b">
 <script src="https://leekpay.fr/js/leekpay.js"></script>
+<style>
+  :root {
+    --ck-bg: #f6f8fa;
+    --ck-card: #ffffff;
+    --ck-border: #e2e8f0;
+    --ck-ink: #0f172a;
+    --ck-muted: #64748b;
+    --ck-brand: #059669;
+    --ck-brand-dark: #047857;
+    --ck-brand-soft: #ecfdf5;
+    --ck-accent: #0f766e;
+  }
+  body.ck-page {
+    background:
+      radial-gradient(900px 420px at 10% -10%, rgba(16, 185, 129, 0.10), transparent 60%),
+      radial-gradient(700px 380px at 92% 0%, rgba(14, 165, 233, 0.08), transparent 55%),
+      var(--ck-bg);
+    color: var(--ck-ink);
+    min-height: 100vh;
+    margin: 0;
+  }
+  .ck-header {
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--ck-border);
+    position: sticky;
+    top: 0;
+    z-index: 30;
+  }
+  .ck-header-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .ck-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ck-ink);
+  }
+  .ck-brand img { height: 32px; width: auto; }
+  .ck-brand strong { font-size: 16px; letter-spacing: -0.02em; display: block; line-height: 1.1; }
+  .ck-brand small { font-size: 11.5px; color: var(--ck-muted); font-weight: 500; }
+
+  .ck-steps {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ck-muted);
+  }
+  .ck-step { display: inline-flex; align-items: center; gap: 6px; }
+  .ck-step-num {
+    width: 22px; height: 22px; border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700;
+    background: #e2e8f0; color: #475569;
+  }
+  .ck-step.done .ck-step-num { background: var(--ck-brand-soft); color: var(--ck-brand-dark); }
+  .ck-step.active { color: var(--ck-ink); }
+  .ck-step.active .ck-step-num { background: var(--ck-brand); color: #fff; box-shadow: 0 2px 8px rgba(5,150,105,.28); }
+  .ck-step-sep { width: 20px; height: 1px; background: #cbd5e1; }
+  @media (max-width: 780px) { .ck-steps { display: none; } }
+
+  .ck-main {
+    max-width: 1100px;
+    margin: 28px auto 64px;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.95fr);
+    gap: 24px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .ck-main { grid-template-columns: 1fr; margin-top: 18px; }
+  }
+
+  .ck-card {
+    background: var(--ck-card);
+    border: 1px solid var(--ck-border);
+    border-radius: 18px;
+    padding: 28px;
+    box-shadow: 0 10px 30px -16px rgba(15, 23, 42, 0.14);
+  }
+  .ck-title {
+    margin: 0 0 6px;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ck-ink);
+  }
+  .ck-sub {
+    margin: 0 0 22px;
+    font-size: 13.5px;
+    color: var(--ck-muted);
+    line-height: 1.5;
+  }
+  .ck-section-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #475569;
+    margin-bottom: 10px;
+  }
+
+  .ck-op-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 520px) { .ck-op-grid { grid-template-columns: 1fr; } }
+
+  .ck-op-card {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 15px;
+    border-radius: 14px;
+    border: 1.5px solid var(--ck-border);
+    background: #fff;
+    cursor: pointer;
+    transition: border-color .16s ease, box-shadow .16s ease, transform .12s ease, background .16s ease;
+    text-align: left;
+  }
+  .ck-op-card:hover {
+    border-color: #94a3b8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -10px rgba(15, 23, 42, 0.18);
+  }
+  .ck-op-card.sel {
+    border-color: var(--ck-brand);
+    background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+  }
+  .ck-op-logo-wrap {
+    width: 54px;
+    height: 38px;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 6px;
+    flex-shrink: 0;
+    overflow: hidden;
+  }
+  .ck-op-logo-wrap img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .ck-op-logo-dual {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    height: 100%;
+  }
+  .ck-op-logo-dual img { max-height: 16px; width: auto; }
+  .ck-op-info strong {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ck-ink);
+    line-height: 1.2;
+  }
+  .ck-op-info span {
+    display: block;
+    font-size: 11.5px;
+    color: var(--ck-muted);
+    margin-top: 2px;
+  }
+  .ck-op-check {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    border: 1.5px solid #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    transition: all .15s ease;
+  }
+  .ck-op-card.sel .ck-op-check {
+    background: var(--ck-brand);
+    border-color: var(--ck-brand);
+  }
+
+  .ck-field { margin-top: 18px; }
+  .ck-field label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 6px;
+  }
+  .ck-input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 11px 14px;
+    border-radius: 11px;
+    border: 1.5px solid #cbd5e1;
+    font-size: 14px;
+    color: var(--ck-ink);
+    background: #fff;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .ck-input:focus {
+    outline: none;
+    border-color: var(--ck-brand);
+    box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+  }
+
+  .ck-promo-box {
+    margin-top: 18px;
+    padding: 14px 16px;
+    border-radius: 13px;
+    background: #f8fafc;
+    border: 1px dashed #cbd5e1;
+  }
+  .ck-promo-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .ck-promo-btn {
+    padding: 0 16px;
+    border-radius: 10px;
+    border: 1.5px solid #0f172a;
+    background: #0f172a;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: opacity .15s ease;
+  }
+  .ck-promo-btn:hover { opacity: 0.9; }
+
+  .ck-pay-btn {
+    margin-top: 22px;
+    width: 100%;
+    padding: 15px 20px;
+    border: 0;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    color: #fff;
+    font-size: 15.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 10px 22px -10px rgba(5, 150, 105, 0.65);
+    transition: transform .12s ease, box-shadow .15s ease, filter .15s ease;
+  }
+  .ck-pay-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+    filter: brightness(1.04);
+    box-shadow: 0 14px 26px -10px rgba(5, 150, 105, 0.75);
+  }
+  .ck-pay-btn:disabled { opacity: 0.7; cursor: wait; }
+
+  .ck-trust-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 12px;
+    color: var(--ck-muted);
+  }
+  .ck-trust-item { display: inline-flex; align-items: center; gap: 5px; }
+
+  /* Summary Card */
+  .ck-summary-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #f1f5f9;
+    margin-bottom: 16px;
+  }
+  .ck-plan-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: var(--ck-brand-soft);
+    color: var(--ck-brand-dark);
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .ck-sum-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    padding: 8px 0;
+    color: #334155;
+  }
+  .ck-sum-row.total {
+    margin-top: 10px;
+    padding-top: 14px;
+    border-top: 1.5px solid #e2e8f0;
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--ck-ink);
+  }
+  .ck-sum-row.total span:last-child { color: var(--ck-brand-dark); }
+  .ck-perks {
+    margin: 18px 0 0;
+    padding: 16px 0 0;
+    border-top: 1px solid #f1f5f9;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    font-size: 13px;
+    color: #334155;
+  }
+  .ck-perks li { display: flex; align-items: center; gap: 8px; }
+  .ck-perks .dot {
+    width: 18px; height: 18px; border-radius: 999px;
+    background: var(--ck-brand-soft); color: var(--ck-brand-dark);
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; flex-shrink: 0;
+  }
+  .ck-logos-strip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 18px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+  }
+  .ck-logos-strip img { height: 20px; width: auto; object-fit: contain; opacity: 0.9; }
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
-<body>
-<header class="pub-topbar">
-  <a class="brand" href="/accueil"><img src="/assets/logo.svg" alt=""><span>VEILLE BF<small>Finaliser l'abonnement</small></span></a>
-  <nav><a class="button ghost" href="/tarifs">Changer d'offre</a></nav>
+<body class="ck-page">
+<header class="ck-header">
+  <div class="ck-header-inner">
+    <a class="ck-brand" href="/accueil">
+      <img src="/assets/logo.svg" alt="Veille BF">
+      <span><strong>VEILLE BF</strong><small>Paiement sécurisé</small></span>
+    </a>
+    <div class="ck-steps" aria-label="Étapes">
+      <span class="ck-step done"><span class="ck-step-num">✓</span>Offre choisie</span>
+      <span class="ck-step-sep"></span>
+      <span class="ck-step active"><span class="ck-step-num">2</span>Paiement</span>
+      <span class="ck-step-sep"></span>
+      <span class="ck-step"><span class="ck-step-num">3</span>Activation immédiate</span>
+    </div>
+    <nav><a class="button ghost" href="/tarifs" style="border-radius:10px;font-size:13px">Changer d'offre</a></nav>
+  </div>
 </header>
 
-<div class="checkout-wrap">
-  <div class="checkout-box">
-    <h2>Paiement Mobile Money & Carte</h2>
-    <div class="alert error" data-error hidden></div>
+<main class="ck-main">
+  <section class="ck-card">
+    <h1 class="ck-title">Finaliser votre abonnement</h1>
+    <p class="ck-sub">Sélectionnez votre moyen de paiement Mobile Money ou Carte bancaire. Activation automatique dès confirmation.</p>
+    <div class="alert error" data-error hidden style="margin-bottom:16px;border-radius:12px"></div>
 
     <div id="pay-form">
-      <p class="muted" style="margin-top:0">Choisissez votre moyen de paiement puis validez. Vous serez redirigé vers l'interface sécurisée LeekPay pour finaliser la transaction.</p>
-      <label class="field label" style="font-weight:600;font-size:13px">Opérateur / Moyen de paiement</label>
-      <div class="op-grid" id="op-grid">
-        <div class="op-card sel" data-op="orange">Orange Money</div>
-        <div class="op-card" data-op="moov">Moov Money</div>
-        <div class="op-card" data-op="wave">Wave</div>
-        <div class="op-card" data-op="carte">Carte bancaire</div>
+      <span class="ck-section-label">1. Moyen de paiement</span>
+      <div class="ck-op-grid" id="op-grid">
+        <button type="button" class="op-card ck-op-card sel" data-op="orange">
+          <div class="ck-op-logo-wrap">
+            <img src="/assets/payments/orange-money.svg" alt="Orange Money">
+          </div>
+          <div class="ck-op-info">
+            <strong>Orange Money</strong>
+            <span>Burkina Faso · Instantané</span>
+          </div>
+          <span class="ck-op-check">✓</span>
+        </button>
+
+        <button type="button" class="op-card ck-op-card" data-op="moov">
+          <div class="ck-op-logo-wrap">
+            <img src="/assets/payments/moov-money.png" alt="Moov Money">
+          </div>
+          <div class="ck-op-info">
+            <strong>Moov Money</strong>
+            <span>Moov Africa · Instantané</span>
+          </div>
+          <span class="ck-op-check">✓</span>
+        </button>
+
+        <button type="button" class="op-card ck-op-card" data-op="wave">
+          <div class="ck-op-logo-wrap">
+            <img src="/assets/payments/wave.png" alt="Wave">
+          </div>
+          <div class="ck-op-info">
+            <strong>Wave</strong>
+            <span>Mobile Money · Instantané</span>
+          </div>
+          <span class="ck-op-check">✓</span>
+        </button>
+
+        <button type="button" class="op-card ck-op-card" data-op="carte">
+          <div class="ck-op-logo-wrap">
+            <div class="ck-op-logo-dual">
+              <img src="/assets/payments/visa.svg" alt="Visa">
+              <img src="/assets/payments/mastercard.svg" alt="Mastercard">
+            </div>
+          </div>
+          <div class="ck-op-info">
+            <strong>Carte bancaire</strong>
+            <span>Visa &amp; Mastercard · 3D-Secure</span>
+          </div>
+          <span class="ck-op-check">✓</span>
+        </button>
       </div>
-      <div class="field" style="margin-top:14px">
-        <label for="tel">Numéro de téléphone (optionnel)</label>
-        <input id="tel" name="tel" type="tel" placeholder="Ex: 70 00 00 00 ou +226 ...">
+
+      <div class="ck-field">
+        <label for="tel">2. Numéro de téléphone Mobile Money <span style="color:#64748b;font-weight:400">(optionnel)</span></label>
+        <input class="ck-input" id="tel" name="tel" type="tel" placeholder="Ex : +226 70 00 00 00">
       </div>
-      <div class="field" style="margin-top:12px">
-        <label for="promo">Code promo / d'essai (optionnel)</label>
-        <div style="display:flex;gap:8px">
-          <input id="promo" type="text" placeholder="Ex: BIENVENUE2026" style="flex:1" autocapitalize="characters">
-          <button class="button ghost" id="promo-apply" type="button">Appliquer</button>
+
+      <div class="ck-promo-box">
+        <label for="promo" style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:#1e293b;margin:0">
+          <i data-icon="tag" data-size="14"></i>
+          <span>Vous avez un code promo ou d'invitation ?</span>
+        </label>
+        <div class="ck-promo-row">
+          <input class="ck-input" id="promo" type="text" placeholder="Saisir votre code" style="flex:1;text-transform:uppercase" autocapitalize="characters">
+          <button class="ck-promo-btn" id="promo-apply" type="button">Appliquer</button>
         </div>
-        <p class="muted" id="promo-msg" style="font-size:12px;margin:6px 0 0"></p>
+        <p class="muted" id="promo-msg" style="font-size:12.5px;margin:8px 0 0;font-weight:500"></p>
       </div>
-      <button class="button full lg" id="pay-btn" style="margin-top:18px">Payer <span id="pay-amount"></span></button>
-      <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:14px;color:#64748b;font-size:12px">
-        <i data-icon="lock" data-size="14"></i>
-        <span>Paiement sécurisé chiffré par <strong>LeekPay</strong></span>
+
+      <button class="ck-pay-btn" id="pay-btn" type="button">
+        <i data-icon="lock" data-size="16"></i>
+        <span>Payer maintenant <span id="pay-amount"></span></span>
+      </button>
+
+      <div class="ck-trust-bar">
+        <span class="ck-trust-item"><i data-icon="shield-check" data-size="15"></i> Chiffrement SSL 256-bit</span>
+        <span class="ck-trust-item"><i data-icon="lock" data-size="14"></i> Opéré par <strong>LeekPay</strong></span>
+        <span class="ck-trust-item"><i data-icon="zap" data-size="14"></i> Activation immédiate</span>
       </div>
-      <p class="muted" style="font-size:11px;text-align:center;margin-top:6px" id="provider-note"></p>
+      <p class="muted" style="font-size:11.5px;text-align:center;margin:8px 0 0" id="provider-note"></p>
     </div>
 
     <!-- Écran d'attente / Vérification -->
-    <div id="verifying" hidden style="text-align:center;padding:24px 0">
-      <div class="vbf-gate-ico" style="margin:6px auto 14px"><span class="spin" style="display:inline-block;width:32px;height:32px;border:3px solid #cbd5e1;border-top-color:#0284c7;border-radius:50%"></span></div>
-      <h3 style="margin:0 0 8px">Vérification du paiement en cours…</h3>
-      <p class="muted" style="font-size:13px" id="verif-msg">Nous confirmons la transaction auprès de LeekPay. Veuillez patienter.</p>
-      <button class="button ghost" id="recheck-btn" style="margin-top:14px" hidden>Vérifier à nouveau</button>
+    <div id="verifying" hidden style="text-align:center;padding:32px 0">
+      <div class="vbf-gate-ico" style="margin:6px auto 14px"><span class="spin" style="display:inline-block;width:34px;height:34px;border:3px solid #cbd5e1;border-top-color:#059669;border-radius:50%"></span></div>
+      <h3 style="margin:0 0 8px;font-size:18px">Vérification du paiement en cours…</h3>
+      <p class="muted" style="font-size:13.5px;max-width:420px;margin:0 auto" id="verif-msg">Nous confirmons la transaction auprès de LeekPay. Veuillez patienter quelques secondes.</p>
+      <button class="button ghost" id="recheck-btn" style="margin-top:16px" hidden>Vérifier à nouveau</button>
     </div>
 
     <!-- Écran de simulation (sandbox) -->
     <div id="simulate" hidden>
-      <div class="alert" style="background:#fef9c3;color:#854d0e;border:1px solid #fde68a">
+      <div class="alert" style="background:#fef9c3;color:#854d0e;border:1px solid #fde68a;border-radius:12px">
         <strong>Mode démonstration</strong><br><span id="sim-instr"></span>
       </div>
-      <div style="display:flex;gap:10px;margin-top:8px">
+      <div style="display:flex;gap:10px;margin-top:12px">
         <button class="button full" id="sim-ok">Simuler un paiement réussi</button>
         <button class="button ghost full" id="sim-ko">Échec</button>
       </div>
@@ -71,30 +510,54 @@
 
     <!-- Écran d'activation manuelle -->
     <div id="manual" hidden>
-      <div class="alert success"><span id="manual-instr"></span></div>
-      <a class="button full" href="/compte">Voir mon compte</a>
+      <div class="alert success" style="border-radius:12px"><span id="manual-instr"></span></div>
+      <a class="button full" href="/compte" style="margin-top:10px">Voir mon compte</a>
     </div>
 
     <!-- Succès -->
-    <div id="success" hidden style="text-align:center">
-      <div class="vbf-gate-ico" style="margin:6px auto 14px"><i data-icon="check" data-size="28"></i></div>
-      <h2 style="margin:0 0 6px">Abonnement activé 🎉</h2>
-      <p class="muted">Votre offre <strong id="succ-plan"></strong> est maintenant active.</p>
-      <a class="button lg" href="/tableau-de-bord" style="margin-top:10px">Accéder à mon espace</a>
+    <div id="success" hidden style="text-align:center;padding:20px 0">
+      <div class="vbf-gate-ico" style="margin:6px auto 14px;background:#ecfdf5;color:#059669"><i data-icon="check" data-size="28"></i></div>
+      <h2 style="margin:0 0 6px;font-size:22px">Abonnement activé !</h2>
+      <p class="muted">Votre offre <strong id="succ-plan"></strong> est maintenant active sur votre compte.</p>
+      <a class="ck-pay-btn" href="/tableau-de-bord" style="max-width:280px;margin:16px auto 0;text-decoration:none">Accéder à mon espace</a>
     </div>
-  </div>
+  </section>
 
-  <div class="checkout-box" style="align-self:start">
-    <h2>Récapitulatif</h2>
-    <div class="summary-row"><span>Offre</span><strong id="sum-plan">—</strong></div>
-    <div class="summary-row"><span>Cycle</span><span id="sum-cycle">—</span></div>
-    <div class="summary-row total"><span>Total</span><span id="sum-total">—</span></div>
-    <p class="muted" style="font-size:12px;margin-top:14px">Annulable à tout moment. Paiement sécurisé opéré par la plateforme LeekPay.</p>
-  </div>
-</div>
+  <aside class="ck-card">
+    <div class="ck-summary-head">
+      <div>
+        <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#64748b">Récapitulatif</div>
+        <h2 style="margin:2px 0 0;font-size:19px;font-weight:800" id="sum-plan">—</h2>
+      </div>
+      <span class="ck-plan-badge" id="sum-cycle-badge">—</span>
+    </div>
 
-<script src="/assets/icons.js?v=20261202"></script>
-<script src="/assets/session.js?v=20261202"></script>
+    <div class="ck-sum-row"><span>Cycle de facturation</span><strong id="sum-cycle" style="text-transform:capitalize">—</strong></div>
+    <div class="ck-sum-row" id="sum-discount-row" hidden>
+      <span>Remise code promo</span>
+      <strong id="sum-discount" style="color:#059669">—</strong>
+    </div>
+    <div class="ck-sum-row total"><span>Total à régler</span><span id="sum-total">—</span></div>
+
+    <ul class="ck-perks">
+      <li><span class="dot">✓</span><span>Accès illimité aux fiches marchés &amp; résultats attribués</span></li>
+      <li><span class="dot">✓</span><span>Prévisions de prix &amp; seuils DGCMEF débloqués</span></li>
+      <li><span class="dot">✓</span><span>Alertes email &amp; WhatsApp en temps réel</span></li>
+      <li><span class="dot">✓</span><span>Sans engagement — résiliable à tout moment</span></li>
+    </ul>
+
+    <div class="ck-logos-strip" aria-label="Moyens acceptés">
+      <img src="/assets/payments/orange-money.svg" alt="Orange Money">
+      <img src="/assets/payments/moov-money.png" alt="Moov Money">
+      <img src="/assets/payments/wave.png" alt="Wave">
+      <img src="/assets/payments/visa.svg" alt="Visa">
+      <img src="/assets/payments/mastercard.svg" alt="Mastercard">
+    </div>
+  </aside>
+</main>
+
+<script src="/assets/icons.js?v=20261208b"></script>
+<script src="/assets/session.js?v=20261208b"></script>
 <script>
 (function(){
   function qp(k){ try{ return new URLSearchParams(location.search).get(k); }catch(e){ return null; } }
@@ -131,7 +594,7 @@
         err("Le paiement n'a pas pu être validé ou a expiré. Vous pouvez réessayer.");
         show('pay-form');
       }
-    }).catch(function(e){
+    }).catch(function(){
       err("Erreur lors de la vérification du paiement.");
       show('pay-form');
     });
@@ -157,7 +620,6 @@
         show('manual');
       } else if (d.mode === 'redirect' && d.checkout_url){
         btn.innerHTML = '<span class="spin"></span> Redirection LeekPay…';
-        // Si LeekPay JS SDK est disponible, on peut tenter le checkout direct ou rediriger
         if (window.LeekPay && d.extra && d.extra.public_key && typeof window.LeekPay.checkout === 'function'){
           try {
             window.LeekPay.checkout({
@@ -165,21 +627,20 @@
               currency: 'XOF',
               apiKey: d.extra.public_key,
               onSuccess: function(){ checkPaymentStatus(d.reference); },
-              onClose: function(){ btn.disabled=false; btn.textContent='Payer '+(document.getElementById('pay-amount').textContent||''); }
+              onClose: function(){ btn.disabled=false; btn.innerHTML='<i data-icon="lock" data-size="16"></i><span>Payer maintenant <span id="pay-amount"></span></span>'; fillAmount(); window.renderIcons && window.renderIcons(btn); }
             });
             return;
-          } catch(errCheckout){
-            // Fallback vers redirection classique
-          }
+          } catch(errCheckout){}
         }
         location.href = d.checkout_url;
       } else {
         err("Réponse inattendue du fournisseur de paiement.");
-        btn.disabled=false; btn.textContent='Réessayer';
+        btn.disabled=false; btn.innerHTML='<i data-icon="lock" data-size="16"></i><span>Réessayer <span id="pay-amount"></span></span>'; fillAmount();
       }
     }).catch(function(e){
       var m=(e.data && (e.data.detail && (e.data.detail.message||e.data.detail)))||"Échec de l'initialisation du paiement.";
-      err(typeof m==='string'?m:'Erreur de paiement.'); btn.disabled=false; btn.textContent='Réessayer';
+      err(typeof m==='string'?m:'Erreur de paiement.');
+      btn.disabled=false; btn.innerHTML='<i data-icon="lock" data-size="16"></i><span>Réessayer <span id="pay-amount"></span></span>'; fillAmount();
     });
   }
   document.getElementById('pay-btn').addEventListener('click', startPayment);
@@ -191,20 +652,21 @@
     msg.style.color='#64748b'; msg.textContent='Vérification du code…';
     window.VBF.api('/api/billing/redeem-coupon', {body:{code:code}}).then(function(d){
       if (d.type==='essai' && d.activated){
-        // Essai gratuit activé immédiatement, sans paiement.
         document.getElementById('succ-plan').textContent = (d.plan_id==='entreprise'?'Entreprise':(d.plan_id==='pro'?'Pro':d.plan_id));
         var pm=document.getElementById('success').querySelector('p');
         if(pm) pm.innerHTML = d.message || 'Votre essai gratuit est activé.';
         show('success'); window.renderIcons && window.renderIcons(document.getElementById('success'));
         return;
       }
-      // Remise classique : revalider pour afficher le nouveau total et le mémoriser.
       return window.VBF.api('/api/billing/validate-coupon', {body:{code:code, plan_id:planId, cycle:cycle}}).then(function(v){
         if (v.type==='remise'){
           state.coupon=code;
-          msg.style.color='#15803d';
+          msg.style.color='#047857';
           msg.textContent='Code appliqué ('+v.remise+') — nouveau total : '+v.montant_final.toLocaleString('fr-FR')+' FCFA';
           document.getElementById('sum-total').textContent=v.montant_final.toLocaleString('fr-FR')+' FCFA';
+          var dRow = document.getElementById('sum-discount-row');
+          var dVal = document.getElementById('sum-discount');
+          if (dRow && dVal) { dVal.textContent = v.remise; dRow.hidden = false; }
           var pa=document.getElementById('pay-amount'); if(pa) pa.textContent='· '+v.montant_final.toLocaleString('fr-FR')+' FCFA';
         } else {
           msg.style.color='#64748b'; msg.textContent=v.message||'Code valide.';
@@ -226,7 +688,7 @@
         show('success'); window.renderIcons && window.renderIcons(document.getElementById('success'));
       } else {
         err("Paiement simulé échoué. Vous pouvez réessayer."); show('pay-form');
-        var b=document.getElementById('pay-btn'); b.disabled=false; b.innerHTML='Payer <span id="pay-amount"></span>'; fillAmount();
+        var b=document.getElementById('pay-btn'); b.disabled=false; b.innerHTML='<i data-icon="lock" data-size="16"></i><span>Payer maintenant <span id="pay-amount"></span></span>'; fillAmount();
       }
     }).catch(function(){ err("Erreur lors de la confirmation."); });
   }
@@ -238,29 +700,29 @@
     var amt = cycle==='annuel' ? state.plan.prix_annuel_fcfa
       : (cycle==='trimestriel' ? state.plan.prix_trimestriel_fcfa : state.plan.prix_mensuel_fcfa);
     var el=document.getElementById('pay-amount'); if(el) el.textContent='· '+amt.toLocaleString('fr-FR')+' FCFA';
-    document.getElementById('sum-plan').textContent=state.plan.nom;
+    document.getElementById('sum-plan').textContent='Offre ' + state.plan.nom;
     document.getElementById('sum-cycle').textContent=cycle;
+    var badge=document.getElementById('sum-cycle-badge');
+    if (badge) badge.textContent = cycle.charAt(0).toUpperCase() + cycle.slice(1);
     document.getElementById('sum-total').textContent=amt.toLocaleString('fr-FR')+' FCFA';
   }
 
-  // Garde d'accès + chargement
   window.VBF.me().then(function(u){
     if(!u){ location.href='/connexion?next='+encodeURIComponent('/paiement?plan='+planId+'&cycle='+cycle); return; }
     return window.VBF.api('/api/billing/plans').then(function(d){
       state.provider = d.provider;
       state.publicKey = d.public_key;
       state.plan = d.plans.filter(function(p){ return p.id===planId; })[0];
-      
+
       var note = document.getElementById('provider-note');
       if (note){
         if (d.provider === 'sandbox') note.textContent = 'Environnement de démonstration — aucun prélèvement réel.';
-        else if (d.provider === 'leekpay') note.textContent = 'Intégration officielle LeekPay — Orange Money, Moov Money, Wave, Carte bancaire.';
+        else if (d.provider === 'leekpay') note.textContent = 'Transaction sécurisée via LeekPay · Orange Money, Moov Money, Wave, Visa & Mastercard.';
       }
-      
+
       if(!state.plan || planId==='gratuit'){ location.href='/tarifs'; return; }
       fillAmount();
 
-      // Retour depuis LeekPay (ex: ?statut=succes&ref=VBF-...)
       if (statutParam === 'succes' && refParam){
         checkPaymentStatus(refParam);
       } else if (statutParam === 'annule'){

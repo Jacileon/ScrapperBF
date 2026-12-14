@@ -46,13 +46,17 @@ _MUTATION_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 # --------------------------------------------------------------------------- #
 _ACCOUNT_LIMITS = {
     # catégorie -> (nb max de requêtes, fenêtre en secondes)
-    "bulk": (int(os.getenv("VBF_RL_BULK", "40")), 60),      # bootstrap / résultats-live / export CSV
-    "fiche": (int(os.getenv("VBF_RL_FICHE", "200")), 60),   # fiche marché / entreprise / résultat
-    "search": (int(os.getenv("VBF_RL_SEARCH", "150")), 60),  # listes & recherches
+    "bulk": (int(os.getenv("VBF_RL_BULK", "6")), 60),        # bootstrap / résultats-live
+    "fiche": (int(os.getenv("VBF_RL_FICHE", "60")), 60),     # fiche marché / entreprise / résultat
+    "search": (int(os.getenv("VBF_RL_SEARCH", "45")), 60),   # listes, recherches & API v1
+    "pdf": (int(os.getenv("VBF_RL_PDF", "10")), 300),        # fair-use téléchargement PDF (max 10 / 5 min)
+    "export": (int(os.getenv("VBF_RL_EXPORT", "10")), 300),  # fair-use export CSV / dossiers (max 10 / 5 min)
 }
 # Détection d'aspiration : volume total anormal, tous endpoints data confondus.
-_ASPIRATION_LIMIT = int(os.getenv("VBF_RL_ASPIRATION", "600"))
+_ASPIRATION_LIMIT = int(os.getenv("VBF_RL_ASPIRATION", "180"))
 _ASPIRATION_WINDOW = int(os.getenv("VBF_RL_ASPIRATION_WINDOW", "300"))
+_BLOCK_DURATION_SEC = int(os.getenv("VBF_BLOCK_DURATION", "600"))
+_BLOCKED_ACCOUNTS: dict[str, float] = {}
 
 # Anti-spam du journal : on n'enregistre qu'un incident par compte+type toutes
 # les N secondes (évite de noyer la table lors d'une aspiration soutenue).
@@ -121,11 +125,15 @@ def _data_category(path: str, method: str) -> str | None:
     """Classe un endpoint de données en masse, ou None s'il n'est pas concerné."""
     if method != "GET":
         return None
-    if path in ("/api/data/bootstrap", "/api/data/resultats-live", "/api/export/csv"):
+    if path.startswith("/bulletins_pdf/"):
+        return "pdf"
+    if path == "/api/export/csv" or (path.startswith("/api/suivis/") and path.endswith("/export")):
+        return "export"
+    if path in ("/api/data/bootstrap", "/api/data/resultats-live"):
         return "bulk"
-    if path in ("/api/data/entreprise", "/api/data/resultat"):
+    if path in ("/api/data/entreprise", "/api/data/resultat", "/api/data/item"):
         return "fiche"
-    if path in ("/api/markets", "/api/resultats", "/api/entreprises", "/api/authorities"):
+    if path in ("/api/markets", "/api/resultats", "/api/entreprises", "/api/authorities") or path.startswith("/api/v1/"):
         return "search"
     if path.startswith("/api/markets/"):  # fiche marché (+ /similar-open)
         return "fiche"
@@ -183,8 +191,11 @@ def _ddl_scraping_log() -> str:
 
 def ensure_scraping_table(conn) -> None:
     """Garantit la présence de la table de journal (idempotent, tolérant)."""
+    from backend.db import IS_POSTGRES
     try:
         conn.execute(_ddl_scraping_log())
+        if IS_POSTGRES:
+            conn.execute("ALTER TABLE scraping_log ENABLE ROW LEVEL SECURITY;")
         conn.commit()
     except Exception:
         try:
@@ -262,6 +273,18 @@ def _notify_admins_abuse(
         except Exception:
             pass
     conn.commit()
+    if is_aspiration:
+        try:
+            from backend.notifications import send_email
+            admin_emails = conn.execute(
+                "SELECT email FROM users WHERE role = 'admin' AND email IS NOT NULL"
+            ).fetchall()
+            for ae in admin_emails:
+                em = ae["email"] if not isinstance(ae, (tuple, list)) else ae[0]
+                if em:
+                    send_email(em, f"[VeilleBF Sécurité] {titre}", message)
+        except Exception:
+            pass
 
 
 def _maybe_log_abuse(
@@ -337,6 +360,15 @@ async def security_hardening_middleware(request: Request, call_next):
     if data_cat:
         ident, uid, uemail = _account_identity(request)
         if ident:
+            now_mono = time.monotonic()
+            blocked_until = _BLOCKED_ACCOUNTS.get(ident, 0.0)
+            if blocked_until > now_mono:
+                rem = max(1, int(blocked_until - now_mono))
+                return JSONResponse(
+                    {"detail": "Accès temporairement bloqué suite à une activité d'aspiration détectée."},
+                    status_code=403,
+                    headers={"Retry-After": str(rem)},
+                )
             limit, window = _ACCOUNT_LIMITS[data_cat]
             if not _allow_request(f"acct:{data_cat}", ident, limit=limit, window_sec=window):
                 _maybe_log_abuse(uid, uemail, ip, data_cat, path, request.method, limit, window)
@@ -346,11 +378,12 @@ async def security_hardening_middleware(request: Request, call_next):
                     headers={"Retry-After": "60"},
                 )
             if not _allow_request("acct:aspiration", ident, limit=_ASPIRATION_LIMIT, window_sec=_ASPIRATION_WINDOW):
+                _BLOCKED_ACCOUNTS[ident] = now_mono + _BLOCK_DURATION_SEC
                 _maybe_log_abuse(uid, uemail, ip, "aspiration", path, request.method, _ASPIRATION_LIMIT, _ASPIRATION_WINDOW)
                 return JSONResponse(
                     {"detail": "Activité anormale détectée sur votre compte. Accès temporairement restreint."},
                     status_code=429,
-                    headers={"Retry-After": str(_ASPIRATION_WINDOW)},
+                    headers={"Retry-After": str(_BLOCK_DURATION_SEC)},
                 )
 
     # 2. Protection CSRF sur les mutations API
@@ -383,8 +416,17 @@ async def security_hardening_middleware(request: Request, call_next):
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["Content-Security-Policy"] = _CSP
 
-    if path.startswith("/api/") or path in (
-        "/connexion", "/inscription", "/mot-de-passe-oublie", "/auth-callback", "/vbf-ops-9f4c"
+    req_host = (request.headers.get("host") or "").split(":")[0].strip().lower()
+    if (
+        req_host.endswith(".vercel.app")
+        or path.startswith("/api/")
+        or path in (
+            "/connexion", "/inscription", "/mot-de-passe-oublie", "/auth-callback",
+            "/vbf-ops-9f4c", "/admin", "/tableau-de-bord", "/marches", "/communiques",
+            "/fiche", "/resultats", "/entreprises", "/radar", "/autorites",
+            "/mes-marches", "/espace", "/profil", "/mon-espace", "/compte",
+            "/paiement", "/aide", "/preferences", "/bulletins",
+        )
     ):
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
 

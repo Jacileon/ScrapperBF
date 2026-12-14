@@ -18,7 +18,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
-from backend.db import get_db
+from backend.db import IS_POSTGRES, get_db
 from backend.deps import (consume_quota, get_current_user_optional, plan_of,
                           require_feature, require_user, resolve_opaque_str)
 from backend.plans import FEAT_ARCHIVES_PDF, FEAT_TEXTE_SOURCE, has_feature
@@ -141,7 +141,7 @@ def get_stats():
     """Statistiques publiques agrégées en temps réel pour la vitrine (sans exposer d'IDs internes)."""
     conn = get_db()
     c = conn.cursor()
-    c.execute("SELECT COUNT(*), SUM(COALESCE(budget_previsionnel_fcfa, 0)) FROM annonces_avis")
+    c.execute("SELECT COUNT(*), SUM(COALESCE(budget_previsionnel_fcfa, 0)) FROM annonces_avis WHERE COALESCE(categorie_marche, '') <> 'Communiqué'")
     tot_annonces, tot_budget = c.fetchone()
     tot_budget = tot_budget or 0
     c.execute("SELECT COUNT(*) FROM detail_lots")
@@ -155,15 +155,15 @@ def get_stats():
         tot_res, tot_ent = 0, 0
     c.execute(
         """SELECT COALESCE(categorie_marche, 'Autre'), COUNT(*), SUM(COALESCE(budget_previsionnel_fcfa, 0))
-           FROM annonces_avis GROUP BY 1 ORDER BY 2 DESC"""
+            FROM annonces_avis WHERE COALESCE(categorie_marche, '') <> 'Communiqué' GROUP BY 1 ORDER BY 2 DESC"""
     )
     categories = [{"categorie": r[0], "count": r[1], "budget_fcfa": r[2]} for r in c.fetchall()]
     c.execute(
         """SELECT COALESCE(secteur_activite, 'Services Généraux & Divers'), COUNT(*), SUM(COALESCE(budget_previsionnel_fcfa, 0))
-           FROM annonces_avis GROUP BY 1 ORDER BY 2 DESC"""
+           FROM annonces_avis WHERE COALESCE(categorie_marche, '') <> 'Communiqué' GROUP BY 1 ORDER BY 2 DESC"""
     )
     sectors = [{"sector": r[0], "count": r[1], "budget_fcfa": r[2]} for r in c.fetchall()]
-    c.execute("SELECT COALESCE(type_procedure, 'Autre'), COUNT(*) FROM annonces_avis GROUP BY 1 ORDER BY 2 DESC")
+    c.execute("SELECT COALESCE(type_procedure, 'Autre'), COUNT(*) FROM annonces_avis WHERE COALESCE(categorie_marche, '') <> 'Communiqué' GROUP BY 1 ORDER BY 2 DESC")
     types_proc = [{"type": r[0], "count": r[1]} for r in c.fetchall()]
 
     feat = c.execute("""
@@ -201,8 +201,76 @@ def get_stats():
     }
 
 
-_BOOTSTRAP_CACHE = {"ts": 0.0, "mtime": 0.0, "json_bytes": None, "lock": None}
-_BOOTSTRAP_TTL = 120.0
+_BOOTSTRAP_CACHE = {"ts": 0.0, "mtime": 0.0, "json_bytes": None, "gzip_bytes": None, "etag": None, "items_by_tok": {}, "lock": None, "refreshing": False}
+_BOOTSTRAP_FREE_CACHE = {"json_bytes": None, "gzip_bytes": None, "etag": None, "items_by_tok": {}}
+_BOOTSTRAP_FREE_LIMIT = 15
+_BOOTSTRAP_TTL = 300.0
+
+
+_DOC_TERMS = (
+    "attestation", "certificat", "registre de commerce", "rccm",
+    "non-faillite", "non faillite", "situation fiscale", "situation cotisante",
+    "cnss", "drtls", "lois sociales", "non-engagement", "non engagement",
+    "trésor public", "tresor public", "agence judiciaire", "aje",
+    "patente", "quittance", "déclaration", "declaration", "garantie de soumission",
+    "garantie d'offre", "copie légalisée", "piece", "pièce",
+)
+
+
+def _split_documents_a_fournir(criteres: list[str], qualifications: Optional[str] = None) -> tuple[list[str], list[str]]:
+    """Sépare les pièces administratives à joindre des autres critères techniques/éligibilité."""
+    docs: list[str] = []
+    other: list[str] = []
+    for raw in criteres or []:
+        txt = str(raw).strip()
+        if not txt:
+            continue
+        low = txt.lower()
+        if any(term in low for term in _DOC_TERMS):
+            if txt not in docs:
+                docs.append(txt)
+        else:
+            other.append(txt)
+    if qualifications:
+        for seg in str(qualifications).replace("\n", ";").split(";"):
+            s = seg.strip()
+            low = s.lower()
+            if len(s) >= 6 and any(term in low for term in _DOC_TERMS):
+                if s not in docs:
+                    docs.append(s)
+    return docs, other
+
+
+def _mask_communique_for_free(com: dict) -> dict:
+    """Masque le numéro de Quotidien et la page d'un communiqué pour les comptes gratuits."""
+    c = dict(com)
+    c["bulletin"] = None
+    c["bulletin_num"] = None
+    c["page"] = None
+    c["pages"] = None
+    c["bulletin_origine"] = None
+    c["bulletin_locked"] = True
+    return c
+
+
+def _mask_market_for_free(item: dict) -> dict:
+    """Masque les champs stratégiques réservés aux offres Pro/Entreprise pour le plan Gratuit."""
+    m = dict(item)
+    m["pages"] = None
+    m["opening_datetime"] = None
+    m["opening_place"] = None
+    m["delai_execution"] = None
+    m["delai_validite"] = None
+    m["reserved"] = None
+    docs = list(m.get("documents_a_fournir") or [])
+    m["documents_count"] = m.get("documents_count") if m.get("documents_count") is not None else len(docs)
+    m["documents_a_fournir"] = None
+    apercu = list(m.get("criteres_apercu") or [])
+    if m.get("criteres_total") is None:
+        m["criteres_total"] = len(apercu)
+    m["criteres_apercu"] = apercu[:1]
+    m["fields_locked"] = True
+    return m
 
 
 def _ensure_bootstrap_lock():
@@ -212,48 +280,348 @@ def _ensure_bootstrap_lock():
     return _BOOTSTRAP_CACHE["lock"]
 
 
-def _build_bootstrap_bytes(gzipped: bool = False):
+def _store_bootstrap_cache(payload: dict, cur_mtime: float) -> None:
     import gzip
+    import hashlib
     import json
     import time
-    from backend.config import DB_PATH
-    from export_db_to_front import build_bootstrap_payload
 
-    with _ensure_bootstrap_lock():
-        now = time.time()
-        cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
-        jb = _BOOTSTRAP_CACHE["json_bytes"]
-        if jb is None or cur_mtime != _BOOTSTRAP_CACHE["mtime"] or (now - _BOOTSTRAP_CACHE["ts"]) >= _BOOTSTRAP_TTL:
+    jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    gz = gzip.compress(jb, compresslevel=6)
+    etag = '"' + hashlib.md5(jb).hexdigest()[:16] + '"'
+    items_idx = {}
+    for m in (payload.get("markets") or []):
+        tok = m.get("tok")
+        if tok:
+            items_idx[tok] = json.dumps(m, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    for com in (payload.get("communiques") or []):
+        tok = com.get("tok")
+        if tok:
+            items_idx[tok] = json.dumps(com, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+    _BOOTSTRAP_CACHE["json_bytes"] = jb
+    _BOOTSTRAP_CACHE["gzip_bytes"] = gz
+    _BOOTSTRAP_CACHE["etag"] = etag
+    _BOOTSTRAP_CACHE["items_by_tok"] = items_idx
+    _BOOTSTRAP_CACHE["mtime"] = cur_mtime
+    _BOOTSTRAP_CACHE["ts"] = time.time()
+
+    # Sous-cache plafonné et masqué pour les comptes gratuits (anti-exfiltration + gating champs)
+    free_payload = dict(payload)
+    mkts = payload.get("markets") or []
+    coms = payload.get("communiques") or []
+    free_items_idx = {}
+    for m in mkts:
+        tok = m.get("tok")
+        if tok:
+            free_items_idx[tok] = json.dumps(
+                _mask_market_for_free(m), ensure_ascii=False, separators=(",", ":")
+            ).encode("utf-8")
+    for com in coms:
+        tok = com.get("tok")
+        if tok:
+            masked_com = _mask_communique_for_free(com)
+            free_items_idx[tok] = json.dumps(
+                masked_com, ensure_ascii=False, separators=(",", ":")
+            ).encode("utf-8")
+
+    free_payload["markets"] = [_mask_market_for_free(m) for m in mkts[:_BOOTSTRAP_FREE_LIMIT]]
+    if len(mkts) > _BOOTSTRAP_FREE_LIMIT:
+        free_payload["truncated"] = True
+        free_payload["total_markets"] = len(mkts)
+    free_payload["communiques"] = [_mask_communique_for_free(c) for c in coms[:_BOOTSTRAP_FREE_LIMIT]]
+    fjb = json.dumps(free_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    fgz = gzip.compress(fjb, compresslevel=6)
+    fetag = '"' + hashlib.md5(fjb).hexdigest()[:16] + '"'
+    _BOOTSTRAP_FREE_CACHE["json_bytes"] = fjb
+    _BOOTSTRAP_FREE_CACHE["gzip_bytes"] = fgz
+    _BOOTSTRAP_FREE_CACHE["etag"] = fetag
+    _BOOTSTRAP_FREE_CACHE["items_by_tok"] = free_items_idx
+
+
+def _refresh_bootstrap_bg() -> None:
+    import threading
+    if _BOOTSTRAP_CACHE.get("refreshing"):
+        return
+    _BOOTSTRAP_CACHE["refreshing"] = True
+
+    def _run():
+        from backend.config import DB_PATH
+        from export_db_to_front import build_bootstrap_payload
+        try:
+            cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
             conn = get_db()
             try:
                 payload = build_bootstrap_payload(db_path=DB_PATH, conn=conn)
             finally:
                 conn.close()
-            jb = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            _BOOTSTRAP_CACHE["json_bytes"] = jb
-            _BOOTSTRAP_CACHE["gzip_bytes"] = gzip.compress(jb, compresslevel=9)
-            _BOOTSTRAP_CACHE["mtime"] = cur_mtime
-            _BOOTSTRAP_CACHE["ts"] = now
-        if gzipped:
-            gz = _BOOTSTRAP_CACHE.get("gzip_bytes")
-            if gz is None:
-                gz = gzip.compress(jb, compresslevel=9)
-                _BOOTSTRAP_CACHE["gzip_bytes"] = gz
-            return gz
-        return jb
+            with _ensure_bootstrap_lock():
+                _store_bootstrap_cache(payload, cur_mtime)
+        except Exception:
+            pass
+        finally:
+            _BOOTSTRAP_CACHE["refreshing"] = False
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+def _build_bootstrap_bytes(gzipped: bool = False, free_tier: bool = False):
+    import time
+    from backend.config import DB_PATH
+    from export_db_to_front import build_bootstrap_payload
+
+    now = time.time()
+    cur_mtime = DB_PATH.stat().st_mtime if DB_PATH.exists() else 0.0
+    jb = _BOOTSTRAP_CACHE["json_bytes"]
+    if jb is None:
+        with _ensure_bootstrap_lock():
+            if _BOOTSTRAP_CACHE["json_bytes"] is None:
+                conn = get_db()
+                try:
+                    payload = build_bootstrap_payload(db_path=DB_PATH, conn=conn)
+                finally:
+                    conn.close()
+                _store_bootstrap_cache(payload, cur_mtime)
+    elif cur_mtime != _BOOTSTRAP_CACHE["mtime"] or (now - _BOOTSTRAP_CACHE["ts"]) >= _BOOTSTRAP_TTL:
+        _refresh_bootstrap_bg()
+
+    cache = _BOOTSTRAP_FREE_CACHE if (free_tier and _BOOTSTRAP_FREE_CACHE["json_bytes"] is not None) else _BOOTSTRAP_CACHE
+    if gzipped:
+        return cache["gzip_bytes"], cache["etag"]
+    return cache["json_bytes"], cache["etag"]
 
 
 @router.get("/data/bootstrap")
 def get_bootstrap_data(request: Request, user: dict = Depends(require_user)):
     """Payload complet dynamique (marchés, communiqués, autorités, stats) généré depuis la base."""
     ae = (request.headers.get("accept-encoding") or "").lower()
-    if "gzip" in ae:
+    use_gz = "gzip" in ae
+    is_free = (user.get("plan_id") or "gratuit").lower() == "gratuit" and user.get("role") != "admin"
+    body, etag = _build_bootstrap_bytes(gzipped=use_gz, free_tier=is_free)
+    cache_hdrs = {
+        "Cache-Control": "private, max-age=120, stale-while-revalidate=300",
+        "Vary": "Accept-Encoding",
+    }
+    if etag:
+        cache_hdrs["ETag"] = etag
+        inm = (request.headers.get("if-none-match") or "").strip()
+        if inm and inm == etag:
+            return Response(status_code=304, headers=cache_hdrs)
+    if use_gz:
+        cache_hdrs["Content-Encoding"] = "gzip"
+    return Response(content=body, media_type="application/json", headers=cache_hdrs)
+
+
+@router.get("/data/item")
+def get_single_data_item(t: str = Query(...), user: dict = Depends(require_user)):
+    """Retourne un seul marché ou communiqué formaté pour /fiche?t=... en < 20 ms."""
+    is_free = plan_of(user) == "gratuit" and user.get("role") != "admin"
+    cache_bucket = _BOOTSTRAP_FREE_CACHE if is_free else _BOOTSTRAP_CACHE
+    cached = (cache_bucket.get("items_by_tok") or {}).get(t)
+    if cached is not None:
         return Response(
-            content=_build_bootstrap_bytes(gzipped=True),
+            content=cached,
             media_type="application/json",
-            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+            headers={"Cache-Control": "private, max-age=300"},
         )
-    return Response(content=_build_bootstrap_bytes(gzipped=False), media_type="application/json")
+
+    from export_db_to_front import (
+        parse_date_to_iso,
+        normalize_time,
+        normalize_procurement_category,
+    )
+    from datetime import datetime as _dt
+
+    # Essayer d'abord en tant que marché ('mkt'), puis communiqué ('com')
+    conn = get_db()
+    try:
+        try:
+            mkt_id = resolve_opaque_str(t, "mkt", "Marché non trouvé")
+        except HTTPException:
+            mkt_id = None
+
+        if mkt_id is not None:
+            r = conn.execute("SELECT * FROM annonces_avis WHERE id = ?", (mkt_id,)).fetchone()
+            if not r:
+                raise HTTPException(status_code=404, detail="Marché non trouvé")
+            r = dict(r)
+            lots_rows = conn.execute(
+                "SELECT numero_lot, titre, description, montant_fcfa, caution_fcfa FROM detail_lots WHERE annonce_id = ? ORDER BY numero_lot",
+                (mkt_id,),
+            ).fetchall()
+            lots = [
+                {
+                    "num": lr["numero_lot"] or 1,
+                    "title": lr["titre"] or f"Lot {lr['numero_lot'] or 1}",
+                    "desc": lr["description"] or "",
+                    "amount": lr["montant_fcfa"],
+                    "caution": lr["caution_fcfa"],
+                }
+                for lr in lots_rows
+            ]
+            try:
+                crit_rows = conn.execute(
+                    "SELECT critere FROM criteres_evaluation WHERE annonce_id = ? LIMIT 5",
+                    (mkt_id,),
+                ).fetchall()
+                crit_list = [cr["critere"] for cr in crit_rows if cr["critere"]]
+            except Exception:
+                crit_list = []
+            if not crit_list and r.get("criteres_eligibilite"):
+                import json as _json
+                _raw_c = r["criteres_eligibilite"]
+                try:
+                    _parsed = _json.loads(_raw_c) if isinstance(_raw_c, str) else _raw_c
+                    if isinstance(_parsed, list):
+                        crit_list = [str(x).strip() for x in _parsed if str(x).strip()]
+                except Exception:
+                    if isinstance(_raw_c, str):
+                        crit_list = [s.strip() for s in _raw_c.replace("\n", ";").split(";") if len(s.strip()) >= 4]
+
+            pub_iso = parse_date_to_iso(r["date_parution"])
+            deadline_iso = parse_date_to_iso(r["date_limite_depot"])
+            time_display, time_iso = normalize_time(r["heure_limite_depot"])
+            from datetime import date as _d, timedelta as _td
+            implicit_deadline = None
+            if not deadline_iso and pub_iso:
+                try:
+                    implicit_deadline = (_d.fromisoformat(pub_iso) + _td(days=14)).isoformat()
+                except Exception:
+                    implicit_deadline = None
+            effective_deadline = deadline_iso or implicit_deadline
+            deadline_full = f"{effective_deadline}T{time_iso}" if effective_deadline else None
+            today_iso = _dt.utcnow().strftime("%Y-%m-%d")
+            has_linked_result = bool(
+                conn.execute("SELECT 1 FROM resultats_marches WHERE annonce_avis_id = ? LIMIT 1", (mkt_id,)).fetchone()
+            )
+            if has_linked_result:
+                status = "result"
+            elif (pub_iso and pub_iso[:4] in ("2024", "2025")) or (effective_deadline and effective_deadline < today_iso):
+                status = "closed"
+            else:
+                status = "open"
+            if r.get("est_modificatif") and r.get("type_procedure") and "rectificatif" in str(r.get("type_procedure")).lower() and not has_linked_result:
+                status = "open"
+            amount = r["budget_previsionnel_fcfa"]
+            if not amount and lots:
+                s_lots = sum((l["amount"] or 0) for l in lots)
+                if s_lots > 0:
+                    amount = s_lots
+            raw_caution = r["garantie_soumission_fcfa"]
+            if not raw_caution and lots:
+                s_caut = sum((l["caution"] or 0) for l in lots)
+                if s_caut > 0:
+                    raw_caution = s_caut
+
+            is_verified = bool(r["objet_marche"] and r["autorite_contractante"] and pub_iso)
+            needs_review = not is_verified
+            compliance_status = "conforme" if is_verified else "a_verifier"
+            missing_keys = []
+            if not r["autorite_contractante"]:
+                missing_keys.append("authority")
+            if not deadline_iso:
+                missing_keys.append("deadline")
+            if not amount:
+                missing_keys.append("amount")
+            docs_list, other_crit = _split_documents_a_fournir(crit_list, r.get("qualifications_ou_agrement"))
+            visible_crit = other_crit if other_crit else crit_list
+
+            payload = {
+                "tok": t,
+                "auth_tok": encode_opaque_id("aut", r["autorite_contractante"] or "Autorité publique"),
+                "ref": r["reference_dossier"] or "N/A",
+                "title": r["objet_marche"] or "Marché public",
+                "authority": r["autorite_contractante"] or "Autorité publique",
+                "ministry": r["ministere_tutelle"],
+                "type": r["type_procedure"] or "AO",
+                "typeLabel": r["type_procedure"] or "Appel d'offres",
+                "deadline": effective_deadline,
+                "deadline_implicite": bool(not deadline_iso and implicit_deadline),
+                "deadline_raw": r["date_limite_depot"] or ("Implicite (+14 j)" if implicit_deadline else None),
+                "deadline_time": time_display,
+                "deadline_full": deadline_full,
+                "amount": amount,
+                "caution": raw_caution,
+                "cost_dao": r["cout_acquisition_dossier_fcfa"],
+                "status": status,
+                "sector": r["secteur_activite"] or "Services Généraux & Divers",
+                "category": r["categorie_marche"] or "Général",
+                "category_family": normalize_procurement_category(r["categorie_marche"], r["objet_marche"] or ""),
+                "pub": pub_iso,
+                "pub_raw": r["date_parution"],
+                "bulletin": r["numero_bulletin"] or "Quotidien DGCMEF",
+                "pages": r["pages"] or "p. 1",
+                "lots": r["nombre_lots"] or len(lots) or 1,
+                "detail_lots": lots,
+                "financing": r["source_financement"] or "Budget de l'État",
+                "fiscal_year": r["exercice_budgetaire"] or "2026",
+                "delai_execution": r["delai_execution_jours"],
+                "delai_validite": r["delai_validite_offres_jours"],
+                "deposit_place": r["lieu_depot_offres"],
+                "opening_datetime": r["date_heure_ouverture_plis"],
+                "opening_place": r["lieu_ouverture_plis"],
+                "reserved": r["marche_reserve"],
+                "qualifications": r["qualifications_ou_agrement"],
+                "criteres_apercu": visible_crit[:3],
+                "criteres_total": len(visible_crit),
+                "documents_a_fournir": docs_list,
+                "documents_count": len(docs_list),
+                "contacts": r["contacts_renseignements"],
+                "signataire": r["signataire_nom_fonction"],
+                "remarque": r["remarque"],
+                "source_file": r["source_file"],
+                "is_verified": is_verified,
+                "needs_review": needs_review,
+                "compliance_status": compliance_status,
+                "missing_keys": missing_keys,
+                "missing_fields": [],
+                "review_reasons": [],
+                "quality_score": 100 if not missing_keys else max(40, 100 - 15 * len(missing_keys)),
+            }
+            if is_free:
+                payload = _mask_market_for_free(payload)
+            return Response(
+                content=__import__("json").dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                media_type="application/json",
+                headers={"Cache-Control": "private, max-age=300"},
+            )
+
+        com_id = resolve_opaque_str(t, "com", "Élément non trouvé")
+        rc = conn.execute("SELECT * FROM communiques WHERE id = ?", (com_id,)).fetchone()
+        if not rc:
+            raise HTTPException(status_code=404, detail="Communiqué non trouvé")
+        rc = dict(rc)
+        raw_ct = (rc["type_communique"] or "COMMUNIQUE").strip().upper()
+        payload_c = {
+            "kind": "communique",
+            "tok": t,
+            "auth_tok": encode_opaque_id("aut", rc["autorite_emetteur"] or "DGCMEF / Autorité publique"),
+            "type": raw_ct,
+            "communique_type": raw_ct,
+            "typeLabel": raw_ct.replace("_", " ").title(),
+            "title": (rc["objet_marche"] or rc["motif_action"] or "Communiqué officiel").strip(),
+            "authority": rc["autorite_emetteur"] or "DGCMEF / Autorité publique",
+            "ref": rc["reference_marche_lie"] or rc["reference_normalisee"],
+            "bulletin": rc["numero_bulletin"] or "Quotidien officiel",
+            "pages": rc["page"] or "p. 1",
+            "pub": parse_date_to_iso(rc["date_parution"]),
+            "pub_raw": rc["date_parution"],
+            "bulletin_origine": rc["bulletin_origine"],
+            "motif": rc["motif_action"],
+            "ancienne_date": rc["ancienne_date"],
+            "deadline": parse_date_to_iso(rc["nouvelle_date_limite"]),
+            "deadline_raw": rc["nouvelle_date_limite"],
+            "deadline_time": rc["nouvelle_heure_limite"],
+            "signataire": rc["signataire"],
+            "texte": rc["texte_integral"],
+        }
+        return Response(
+            content=__import__("json").dumps(payload_c, ensure_ascii=False, separators=(",", ":")),
+            media_type="application/json",
+            headers={"Cache-Control": "private, max-age=300"},
+        )
+    finally:
+        conn.close()
 
 
 @router.get("/markets")
@@ -273,7 +641,12 @@ def list_markets(
 
     conn = get_db()
     c = conn.cursor()
-    conditions, params = [], []
+    conditions, params = ["COALESCE(categorie_marche, '') <> 'Communiqué'"], []
+    if is_free:
+        from datetime import datetime as _dt, timedelta as _td
+        cutoff_iso = (_dt.utcnow() - _td(days=30)).strftime("%Y-%m-%d")
+        conditions.append("COALESCE(date_parution_iso, substr(date_extraction, 1, 10)) >= ?")
+        params.append(cutoff_iso)
     if q:
         like_q = f"%{q}%"
         conditions.append("(objet_marche LIKE ? OR autorite_contractante LIKE ? OR reference_dossier LIKE ? OR ministere_tutelle LIKE ? OR numero_bulletin LIKE ?)")
@@ -304,11 +677,19 @@ def list_markets(
     rows = []
     for r in c.fetchall():
         d = dict(r)
+        if is_free:
+            d["pages"] = None
         d["tok"] = encode_opaque_id("mkt", d.pop("id"))
         d["auth_tok"] = encode_opaque_id("aut", d.get("autorite_contractante") or "Autorité publique")
         rows.append(d)
     conn.close()
-    return {"total": total, "limit": limit, "offset": offset, "results": rows}
+    return {
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "historique_limite_jours": 30 if is_free else None,
+        "results": rows,
+    }
 
 
 @router.get("/markets/{market_ref}")
@@ -436,12 +817,15 @@ def get_market_source(market_ref: str, user: dict = Depends(require_user)):
 
     # Communiqués liés (texte intégral verbatim) rapprochés par référence.
     communiques = []
-    try:
-        has_comm = c.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='communiques'"
-        ).fetchone()
-    except Exception:
-        has_comm = True  # Postgres : la table existe
+    if IS_POSTGRES:
+        has_comm = True
+    else:
+        try:
+            has_comm = c.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='communiques'"
+            ).fetchone()
+        except Exception:
+            has_comm = False
     if has_comm:
         ref_norm = _normalize_ref(data.get("reference_dossier") or "")
         if len(ref_norm) >= 6:
@@ -581,8 +965,12 @@ def get_communique(com_ref: str, user: dict = Depends(require_user)):
         "signataire": d.get("signataire"),
     }
 
-    # Gating : le texte intégral du communiqué est réservé aux offres Pro / Entreprise.
+    # Gating : le texte intégral du communiqué et le numéro de Quotidien sont réservés aux offres Pro / Entreprise.
     if not has_feature(plan_of(user), FEAT_TEXTE_SOURCE):
+        base["bulletin"] = None
+        base["bulletin_origine"] = None
+        base["page"] = None
+        base["bulletin_locked"] = True
         base.update({
             "available": False,
             "gated": True,
@@ -638,7 +1026,7 @@ def get_similar_open_markets(
 
     today_iso = date.today().isoformat()
 
-    c.execute("SELECT * FROM annonces_avis WHERE id != ?", (market_id,))
+    c.execute("SELECT * FROM annonces_avis WHERE id != ? AND COALESCE(categorie_marche, '') <> 'Communiqué'", (market_id,))
     all_notices = [dict(r) for r in c.fetchall()]
     conn.close()
 
@@ -855,17 +1243,18 @@ def get_resultats_live(request: Request, user: dict = Depends(require_user)):
     jb = _LIVE_RESULTATS_CACHE.get(jb_key) or _LIVE_RESULTATS_CACHE.get("json_bytes")
 
     ae = (request.headers.get("accept-encoding") or "").lower()
+    cache_hdrs = {
+        "Cache-Control": "private, max-age=120, stale-while-revalidate=300",
+        "Vary": "Accept-Encoding",
+    }
     if "gzip" in ae:
         import gzip
         gz = _LIVE_RESULTATS_CACHE.get(gz_key)
         if gz is None:
-            gz = gzip.compress(jb, compresslevel=9)
-        return Response(
-            content=gz,
-            media_type="application/json",
-            headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
-        )
-    return Response(content=jb, media_type="application/json")
+            gz = gzip.compress(jb, compresslevel=6)
+        cache_hdrs["Content-Encoding"] = "gzip"
+        return Response(content=gz, media_type="application/json", headers=cache_hdrs)
+    return Response(content=jb, media_type="application/json", headers=cache_hdrs)
 
 
 # --------------------------------------------------------------------------- #

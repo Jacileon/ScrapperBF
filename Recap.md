@@ -1,5 +1,70 @@
 # Recapitulatif des modifications
 
+## 2026-12-09 10:35 — Audit et rapprochement des résultats (`resultats_marches` >= `2026-10-15`) avec `annonces_avis`
+
+### Demande
+- Auditer les `349` liens existants (`annonce_avis_id IS NOT NULL`) sur `resultats_marches` (`date_iso >= '2026-10-15'`) dans `marches_publics_burkina.db` afin de repérer et délier uniquement les faux positifs manifestes.
+- Rechercher l'avis d'origine dans toute la table `annonces_avis` pour les `436` résultats non liés (dont `59` sur `date_iso >= '2026-12-01'`) selon une stratégie multi-critères (Niveau 1 : référence normalisée hors décrets `2024-1748`, autorité compatible, objet/lots cohérents ; Niveau 2 : forte similarité sémantique + autorité compatible + fenêtre de dates cohérente, priorité 10 à 90 jours).
+- Appliquer les mises à jour (`annonce_avis_id`) de manière transactionnelle (`commit()`) et produire un rapport chiffré exact.
+
+### Actions réalisées
+- Audit et rapprochement exécutés en mode transactionnel sur `marches_publics_burkina.db` (script de contrôle `audit_and_link.py` dans le répertoire scratch de session) :
+  - Exclusion stricte des références réglementaires/décrets (`2024-1748/PRES/PM/MEF`, etc.), normalisation des zéros non significatifs, tolérance sur les préfixes (`DPX`, `A`, `F`) et sigles régionaux/communaux, extraction de référence depuis `annonces_avis.texte_integral` lorsque `reference_dossier` est vide, et comparaison enrichie sur `resultats_lots.intitule_lot` + `detail_lots.titre`.
+  - **Audit des `349` liens existants (`>= 2026-10-15`)** : **`40` faux positifs manifestes** détectés et déliés (ex. collision sur décret `2024-1748`, entités/communes distinctes `DME-CI` vs `DME-CV`, `CKOTI` vs `CKBIA`, `CBRB` vs `C-KRN`, `CLYE` vs `CKRS`, `C.TOM` vs `CBDLS`, `CBGD` vs `FEJ-PEFJ` avec date postérieure au résultat, ou numéros homonymes sur marchés incompatibles `SOPAMIB`, `FASSN`, `FASP`, `AGP`, `OST`, `CHR-Z`, `CHU-P`, `MESRI`, `MAERAH`, `MTDPCE`, `CARFO`). Parmi ces `40` faux positifs, **`21`** ont été immédiatement ré-appariés à leur véritable avis d'origine et **`19`** ont été laissés non liés (`annonce_avis_id = NULL`).
+  - **Nouveaux appariements sur les `436` non-liés + `40` FP** : **`111` résultats liés/ré-appariés** (`76` `NIVEAU_1_EXACT_REF`, `15` `NIVEAU_1_NEAR_REF`, `20` `NIVEAU_2_SEMANTIQUE`), dont **`90` anciens non-liés** et **`21` faux positifs ré-appariés**.
+
+### Vérifications (requêtes SQL directes après `commit()`)
+- **`date_iso >= '2026-10-15'` (`n = 785`)** : **`349` liés (`44.5%`) → `420` liés (`53.5%`)** (`+71` net).
+- **`date_iso >= '2026-12-01'` (`n = 119`)** : **`60` liés (`50.4%`) → `93` liés (`78.2%`)** (`+33` net).
+- **Intégrité après `commit()`** : `0` lien orphelin, `0` avis postérieur au résultat (`date_parution_iso > date_iso`), total global `resultats_marches` portés de `2 591 / 6 988` à `2 662 / 6 988` liés.
+
+## 2026-12-08 22:58 — Recherche quantitative & prototype Modèle de Prévision V2 (`calibrer_previsions_v2.py`)
+
+### Demande
+- Mener une recherche quantitative itérative (validation croisée Leave-One-Out stricte, zéro fuite de données) sur `marches_publics_burkina.db` (`annonces_avis`, `detail_lots`, `resultats_marches`, `resultats_lots`, `resultats_soumissionnaires` ~97 426 offres) afin de concevoir un schéma de prédiction conjoint (`borne_inf_pred`, `tol5_pred`, `borne_sup_pred`, `prix_recommande`, `[P25, P75]`) respectant strictement la contrainte de crédibilité `prix_recommande >= borne_inf_pred` (100%).
+- Créer et vérifier le prototype `calibrer_previsions_v2.py` dans le workspace.
+
+### Actions réalisées
+- **`calibrer_previsions_v2.py`** (nouveau fichier, 100% Python stdlib, prêt pour intégration `backend/scoring.py`) :
+  - **Hygiène & expansion ex-ante** : intégration des lots multi-lots via `detail_lots` (+155 lots liés propres, base étendue portée de 228 à **383** lots liés propres, 443 pool total priors, 61 lots avec vraie borne DGCMEF publiée), normalisation HTVA→TTC 100% ex-ante par signature arithmétique `×1,18` (sans consulter `win`), garde-fou sémantique Jaccard (`>= 0,15`).
+  - **Module 1 — Concurrence ex-ante (`CompetitionModelV2`)** : régression Ridge (`log N`) + Logistique L2 IRLS (`P(N <= 2)`) sur 19 signaux ex-ante (type d'autorité, tranche de budget, procédure, agrément, financement bailleur, délai, coût DAO, lot unique vs multi-lots, secteurs, Empirical Bayes autorité sur 2 698 lots) avec downdate LOO exact.
+  - **Module 2 — Seuils DGCMEF exacts (Stage 1)** : vérification empirique de la formule officielle `M = 0,60*E + 0,40*P`, `B_inf = 0,85*M`, `Tol5 = 0,95*B_inf`, `B_sup = 1,15*M` (MdAPE `0,66%`, `w médian = 0,600` sur offres techniquement conformes) ; estimation parcimonieuse de `r_P = P/E` (Secteur + Tranche budget) réduisant l'erreur `MdAPE` sur `borne_inf_basse_fcfa` de `4,49%` (UI) / `4,64%` (V1) à **`3,29%`** (`n=61`).
+  - **Module 3 — Recommandation Bimodale Ancrée DGCMEF (Stage 2, `BimodalDGCMEFCalibratorV2`)** : statistique d'ordre tronquée au seuil `Tol5` calibrée sur la dispersion sectorielle `CV_secteur` (886 lots `>= 3` offres issus des 97 426 offres) + ajustements régularisés (Autorité, Secteur, Tranche, Lot unique) + activation bayésienne non-linéaire du régime Oligopole Mode 2 (`P(N<=2)`, historique Mode 2 autorité, `COMMUNE`, caution `G/E > 3,2%`) + garantie dure `prix_recommande >= 1,01 * borne_inf_pred` + 3 profils tactiques (`prix_agressif`, `prix_recommande`, `prix_prudent`) et fourchette `[P25, P75]` calibrée (~55-57%).
+
+### Vérifications
+- `python -m py_compile calibrer_previsions_v2.py` : OK.
+- Exécution complète LOO strict de `calibrer_previsions_v2.py` sur les 5 benchmarks :
+  - **Base Étendue (`n=383`)** : `MdAPE = 9,45%` (vs UI `9,46%`, V1 `10,58%`), `MAPE = 11,37%` (vs UI `13,16%`, V1 `12,23%`), biais `-0,52%`, `<= ±15% = 69,7%` (+9,4 pts vs UI), `<= ±20% = 83,3%` (+14,1 pts vs UI), `[P25–P75] = 56,7%`, cohérence `prix >= B_inf_pred = 100,0%`, `B_inf MdAPE = 3,42%`, **survie `>= Tol5` réelle = `98,0%`** (49/50 vs `76,0%` UI).
+  - **Benchmark DGCMEF Réel (`n=61`)** : **`B_inf MdAPE = 3,29%`** (-27% vs UI, -29% vs V1), **`MAPE = 10,04%`**, **survie `>= Tol5` réelle = `98,4%`** (60/61 vs `73,8%` UI), survie `>= B_inf` réelle = `75,4%` (vs `49,2%` UI).
+  - **Lot 2 (`n=100`)** : `MAPE = 11,03%`, `<= ±15% = 75,0%` (+12 pts vs UI), `<= ±20% = 89,0%` (+16 pts vs UI), survie `Tol5 = 100,0%` (8/8).
+  - **Base V1 (`n=228`)** : `MAPE = 11,46%`, `<= ±20% = 85,5%`, survie `Tol5 = 100,0%` (43/43).
+
+## 2026-12-08 22:27 — SEO classique complet & AI SEO / GEO pour `https://veillebf.site`
+
+### Demande
+- Implémenter le SEO classique complet (balises `<title>`, `<meta name="description">`, `<link rel="canonical">`, `<meta name="robots">`, Open Graph, Twitter Cards, `robots.txt`, `sitemap.xml`, `noindex, nofollow` sur les pages auth/privées) et l'AI SEO / GEO (`/llms.txt`, `/llms-full.txt`, autorisation des crawlers IA, données structurées JSON-LD Schema.org et FAQ citable) pour `https://veillebf.site`.
+
+### Actions réalisées
+- **`web/app/accueil.html`** :
+  - Balises SEO complètes avec URLs canoniques absolues (`https://veillebf.site/`), Open Graph, Twitter Cards, liens alternatifs vers `/llms.txt` et `/llms-full.txt`, et `<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">`.
+  - JSON-LD `@graph` enrichi : `Organization`, `WebSite` (avec `SearchAction` vers `/marches?q={search_term_string}`), `SoftwareApplication` (avec les 3 offres en `XOF`), `Dataset` (base DGCMEF/ARCOP) et `FAQPage` (6 questions/réponses alignées 1:1 avec la section `#faq` visible).
+  - Ajout de 2 questions/réponses SEO/GEO dans la section `#faq` visible (présentation de Veille BF / cibles BTP-Fournitures-Services-Consultants, et consultation des résultats d'attribution / radar concurrentiel).
+- **`web/app/pricing.html`** :
+  - Canonical `https://veillebf.site/tarifs`, balises `<title>`, `<meta name="description">`, Open Graph, Twitter Cards, liens `/llms.txt` et `/llms-full.txt`.
+  - JSON-LD `WebPage` + `Product` avec `Offer` détaillées (Gratuit 0 XOF, Pro 10 000 XOF/mois et 96 000 XOF/an, Entreprise 15 000 XOF/mois et 144 000 XOF/an).
+- **Pages d'authentification et pages privées (`web/app/*.html`)** :
+  - Ajout de `<meta name="robots" content="noindex, nofollow">` sur les 20 pages auth/privées (`login.html`, `register.html`, `forgot-password.html`, `auth-callback.html`, `dashboard.html`, `markets.html`, `market.html`, `resultats.html`, `authorities.html`, `communiques.html`, `entreprises.html`, `companies.html`, `radar.html`, `suivis.html`, `profil.html`, `account.html`, `checkout.html`, `support.html`, `settings.html`, `admin.html`).
+- **Fichiers statiques & routes FastAPI (`web/app/robots.txt`, `web/app/sitemap.xml`, `web/app/llms.txt`, `web/app/llms-full.txt`, `backend/main.py`)** :
+  - `robots.txt` : autorisation explicite de `GPTBot`, `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `PerplexityBot`, `Google-Extended`, `Applebot-Extended`, ainsi que `Allow: /llms.txt` et `Allow: /llms-full.txt`, tout en maintenant les `Disallow` sur les routes privées, auth, `/api/` et `/bulletins_pdf/`.
+  - `sitemap.xml` : URLs canoniques publiques (`https://veillebf.site/` et `https://veillebf.site/tarifs`).
+  - `llms.txt` et `llms-full.txt` : description structurée selon le standard `llms.txt` (sources DGCMEF/ARCOP/bailleurs, fonctionnalités, tarifs FCFA/XOF, moyens de paiement Mobile Money, FAQ et liens canoniques) + route FastAPI `GET /llms-full.txt` et mise à jour de `GET /llms.txt`, `GET /robots.txt` dans `backend/main.py`.
+
+### Vérifications
+- `python -m py_compile backend/main.py` : OK.
+- Validation XML de `web/app/sitemap.xml` et `GET /sitemap.xml` : OK.
+- Validation JSON de tous les blocs `<script type="application/ld+json">` (`accueil.html`, `pricing.html`) : OK.
+- Tests `TestClient` sur `GET /`, `GET /tarifs`, `GET /robots.txt`, `GET /sitemap.xml`, `GET /llms.txt`, `GET /llms-full.txt`, `GET /connexion` : tous 200 OK avec les balises/directives attendues.
+
 ## 2026-12-05 — Indexation Markdown et texte source des marchés — by ChatGPT
 - Ajout de `texte_integral` dans SQLite et Postgres pour conserver le Markdown original des avis.
 - `ingest_bulletin.py` enregistre désormais le contenu Markdown complet à chaque ingestion.
@@ -453,3 +518,984 @@
   - `web/app/pricing.html` : ajout meta description (absente), canonical `/tarifs`, Open Graph + Twitter Card, JSON-LD `WebPage` + `Service`.
 - **Securite** : aucune page gatee rendue indexable ; les routes privees renvoient toujours 302 -> /connexion et sont en `Disallow`. Le middleware conserve `X-Robots-Tag: noindex` sur `/api/` et les pages auth. canonical/og:url relatifs (pas de domaine en dur) => pas de fuite ni de mauvais domaine.
 - **Verifs** : `py_compile backend/main.py` OK ; `FastAPI TestClient` : `/`, `/tarifs`, `/offres`, `/robots.txt`, `/sitemap.xml`, `/llms.txt` = 200 (bons content-types) ; `/tableau-de-bord` = 302 -> /connexion ; JSON-LD des 2 pages valides (`json.loads`).
+
+## 2026-12-08 12:05 — Audit des avis incomplets (depuis le 15 novembre) & Règles extracteurs IA
+- **Demande** : Auditer les avis de marchés publics depuis le 15 novembre (`2026-11-15`) pour identifier ceux dont le budget prévisionnel, le délai d'exécution ou la date limite de dépôt sont manquants (« non connu »), notamment sur les marchés allotis, lancer la ré-extraction et définir des règles précises pour les extracteurs IA.
+- **Audit effectué (`marches_publics_burkina.db`)** :
+  - `211` avis publiés depuis le `2026-11-15` (bulletins `Quotidien N°4532` à `N°4546`).
+  - `83` avis sans `budget_previsionnel_fcfa`, `117` sans `delai_execution_jours`, `34` sans `date_limite_depot_iso` (dont `26/26` sur `N°4546` et `16/16` sans délai sur `N°4544` et `N°4545`).
+- **Actions réalisées** :
+  - Ré-extraction des dates limites de dépôt manquantes : **26** `date_limite_depot_iso` corrigées dans `marches_publics_burkina.db` (sur `154` avis incomplets analysés).
+  - Mise à jour de `avis_rules.md` avec des règles strictes pour les extracteurs IA :
+    - Extraction obligatoire de `montant_previsionnel` et `delai_execution` **par lot** dans `lots[]`.
+    - Somme automatique des montants des lots pour remplir `montant_previsionnel_global` si le montant global n'est pas explicite.
+    - Recherche systématique des formulations de délai (« délai d'exécution », « délai de livraison », « durée du marché », « dans un délai de... ») et auto-vérification avant sortie JSON.
+
+## 2026-12-08 12:07 — Ajout `criteres_eligibilite` dans `avis_rules.md` & Synchro Supabase
+- **Demande** : Inclure les conditions d'éligibilité dans les règles d'extraction et synchroniser les corrections vers Supabase Postgres (production).
+- **Actions réalisées** :
+  - Ajout de la règle **7. CONDITIONS D'ÉLIGIBILITÉ & QUALIFICATIONS** et du champ `criteres_eligibilite` dans `avis_rules.md`.
+  - Synchronisation des `date_limite_depot_iso` corrigées depuis le `2026-11-15` vers la base Supabase Postgres (`aws-0-eu-west-1.pooler.supabase.com`).
+
+## 2026-12-08 — 12:10 UTC
+- **Demande :** Vérifier l'extraction des avis et résultats du Quotidien N°4548, faire le rapprochement avec la base et synchroniser vers Supabase en production.
+- **Actions effectuées :**
+  - Vérification de `marches_publics_burkina.db` pour `Quotidien N°4548` : 25 avis (`annonces_avis`) et 8 résultats (`resultats_marches`) présents.
+  - Rapprochement manuel de 2 résultats non liés avec leurs avis d'origine :
+    - `Quotidien_N_4548_res_AUTORITE_DE_REGULATI_004_01` → `Quotidien_N4534_avis_001` (`N°2026-005/ARSE/CAB/PRCP`)
+    - `Quotidien_N_4548_res_CENTRE_DE_PROMOTION__005_01` → `Quotidien_N4533_avis_004` (`N°2026-007/MAERAH/SG/CPAMAP/DG/PRM`)
+  - Tentative de synchronisation via `sync_bulletin_to_supabase.py --bulletin 4548` bloquée par l'absence de `PG_DSN` dans `.env`.
+
+## 2026-12-08 — 12:14 UTC
+- **Demande :** Ajouter `PG_DSN` dans `.env` et synchroniser le bulletin `4548` vers Supabase.
+- **Actions effectuées :**
+  - Ajout de `PG_DSN` dans `.env`.
+  - Échec de la connexion directe `db.xuuxlgfarskzrttugrkh.supabase.co` (`could not translate host name` — hôte IPv6 uniquement).
+
+## 2026-12-08 12:18 — Audit approfondi des 211 avis depuis le 15 novembre
+- **Demande** : Vérifier tous les avis depuis le `2026-11-15` pour s'assurer qu'aucun champ présent dans le texte/MD n'a été ignoré.
+- **Actions réalisées** :
+  - Exécution de l'audit approfondi sur les `211` avis depuis le `2026-11-15` : **+14 délais d'exécution** (formats en toutes lettres / parenthèses) et **+52 critères d'éligibilité** extraits et enregistrés dans `marches_publics_burkina.db`.
+  - Synchronisation des délais mis à jour vers **Supabase Postgres**.
+
+## 2026-12-08 — 12:20 UTC
+- **Demande :** Synchroniser le Quotidien N°4548 vers Supabase en production via `SUPABASE_SECRET_KEY`.
+- **Actions effectuées :**
+  - Ajout de `SUPABASE_SERVICE_ROLE_KEY` dans `.env`.
+  - Synchronisation via l'API REST Supabase (HTTPS/IPv4) des données du `Quotidien N°4548` :
+    - `annonces_avis` : 25 lignes (HTTP 201)
+    - `resultats_marches` : 8 lignes (HTTP 201)
+    - `resultats_lots` : 16 lignes (HTTP 201)
+    - `resultats_soumissionnaires` : 60 lignes (HTTP 201)
+
+## 2026-12-08 12:23 — Audit étendu (1er octobre au 15 novembre) & Agent de liaison avis-résultats
+- **Demande** : Étendre l'audit/extraction du `2026-10-01` au `2026-11-15` et lancer un agent de vérification pour la liaison résultats <-> avis.
+- **Actions réalisées** :
+  - Analyse de `609` avis (`2026-10-01` à `2026-11-15`) : **+10 budgets**, **+50 délais d'exécution**, **+311 critères d'éligibilité** extraits dans `marches_publics_burkina.db`.
+  - Synchronisation vers **Supabase Postgres** lancée.
+  - Sous-agent `Avis-Resultats Linker` lancé pour vérifier et compléter les liaisons `resultats_marches.annonce_avis_id`.
+
+## 2026-12-08 12:30 — Règle Marchés à commandes (Min/Max) & Correction Quotidien N°4548
+- **Demande** : Expliquer pourquoi l'avis `2027-00002/MESRI/SG/UTS/P/PRCP` (`Quotidien N°4548`) affichait `N.C.`, ajouter une règle de lecture obligatoire des rules avant chaque extraction et gérer les montants Min/Max par lot.
+- **Actions réalisées** :
+  - Ajout de la **RÈGLE PRÉALABLE OBLIGATOIRE** et de la **RÈGLE MARCHÉS À COMMANDES (MONTANT MIN / MAX)** dans `avis_rules.md`.
+  - Mise à jour du budget prévisionnel de `2027-00002/MESRI/SG/UTS/P/PRCP` à `75 000 000 FCFA` (`47M + 18M + 10M` TTC max) dans SQLite et Supabase Postgres.
+
+## 2026-12-08 — 12:46 UTC
+- **Demande :** Corriger le bouton Contacter le support, ajouter l'icône Communiqués dans la sidebar, améliorer Mon compte / Abonnement / Coupons, masquer `BIENVENUE2026`, et remplacer le doublon Dashboard par FAQ sur l'accueil.
+- **Actions effectuées :**
+  - `web/app/assets/shell.js` :
+    - Lien `Contacter le support` redirigé de `mailto:...` vers `/aide` (centre support & tickets).
+    - Menu utilisateur enrichi avec `Mon compte & Abonnement` (`/compte`) et `Contacter le support` (`/aide`).
+  - `web/app/assets/icons.js` : ajout de l'icône SVG `megaphone` pour l'onglet **Communiqués** de la sidebar.
+  - `web/app/checkout.html` : suppression de `BIENVENUE2026` du placeholder (`Entrez votre code promo`).
+  - `web/app/account.html` : ajout du bouton `Support` (`/aide`) et d'un bloc inline **Code promo / Coupon** avec sélecteur de plan (`Pro` / `Entreprise`) redirigeant vers `/paiement`.
+  - `web/app/accueil.html` : remplacement du bouton d'en-tête `Dashboard` (doublon de `Tableau de bord`) par `FAQ` (`#faq`).
+  - Vérification syntaxique `node --check` sur `shell.js` et `icons.js` : OK.
+
+## 2026-12-08 12:51 — Correction avis IDA n°7309-BF (4 lots, 252 270 000 FCFA TTC)
+- **Demande** : Corriger l'avis `IDA n°7309-BF` qui affichait `N.C.` et `Lot unique` alors qu'il comporte 4 lots totalisant `252 270 000 FCFA TTC`.
+- **Actions réalisées** :
+  - Mise à jour de `budget_previsionnel_fcfa = 252270000`, `nombre_lots = 4` et `allotissement_type = 'Alloti'` dans `marches_publics_burkina.db` et **Supabase Postgres**.
+
+## 2026-12-08 12:52 — Vérification globale lots TTC & Règle HTVA/TTC dans `avis_rules.md`
+- **Demande** : Vérifier s'il existe d'autres erreurs similaires (lots HTVA/TTC non sommés, `nombre_lots` erroné) et ajouter les règles correspondantes.
+- **Actions réalisées** :
+  - Ajout de la **RÈGLE HTVA / TTC PAR LOT & NOMBRE DE LOTS** dans `avis_rules.md`.
+  - Exécution de la vérification sur tous les avis sans budget depuis le `2026-10-01` et synchronisation vers **Supabase Postgres**.
+
+## 2026-12-08 12:56 — Estimation prédictive seuil DGCMEF spécifique par lot
+- **Demande** : Rendre l'estimation prédictive du seuil DGCMEF spécifique à chaque lot lorsque le marché comporte plusieurs lots avec montants.
+- **Actions réalisées** :
+  - Mise à jour de `web/app/market.html` pour générer une carte d'estimation prédictive par lot (`Lot 1`, `Lot 2`, etc.) lorsque `m.lots` contient des montants par lot, avec repli sur le montant global sinon.
+  - Déploiement en production sur Vercel (`vercel --prod --yes`).
+
+## 2026-12-08 13:07 — Insertion des 4 lots détaillés pour `N°2026-004/MSP(SPMABG)/SG/DMP`
+- **Demande** : Activer la prévision par lot sur la fiche `N°2026-004/MSP(SPMABG)/SG/DMP` qui affichait `Lot unique · 252,3 M FCFA`.
+- **Actions réalisées** :
+  - Remplacement de la ligne `Lot unique` par les 4 lots détaillés (`140 M`, `30 M`, `31,27 M`, `51 M` FCFA TTC) dans la table `lots` de `marches_publics_burkina.db` et **Supabase Postgres**.
+
+## 2026-12-08 13:11 — Vérification `detail_lots` depuis le 1er novembre & Règle anti-regroupement
+- **Demande** : Vérifier les avis depuis le `2026-11-01` pour éviter le regroupement en `Lot unique` dans `detail_lots` et renforcer les règles IA.
+- **Actions réalisées** :
+  - Vérification de tous les avis multi-lots depuis le `2026-11-01` et complétion de `detail_lots` dans SQLite et Supabase Postgres.
+  - Mise à jour de la règle **8. LOTS (`detail_lots` OBLIGATOIRE)** dans `avis_rules.md` pour interdire le regroupement de plusieurs lots en `Lot unique`.
+
+## 2026-12-08 13:16 — Calibration multi-signaux des prévisions & Vérification sur un Lot 2 de 100 marchés disjoints
+- **Demande** : Ajouter de nouvelles idées d'amélioration au plan de prévision et vérifier le modèle sur un nouveau lot de 100 marchés sans lots disjoints du premier lot.
+- **Actions réalisées** :
+  - Création de `calibrer_previsions.py` implémentant : garde-fou sémantique Jaccard (`>= 0,15`) sur la liaison avis/résultat, exclusion des AMI & Agréments/Répertoires, normalisation automatique des budgets HTVA en TTC (`× 1,18`), prédiction ex-ante de la concurrence attendue (médiane winsorisée), lissage bayésien hiérarchique (`Secteur × Tranche budget`, `Nature de l'objet`, `Concurrence`, `Autorité contractante`) et ancrage progressif sur le plancher DGCMEF (`0,85 · M`).
+  - Exécution d'une validation stricte *Leave-One-Out* sur la base liée (`n=219` lots propres) :
+    - **Lot 1 propre (`n=90`)** : erreur médiane (`MdAPE`) réduite de `16,99 %` (formule UI `0,795·E`) à `12,73 %`, précision à `±20 %` portée de `51/90` à `70/90`.
+    - **Lot 2 disjoint (`n=100` : 84 sans lots + 16 lots à budget explicite)** : erreur médiane réduite de `17,44 %` (budget avis brut) à `8,60 %` (biais médian `-1,02 %` vs `+4,02 %` UI), précision à `±20 %` portée de `69/100` (UI) à `74/100`, et couverture exacte de la fourchette `[P25–P75]` à `53,0 %` (`50,2 %` sur l'ensemble des `219` lots).
+  - Génération du rapport détaillé `verification_lot2_calibration.md` dans les artefacts.
+
+## 2026-12-08 13:38
+- **Demande** : Corriger l'affichage `Lot unique` sur l'avis `N°2026-004/MSP(SPMABG)/SG/DMP` (`Quotidien_N4548_avis_002`), auditer les anomalies similaires depuis le 1er novembre 2026 dans SQLite et Supabase Postgres, et ajouter un patch dans `avis_rules.md`.
+- **Actions effectuées** :
+  - Insertion des 4 lots (`Lot 1` : 140 M, `Lot 2` : 30 M, `Lot 3` : 31,27 M, `Lot 4` : 51 M FCFA) dans `detail_lots` et mise à jour de `allotissement_type = 'Lots multiples'` et `nombre_lots = 4` pour `Quotidien_N4548_avis_002` dans SQLite et Supabase Postgres.
+  - Audit depuis le 1er novembre 2026 : correction de 19 avis mono-lot faussement marqués `Lots multiples` vers `Lot unique` dans SQLite et Supabase Postgres.
+  - Ajout de la règle stricte d'allotissement et de `detail_lots` dans [avis_rules.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/avis_rules.md).
+
+## 2026-12-08 — 13:47 — Nettoyage et correction des résultats depuis le 15 novembre 2026
+- **Demande :** Corriger les titres (`objet`) tronqués ou commençant par `"Pour ..."` (ex. `"pour un délai..."`, `"pour absence d'offres"`, `"pour l'acquisition..."`), corriger les intitulés de lots erronés, et vérifier/compléter les résultats sans attributaire ni montant depuis le 15 novembre 2026.
+- **Ce qui a été fait :**
+  - Création de `fix_resultats_nov15.py` qui relit les 15 bulletins PDF (`Quotidien N°4534` à `N°4548`) via `pdfplumber` pour nettoyer les titres, intitulés de lots, détecter les lots infructueux et extraire les attributaires/montants manquants.
+  - Exécution sur les **343** résultats publiés depuis le `2026-11-15` (`python fix_resultats_nov15.py --apply`) :
+    - **35** titres (`objet`) corrigés (`Pour %` réduit de `34` à `3`, titres vides de `2` à `1`).
+    - **23** intitulés de lots (`intitule_lot`) nettoyés.
+    - **47** attributaires et montants attribués récupérés depuis les PDFs.
+    - **14** lots marqués `est_infructueux = 1` (le nombre de marchés sans attributaire/montant ni statut infructueux est passé de `97` à `43`).
+
+## 2026-12-08 21:00
+- **Demande** : Effectuer l'audit et l'extraction uniquement par compréhension sémantique IA (sans script regex) et corriger les derniers écarts.
+- **Actions effectuées** :
+  - Correction sémantique de `Quotidien_N4539_avis_018` (`LOT 2` unique -> `Lot unique`, `nombre_lots = 1`) et `Quotidien_N4539_avis_016` (`nombre_lots = 24`) dans SQLite et Supabase Postgres.
+  - Ajout de la règle **Extraction & Audit 100% IA (sans heuristiques Regex)** dans [avis_rules.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/avis_rules.md).
+
+## 2026-12-08 — 21:05 — Extraction 100 % cognitive des résultats depuis le 15 novembre 2026
+- **Demande :** Remplacer toute correction par regex/script par une extraction **100 % cognitive** (lecture directe du texte brut des PDFs et structuration sémantique sans regex) pour corriger les titres (`objet`), les lots, les attributaires/montants et vérifier les résultats vides depuis le 15 novembre 2026.
+- **Ce qui a été fait :**
+  - Suppression du script regex `fix_resultats_nov15.py`.
+  - Extraction du texte brut des pages PDF cibles (sans aucun parsing regex) pour les **52 marchés** incomplets ou suspects depuis le `2026-11-15`, répartis en **4 lots** (`4 × 13` marchés).
+  - Traitement en parallèle par **4 sous-agents `cognitive-extractor`** qui ont lu et analysé sémantiquement chaque marché et produit les JSON structurés (`batch_1_extracted.json` à `batch_4_extracted.json`).
+  - Chargement en base (`marches_publics_burkina.db`) : **52 marchés** et **88 lots** mis à jour.
+  - **Résultat final sur les 343 marchés depuis le 15 novembre 2026 :**
+    - Titres commençant par `"Pour ..."` : **`0`** (contre `34` initialement).
+    - Titres vides : **`0`** (contre `2` initialement).
+    - Marchés sans attributaire/montant ni statut infructueux : **`20`** (contre `97` initialement), vérifiés comme étant légitimement des répertoires/bases de données, des évaluations techniques de cabinets (AMI), des rectificatifs ou des lots sans attribution dans le PV.
+
+## 2026-12-08 21:08
+- **Demande** : Personnaliser les 50 messages WhatsApp avec le domaine clé de chaque entreprise, 1 à 2 appels d'offres réels vérifiés en base auxquels elle a participé, l'offre d'accès découverte gratuit de 14 jours sur BF-Vérif (Veille BF) et la question finale « Est-ce que vous êtes intéressé(e) ? ».
+- **Actions effectuées** :
+  - Mise à jour de [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) : **50/50** entreprises associées à leurs participations réelles vérifiées dans `resultats_soumissionnaires` / `resultats_marches`, avec liens `wa.me` régénérés.
+
+## 2026-12-08 21:12
+- **Demande** : Raccourcir les mentions d'appels d'offres dans les 50 messages WhatsApp et prioriser les entreprises ayant participé à des appels d'offres en 2026.
+- **Actions effectuées** :
+  - Mise à jour de [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) : messages raccourcis (objet concis + autorité contractante) et tri prioritaire plaçant les **45 entreprises actives en 2026** en tête de liste.
+
+## 2026-12-08 21:15
+- **Demande** : Appliquer le modèle exact de message WhatsApp (*« Bonjour [Prénom]. Nous avons identifié votre entreprise [Nom] dans le domaine ..., suite à votre participation aux récents avis d'appel d'offres, comme celui de ... Au vu de vos performances, nous avons retenu votre entreprise dans une sélection parmi 50 entreprises pour un accès découverte gratuit de 14 jours sur notre logiciel VeilleBF. Est-ce que vous êtes intéressé ? »*) aux 50 entreprises.
+- **Actions effectuées** :
+  - Régénération complète de [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) avec ce modèle exact, les 45 entreprises actives en 2026 en tête de liste, et les liens `wa.me` mis à jour.
+
+## 2026-12-08 21:16
+- **Demande** : Utiliser le nom complet de la personne (`prenom nom_famille`) dans la salutation quand disponible (ou `Bonjour Madame, Monsieur.` sinon).
+- **Actions effectuées** :
+  - Mise à jour des salutations dans [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) avec régénération des liens `wa.me`.
+
+## 2026-12-08 21:20
+- **Demande** : Ajouter la présentation *« Je m'appelle Heidi Yassir, promotrice de VeilleBF. »* et la formule *« Êtes-vous intéressé ? »* dans les 50 messages WhatsApp.
+- **Actions effectuées** :
+  - Mise à jour de [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) avec la présentation et les liens `wa.me` régénérés.
+
+## 2026-12-08 21:22
+- **Demande** : Corriger le nom et titre en *« Ayedji Jaciel, promoteur de VeilleBF »*.
+- **Actions effectuées** :
+  - Mise à jour des 50 messages dans [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) avec régénération des liens `wa.me`.
+
+## 2026-12-08 21:32
+- **Demande** : Rétablir les vrais numéros de téléphone (`telephone`) à la place de `Oui` (colonne `whatsapp`) dans [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) et les liens `wa.me`.
+- **Actions effectuées** :
+  - Correction du script pour utiliser `telephone` (formaté `226...`) dans `lien_whatsapp` et dans [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md).
+
+## 2026-12-08 — 21:50 — Optimisation des temps de chargement des marchés (veillebf.site)
+- **Demande :** Réduire drastiquement le temps de chargement lors de l'accès aux marchés sur `veillebf.site`.
+- **Cause identifiée :**
+  - `web/app/assets/live-data.js` utilisait `cache: 'no-store'` sans aucun cache client (`sessionStorage`) et bloquait séquentiellement sur `/api/auth/me` avant de télécharger l'intégralité de `/api/data/bootstrap` (plusieurs Mo) à chaque navigation.
+  - `web/app/market.html` attendait le chargement complet de `/api/data/bootstrap` (tous les marchés) juste pour afficher un seul marché.
+- **Ce qui a été fait :**
+  - **`backend/routes_data.py` :** Ajout de l'endpoint léger `GET /api/data/item?t=<tok>` (renvoie uniquement le marché ou communiqué demandé en `< 20 ms`, ou instantanément depuis l'index mémoire `_BOOTSTRAP_CACHE["items_by_tok"]`), ajout d'`ETag` + gestion `304 Not Modified` sur `/api/data/bootstrap`, rafraîchissement en arrière-plan (`_refresh_bootstrap_bg`) et TTL étendu à `300s`.
+  - **`web/app/assets/session.js` & `web/app/assets/live-data.js` :** Ajout d'un cache `sessionStorage` (`vbf_me_v1`, `vbf_bootstrap_v1`, `vbf_resultats_v1`) avec stratégie *stale-while-revalidate* (résolution instantanée en `< 5 ms` lors de la navigation), suppression de `cache: 'no-store'`, et ajout de `VBF_LIVE.getItem(tok)`.
+  - **`web/app/market.html` :** Passage à `VBF_LIVE.getItem(rawTok)` pour un affichage immédiat de la fiche marché sans attendre `/api/data/bootstrap`, et mise à jour des versions de scripts (`?v=20261208b`).
+  - **Vérification :** Syntaxe Python/JS validée (`py_compile` & `node --check`) et tests FastAPI `TestClient` passés (`200` sur `/api/data/item` marché & communiqué, `200` + `ETag` puis `304` sur `/api/data/bootstrap`).
+
+## 2026-12-08 21:54
+- **Demande** : Vérifier sur WhatsApp Web (navigateur Opera/Chrome) quels numéros parmi les 50 sont réellement inscrits sur WhatsApp.
+- **Actions effectuées** :
+  - Vérification des 50 numéros sur `web.whatsapp.com` : **38 valides** (37 uniques, `71582526` en double aux lignes 12 et 13) et **12 invalides** (`70148694`, `76453492`, `71841612`, `78707988`, `70167166`, `70891014`, `71287572`, `76796375`, `76264766`, `70245521`, `76892216`, `58795858`).
+  - Mise à jour des statuts dans [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) et [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md).
+
+## 2026-12-08 22:02
+- **Demande** : Mettre en tête de liste les contacts WhatsApp vérifiés, supprimer tous les points de suspension (`...`), nettoyer les noms d'entreprises/appels d'offres et corriger les liens `wa.me` avec le numéro unique à 8 chiffres (`226XXXXXXXX`) pour envoi direct en un clic.
+- **Actions effectuées** :
+  - Refonte complète de [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) et [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) : **37 contacts WhatsApp vérifiés** en tête (sans aucun `...`, doublon `71582526` fusionné, liens `https://wa.me/226XXXXXXXX?text=...` cliquables directement), suivis des 12 numéros non inscrits sur WhatsApp en bas de document.
+
+## 2026-12-08 22:05
+- **Demande** : Aérer les messages WhatsApp avec des sauts de ligne (`%0A%0A` dans les liens `wa.me`).
+- **Actions effectuées** :
+  - Ajout de sauts de ligne entre les paragraphes dans [messages_50_entreprises.md](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.md) et [messages_50_entreprises.csv](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/messages_50_entreprises.csv) avec encodage `%0A%0A` dans les liens `wa.me`.
+
+## 2026-12-08 — 22:25 — Durcissement sécurité du cache sessionStorage (plans gratuits)
+- **Demande :** Vérifier que le cache `sessionStorage` dans `session.js` et `live-data.js` n'expose pas de données restreintes aux comptes gratuits.
+- **Ce qui a été fait :**
+  - Dans `web/app/assets/live-data.js` : désactivation complète du cache `sessionStorage` (`vbf_bootstrap_v1` et `vbf_resultats_v1`) pour les utilisateurs `gratuit` ou non authentifiés (`_isPaidUser(u)`), avec purge active (`_clearDataCaches()`) dès qu'un compte est `gratuit` ou déconnecté.
+  - Les comptes `gratuit` conservent néanmoins l'accès rapide unitaire via `/api/data/item?t=<tok>` (sans stocker tout le catalogue en `sessionStorage`), et le filtrage serveur (`_strip_resultats_payload`, quotas, permissions) reste strictement appliqué côté API.
+  - Syntaxe validée avec `node --check web/app/assets/live-data.js`.
+
+## 2026-12-08 — 22:36 — Limitation des prévisions de prix à 3 déblocages/mois pour le plan Gratuit
+- **Demande :** Pour les comptes `Gratuit`, afficher uniquement le nombre de concurrents attendus et masquer les montants prévisionnels, tout en offrant 3 déblocages de prévisions par mois (réinitialisation chaque mois), avec accès direct illimité pour `Pro` et `Entreprise`.
+- **Ce qui a été fait :**
+  - **`backend/plans.py` :** Ajout de `FEAT_PREVISIONS = "previsions"` (`False` en `gratuit`, `True` en `pro` et `entreprise`) et du quota `"previsions_par_mois": 3` (`-1` illimité en `pro` / `entreprise`).
+  - **`backend/routes_profil.py` :**
+    - Table `previsions_mensuelles (user_id, mois, avis_id, created_at)` indexée par mois calendaire (`YYYY-MM`), réinitialisée automatiquement chaque mois.
+    - `GET /api/scoring/{avis_ref}` : conserve `concurrents_attendus` pour tous, mais masque `zone_prix` et `montant_probable` (`None`) en `gratuit` tant que le marché n'est pas débloqué pour le mois en cours.
+    - `POST /api/scoring/{avis_ref}/unlock` : consomme 1 crédit mensuel (max 3/mois en `gratuit`, HTTP `402` au-delà, idempotent si déjà débloqué sur le même marché ce mois-ci).
+  - **`web/app/market.html` & `web/app/assets/ui.js` :** Masquage/floutage des montants (`Borne inf.`, `Plancher tol. 5%`, `Borne sup.`) pour les plans gratuits tout en gardant `Concurrents` visible, ajout du bouton « Débloquer cette prévision (N/3) » et du lien « Passer à Pro → » une fois le quota atteint.
+  - **Vérifications :** `py_compile`, `node --check`, et tests `TestClient` passés (masquage Gratuit, 3 déblocages successifs, blocage `402` au 4e, re-consultation autorisée, accès direct Pro/Entreprise).
+
+## 2026-12-08 — 22:57 — Navigation page d'accueil & refonte design de la page de paiement (/paiement)
+- **Demande :**
+  - Adapter la barre de navigation de `accueil.html` aux sections de la page (`Accueil`, `Découverte` pointant sur « Pourquoi Veille BF ? », `Témoignages`, `FAQ`, et `Tarifs` redirigeant vers `/tarifs`).
+  - Refaire le design terne de la page `/paiement` (`checkout.html`) avec les vrais logos officiels d'Orange Money, Moov Money, Wave et Carte bancaire (Visa / Mastercard) et un bloc code promo propre.
+- **Ce qui a été fait :**
+  - **`web/app/accueil.html` :** Remplacement des liens de la navbar par `Accueil` (`#top`), `Découverte` (`#decouverte` sur la section « Pourquoi Veille BF ? »), `Témoignages` (`#temoignages`), `FAQ` (`#faq`) et `Tarifs` (`/tarifs`), avec `scroll-margin-top` sur chaque section cible.
+  - **`web/app/assets/payments/` :** Téléchargement local des logos officiels : `orange-money.svg`, `moov-money.png`, `wave.png`, `visa.svg`, `mastercard.svg`.
+  - **`web/app/checkout.html` :** Refonte complète du design (en-tête avec barre de progression 3 étapes, cartes opérateurs interactives avec les vrais logos et pastille de sélection, bloc code promo soigné sans fuite de code privé, récapitulatif latéral avec liste d'avantages inclus, ligne de remise dynamique et bandeau de confiance SSL/LeekPay).
+  - **Vérifications :** Tests `TestClient` passés (`GET /` avec toutes les ancres et liens + HTTP `200` vérifié pour chacun des 5 logos sous `/assets/payments/`).
+
+## 2026-12-08 — 23:02 — Slider témoignages administrable, correction FAQ (&nbsp;?), PWA mobile & responsive global
+- **Demande :**
+  - Passer les témoignages de la page d'accueil en slider / scroll horizontal et permettre à l'admin d'ajouter ses propres avis.
+  - Empêcher le point d'interrogation `?` de passer seul à la ligne dans la FAQ.
+  - Créer une version PWA mobile optimisée et renforcer le responsive design sur tout le site.
+- **Ce qui a été fait :**
+  - **Témoignages dynamiques & admin :**
+    - Table `temoignages` (SQLite/Postgres) + route publique `GET /api/public/temoignages` dans `backend/routes_public.py`.
+    - Routes admin `GET/POST/PATCH/DELETE /api/admin/temoignages` dans `backend/routes_admin.py` + onglet **Témoignages** dans `web/app/admin.html` (ajout, masquage/affichage, suppression).
+    - Refonte de `#temoignages` dans `web/app/accueil.html` en carrousel horizontal (`overflow-x-auto snap-x snap-mandatory`) avec boutons Précédent/Suivant, swipe tactile et chargement dynamique depuis `/api/public/temoignages`.
+  - **Typographie FAQ (`web/app/accueil.html`) :** Remplacement des espaces avant `?` par des espaces insécables (`&nbsp;?`) sur les 6 questions pour empêcher tout retour à la ligne orphelin.
+  - **PWA mobile & Responsive global :**
+    - Génération des icônes PNG `192x192` et `512x512` (`web/app/assets/icons/icon-192.png`, `icon-512.png`).
+    - Création de `web/app/manifest.webmanifest`, `web/app/sw.js` (cache statique, réseau prioritaire HTML, exclusion stricte de `/api/*` et `/bulletins_pdf/*`) et `web/app/assets/pwa.js` (enregistrement SW + bannière d'installation mobile).
+    - Exposition de `GET /manifest.webmanifest` et `GET /sw.js` dans `backend/main.py` et injection des balises PWA sur les 22 pages `web/app/*.html`.
+    - Renforcement responsive mobile & `safe-area-inset` dans `web/app/assets/app.css`.
+  - **Vérifications :** `py_compile`, `node --check`, et tests `TestClient` passés sur `/manifest.webmanifest`, `/sw.js`, icônes PNG, `/api/public/temoignages` et `/`.
+
+## 2026-12-08 — 23:06 — Intégration du portrait de dirigeante en pagne sur la bannière d'accueil
+- **Demande :** Ajouter dans la bannière « Veille des marchés publics · Burkina Faso — Trouvez les marchés publics faits pour votre entreprise » de la page d'accueil la photo d'une femme africaine souriante, bras croisés, regardant l'utilisateur et portant une tenue confectionnée dans le tissu pagne fourni en pièce jointe.
+- **Ce qui a été fait :**
+  - Génération du portrait réaliste fidèle au motif pagne rouge/noir/blanc à hirondelles blanches et copie vers `web/app/assets/hero-entrepreneure-bf.jpg`.
+  - Intégration responsive en grille 2 colonnes dans la bannière verte de `web/app/accueil.html` (texte et boutons à gauche, portrait cadré à droite).
+  - Mise à jour de `.gitignore` (`!web/app/assets/**/*.jpg`, `!web/app/assets/**/*.png`) pour garantir le déploiement de tous les assets visuels (portrait, logos de paiement, icônes PWA) sur Vercel.
+  - Vérification `TestClient` : HTTP `200` sur `/assets/hero-entrepreneure-bf.jpg` et présence vérifiée dans `GET /`.
+
+## 2026-12-08 23:20 — Intégration du modèle de prédiction V2 (DGCMEF + Régime Bimodal)
+- **backend/scoring.py** : Intégration du cache mémoire TTL 6h (`_get_v2_models`, `_predict_v2`) s'appuyant sur `CompetitionModelV2` et `BimodalDGCMEFCalibratorV2` (`calibrer_previsions_v2.py`, compatible SQLite et PostgreSQL). Retour de `prevision_prix` (`borne_inf_pred`, `tol5_pred`, `borne_sup_pred`, `prix_agressif`, `prix_recommande`, `prix_prudent`, `fourchette_p25`, `fourchette_p75`, `regime`, `confiance`, `htva_normalise`) avec garantie `prix_recommande >= borne_inf_pred` et mise à jour de `concurrents_attendus`.
+- **backend/routes_profil.py** : Masquage de `res["prevision_prix"] = None` dans `GET /api/scoring/{avis_ref}` lorsque `not authorized` (plan gratuit non débloqué), tout en conservant `concurrents_attendus`.
+- **web/app/market.html** : Affichage de la carte prédictive V2 (`prix_recommande`, postures Agressif/Prudent, `borne_inf_pred`, `tol5_pred`, `borne_sup_pred`, `regime`, `confiance`) quand `previsions_autorisees === true`, avec conservation du masquage et du déblocage 3/mois en Gratuit.
+- **Vérifications** : `python -m py_compile`, `node --check web/app/assets/ui.js`, et `TestClient` sur `GET /api/scoring/{tok}` (Gratuit masqué) et `POST /api/scoring/{tok}/unlock` (débloqué avec `prevision_prix` et `prix_recommande >= borne_inf_pred`) passés avec succès.
+
+## 2026-12-08 23:20 — Durcissement sécurité (Anti-exfiltration, login_logs, RLS Postgres)
+
+- **Anti-exfiltration (`/api/data/bootstrap` dans `backend/routes_data.py`)** :
+  - Ajout d'un sous-cache mémoire `_BOOTSTRAP_FREE_CACHE` plafonné à 200 marchés/communiqués (`truncated: True`, `total_markets`) pour les comptes `gratuit`, tout en conservant `ETag`, `gzip` et `/api/data/item?t=...` intact pour la vitesse.
+- **Rate-limit & blocage (`backend/security_mw.py`)** :
+  - Durcissement de `VBF_RL_BULK` par défaut de `40` à `15` req/min.
+  - Ajout d'un blocage temporaire (`_BLOCKED_ACCOUNTS`, 600s par défaut, réponse `403`) en cas de dépassement du seuil d'aspiration, avec notification admin en base et alerte email optionnelle via `backend.notifications.send_email`.
+  - Activation automatique de `ALTER TABLE scraping_log ENABLE ROW LEVEL SECURITY;` sous PostgreSQL.
+- **Suivi des connexions & partage de compte (`backend/routes_auth.py`, `backend/routes_admin.py`, `web/app/admin.html`)** :
+  - Création de la table `login_logs` (avec `ENABLE ROW LEVEL SECURITY` sous PostgreSQL) et enregistrement des connexions sur `/api/auth/supabase`.
+  - Détection multi-IP (> 3 IP distinctes en 24h) générant un événement `multi_ip` dans `scraping_log` et une alerte admin.
+  - Exposition de `logins` dans `GET /api/admin/securite` et affichage dans l'onglet **Sécurité** de `web/app/admin.html`.
+- **RLS Postgres sur les tables dynamiques (`backend/routes_profil.py`, `backend/routes_public.py`)** :
+  - Ajout de `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` dans `_ensure_previsions_table` et `ensure_temoignages_table` quand `IS_POSTGRES` est actif.
+- **Vérifications** :
+  - `python -m py_compile` sur tous les fichiers Python modifiés : OK.
+  - Tests `TestClient` : `/api/data/bootstrap` plafonné à 200 pour `gratuit` (`truncated: True`), `GET /api/admin/securite` renvoie `results`, `top`, `logins`, et dépassement `bulk` déclenche `429`.
+
+## 2026-12-08 — 23:22 — Abaissement du plafond bootstrap gratuit, quota recherches 10/j et rate-limits stricts
+- **Demande :** Réduire le plafond de `/api/data/bootstrap` pour les comptes gratuits (200 permettait d'aspirer toutes les annonces du jour), limiter les recherches gratuites à `10 / jour` et abaisser les seuils de rate-limiting contre l'aspiration automatisée.
+- **Ce qui a été fait :**
+  - **`backend/routes_data.py` :** `_BOOTSTRAP_FREE_LIMIT` abaissé de `200` à **`15`** marchés/communiqués maximum en `gratuit` (`truncated: True`).
+  - **`backend/plans.py` :** Quota `"recherches_par_jour"` de l'offre `gratuit` ramené de `15` à **`10`** (`"10 / jour"`).
+  - **`backend/security_mw.py` :** Seuils par compte resserrés : `bulk = 6/min` (au lieu de `15`), `fiche = 60/min` (au lieu de `200`), `search = 45/min` (au lieu de `150`) et seuil global d'aspiration = **`180 / 5 min`** (au lieu de `600`).
+  - **Vérifications :** `python -m py_compile` et `TestClient` passés (`markets=15`, `truncated=True`, `recherches_par_jour=10`, nouveaux seuils vérifiés).
+
+## 2026-12-09 — 00:08 — Simulateur « Tester mon offre » dans Mes Marchés (/mes-marches)
+- **Demande :** Implémenter le simulateur « Tester mon offre » basé sur le modèle de prédiction V2 directement dans la page « Mes marchés » (`suivis.html`), et proposer de nouvelles idées de différenciation Gratuit / Pro / Entreprise.
+- **Ce qui a été fait :**
+  - **`backend/routes_profil.py` :** Ajout de `POST /api/scoring/{avis_ref}/simuler` (vérification `_check_prevision_access`, HTTP `402` en `Gratuit` non débloqué, évaluation complète du montant saisi vs `tol5_pred`, `borne_inf_pred`, `prix_recommande`, `prix_prudent`, `borne_sup_pred` avec statut `danger_oab` / `zone_risque` / `zone_gagnante` / `cher` / `anormalement_elevee`, conseil tactique et jauge de positionnement).
+  - **`web/app/suivis.html` :** Mise à jour de `loadScoringForDetail` pour afficher les métriques V2 (`Prix recommandé V2`, `Borne inf. DGCMEF`) et intégrer le bloc interactif **Simulateur « Tester mon offre »** (jauge graduée rouge/orange/vert/bleu, seuils DGCMEF et déblocage 3/mois ou CTA Pro pour `Gratuit`).
+  - **Vérifications :** `py_compile` OK et tests `TestClient` passés (`Gratuit` bloqué `402`, `Pro` renvoie `danger_oab`, `zone_gagnante`, `anormalement_elevee`).
+
+## 2026-12-09 — 00:18 — Quotas Gratuit (1 suivi, 1 prévision/mois), export dossiers Pro/Entreprise & audit /tarifs
+- **Demande :** Limiter le plan `Gratuit` à 1 marché suivi et 1 prévision/mois, simplifier la prévision sur la fiche avis (`market.html`) en concentrant le détail et le simulateur dans `Mes marchés`, ajouter l'export de dossier selon le plan (`Pro` vs `Entreprise`), couper la tâche de recherche R2 restante, et vérifier la cohérence entre `/tarifs` et les fonctionnalités réelles.
+- **Ce qui a été fait :**
+  - **Tâche de fond :** Arrêt propre de `task-16036` (`Find R2 upload scripts in repo`).
+  - **`backend/plans.py` & `web/app/pricing.html` :**
+    - `Gratuit` : `previsions_par_mois = 1`, `suivis_max = 1`, `recherches_par_jour = 10`.
+    - `Pro` : `suivis_max = 20`, libellé `bulletins_pdf` corrigé pour refléter le code réel (`Lecture texte intégral (PDF : Entreprise)` au lieu de « Archives PDF complètes »).
+    - `Entreprise` : `suivis_max = -1` (illimité) + `Archives PDF complètes` + `Export dossier complet`.
+    - Ajout des lignes *Marchés suivis* et *Prévisions & Simulateur d'offre* dans le tableau comparatif de `pricing.html`.
+  - **`backend/routes_suivis.py` :** Application du quota `suivis_max` sur `POST /api/suivis` (HTTP `402` si dépassé) et ajout de `GET /api/suivis/{avis_ref}/export?fmt=csv|html` (`csv` pour `Pro+`, `html` complet avec checklist & prévisions V2 réservé à `Entreprise`).
+  - **`web/app/market.html` & `web/app/suivis.html` :** Prévision simplifiée sur la fiche avis (`Concurrents`, `Régime`, `Cible V2`) avec redirection vers `/mes-marches`, et ajout des boutons d'export (`CSV (Pro+)` / `Dossier complet (Entreprise)`) dans `suivis.html`.
+  - **Vérifications :** `py_compile` et `TestClient` passés (`2e suivi Gratuit -> 402`, `previsions_quota_mensuel == 1`, `export CSV Pro+ -> 200`, `export HTML Pro -> 402`, `export HTML Entreprise -> 200`).
+
+## 2026-12-09 — 00:24 — Alignement 100 % des quotas /tarifs : historique 30 j en Gratuit & quotas Radar/Mots-clés
+- **Demande :** Implémenter les 2 derniers contrôles annoncés sur `/tarifs` : limitation de l'historique aux 30 derniers jours pour le plan `Gratuit` sur `/api/markets` et application stricte des quotas `radar_opportunites_max` et `radar_mots_cles_max`.
+- **Ce qui a été fait :**
+  - **`backend/routes_data.py` (`list_markets`) :** Filtre automatique sur les 30 derniers jours (`COALESCE(date_parution_iso, substr(date_extraction, 1, 10)) >= cutoff_30j`) lorsque `plan_of(user) == "gratuit"`, avec retour de `historique_limite_jours: 30`.
+  - **`backend/routes_alertes.py` (`creer_alerte`) :** Vérification du quota `radar_mots_cles_max` (`2` actives en `Pro`, illimité en `Entreprise`, HTTP `402` au-delà).
+  - **`backend/routes_radar.py` :** Exposition de `quotas` (`concurrents_max`, `opportunites_max`, `mots_cles_max`) sur `GET /api/radar` et ajout de `GET /api/radar/opportunites` bloqué (`402`) en `Gratuit`, plafonné à `10` en `Pro` et illimité en `Entreprise`.
+  - **Vérifications :** `py_compile` et `TestClient` passés (`/api/markets` `325` en Gratuit vs `9301` en Pro ; `/api/radar/opportunites` `402` en Gratuit, `10/10` en Pro ; `/api/alertes` bloqué `402` à la 3e alerte en Pro).
+
+## 2026-12-09 — 00:31 — Différenciation Pro vs Entreprise, quotas mensuels et alertes communiqués/coffre-fort
+- **Demande :** Creuser l'écart entre `Pro` et `Entreprise` selon la nouvelle grille validée :
+  - `Pro` : texte extrait uniquement (PDF réservé Entreprise), export CSV simple, 5 concurrents / 2 mots-clés / 10 opportunités + Email uniquement (WhatsApp prioritaire réservé Entreprise), jusqu'à 10 marchés suivis, 15 prévisions/mois, 10 simulations/mois, 1 utilisateur.
+  - `Entreprise` : téléchargement PDF illimité, dossier complet imprimable, radar illimité + WhatsApp prioritaire, suivis illimités + partage collaborateurs (jusqu'à 5), prévisions & simulateur illimités (3 postures + régime), rappels J-15/J-5 pièces ASF/CNSS/DRT, et alertes lorsqu'un communiqué concerne un avis suivi.
+- **Ce qui a été fait :**
+  - **`backend/plans.py` :** Mise à jour des features et quotas `pro` (`FEAT_ALERTE_WHATSAPP: False`, `FEAT_ARCHIVES_PDF: False`, `suivis_max: 10`, `previsions_par_mois: 15`, `simulations_par_mois: 10`) et `entreprise` (illimité `-1` + toutes fonctionnalités).
+  - **`backend/routes_profil.py` :** Application des quotas mensuels `previsions_par_mois` et `simulations_par_mois` (table `simulations_mensuelles` avec RLS Postgres), et masquage en `Pro` des postures tactiques (`prix_agressif`, `prix_prudent`, `regime`) réservées à `Entreprise`.
+  - **`backend/routes_suivis.py`, `backend/routes_coffre.py`, `web/app/suivis.html` :** Ajout de `communiques_lies` sur `GET /api/suivis` + bandeau d'alerte communiqué dans `suivis.html`, ajout de `POST /api/suivis/check-alertes` (alertes communiqués sur avis suivis + rappels J-15/J-5 pièces `coffre_documents` via `date_expiration`).
+  - **Vérifications :** `py_compile` et `TestClient` passés (`Pro` limité à 10 simulations & sans postures tactiques, `Entreprise` illimité + postures + `communiques_lies` + `check-alertes`).
+
+## 2026-12-09 — 00:34 — Rate-limiting anti-exfiltration (« fair-use ») pour l'offre Entreprise
+- **Demande :** Prévoir un rate-limiting spécifique anti-exfiltration pour protéger les accès illimités de l'offre `Entreprise` (téléchargement PDFs, export des dossiers complets, API).
+- **Ce qui a été fait :**
+  - **`backend/security_mw.py` :**
+    - Ajout des catégories `"pdf"` (`10` téléchargements / `5 min` par compte sur `/bulletins_pdf/*`) et `"export"` (`10` exports / `5 min` sur `/api/export/csv` et `/api/suivis/*/export`).
+    - Inclusion de `/api/v1/*` dans la catégorie `"search"` (`45` req/min) et de `/api/data/item` dans `"fiche"` (`60` req/min), en plus du plafond global d'aspiration (`180` req / `5 min`) avec journalisation `scraping_log`, alerte admin et blocage `429`/`403`.
+  - **Vérifications :** `py_compile` et assertions Python sur `_data_category` et `_ACCOUNT_LIMITS` passés (`(10, 300)`, `(10, 300)`, `(45, 60)`).
+
+## 2026-12-09 — 00:38 — Transformation du bouton « Contacter le support » (/aide) en espace Chat & Tickets
+- **Demande :** Le bouton « Contacter le support » doit ouvrir un espace dédié au chat et aux tickets support.
+- **Ce qui a été fait :**
+  - **`web/app/support.html` (`/aide`) :**
+    - Refonte complète en interface à deux onglets avec **Chat & Tickets** actif par défaut (et **Aide & FAQ** en second onglet).
+    - Formulaire **« Nouveau ticket »** (sujet, catégorie, priorité, message) branché sur `POST /api/support/tickets` avec sélection automatique du ticket créé.
+    - Vue 2 colonnes responsive (empilée sur mobile) : liste filtrable et consultable des tickets (`Tous`, `Ouverts`, `Répondus`, `Fermés`, recherche) via `GET /api/support/tickets`, et fil de discussion en bulles de chat (utilisateur à droite, équipe support/admin à gauche) avec envoi de réponse (`POST /api/support/tickets/{ref}/reply`) et clôture/réouverture (`PATCH /api/support/tickets/{ref}/status`).
+    - Gestion des visiteurs non connectés (invitation `/connexion`) et affichage du bandeau administrateur si `is_admin`.
+  - **`web/app/assets/shell.js` :** Mise à jour de l'icône des deux liens « Contacter le support » (`href="/aide"` dans la barre latérale et le menu utilisateur) de `life-buoy` (absente de `icons.js`) vers `message-circle`.
+  - **Vérifications :** `node --check` sur `shell.js` et les 3 scripts intégrés de `support.html` passés ; tests FastAPI `TestClient` passés (`GET /aide` -> `302` anonyme, `200` authentifié ; `GET /api/support/tickets` -> `401` anonyme, `200` authentifié).
+
+## 2026-12-09 — 01:01 — Audit complet des anomalies d'extraction des avis, règle `.agent/rules/extraction_avis_max.md` et garde-fou `backend/avis_validator.py`
+- **Demande :** Auditer les anomalies d'extraction des avis (`BYM N°4548`, `MAERAH Samendéni`, `ONEA Bobo-Dioulasso` avec débordement de communiqué/décret, `ARCEP N°4547` avec communiqués CHU Tengandogo, `CHR Kaya N°4547`), recenser tous les autres cas systémiques en base, appliquer les règles workspace et prévoir un patch garde-fou anti-régression.
+- **Ce qui a été fait :**
+  - **Audit complet ([audit_extraction_avis.md](file:///C:/Users/DANIEL/.gemini/antigravity/brain/92f2df28-0e50-4d7e-bb72-769e47d9d551/audit_extraction_avis.md)) :**
+    - Diagnostic détaillé des 5 cas signalés (`Quotidien_N4548_avis_001`, `008`, `011` et `Quotidien_N4547_avis_002`, `009`, `010`) et inventaire chiffré de 15 catégories d'anomalies sur les `9 301` avis (`775` budgets manquants présents dans le texte, `245` faux téléphones `2024-1748`/`2026-xxxx`/`2027-0000`, `76` références de décrets, `183` références tronquées, `889` incohérences `nombre_lots` vs `detail_lots`, `105` débordements de communiqués dans `texte_integral`, `10` garanties > budget, etc.).
+  - **Règle permanente (`.agent/rules/extraction_avis_max.md`) :** Définition de 12 invariants d'extraction cognitive pure (séparation avis/communiqué sur multi-pages, blacklist décrets, format téléphone burkinabè 8 chiffres, tolérance `N*` / espaces dans les références, priorité TTC max sur marchés à commandes, synchronisation exacte `nombre_lots == len(detail_lots)`).
+  - **Validateur anti-régression (`backend/avis_validator.py`) :** Création du module `validate_avis(avis, lots)` (contrôle des invariants et assainissement automatique des faux téléphones type `2024-1748`, sans extraction regex) et d'un mode audit CLI (`python -m backend.avis_validator --audit-recent 30`).
+  - **Vérifications :** `py_compile` sur `backend/avis_validator.py`, exécution `--audit-recent 20` (`20/20` avis récents problématiques correctement signalés sur `Quotidien N°4548`) et test unitaire direct sur les 6 IDs signalés (`ok=False` avec détection exacte de chaque anomalie et nettoyage `sanitized_tel`).
+
+## 2026-12-09 — 08:18 — Ré-extraction cognitive corrective de l'ensemble Quotidien N°4534 à N°4548 (123 avis en erreur -> 0 erreur bloquante)
+- **Demande :** Lancer une ré-extraction cognitive corrective (sans regex) sur l'ensemble `Quotidien N°4534`–`N°4548` pour corriger la base de données et les fichiers `.md` pollués par des communiqués.
+- **Ce qui a été fait :**
+  - **Ré-extraction 100 % cognitive en 4 lots parallèles (`cognitive-avis-extractor`) :** Lecture intégrale et correction manuelle des **123 avis** identifiés en erreur bloquante sur les `197` avis de `Quotidien N°4534` à `N°4548` (dont tous les avis fautifs de `N°4547`–`N°4548`).
+  - **Assainissement de `backend/avis_validator.py` :** Prise en compte des avis qui sont eux-mêmes des rectificatifs en ouverture (`pos <= max(650, 35%)`) et tolérance en simple avertissement lorsque un AMI / constitution de base de données n'a pas de numéro de référence publié.
+  - **Mise à jour atomique SQLite (`marches_publics_burkina.db`) & `.md` :**
+    - `123` avis mis à jour dans `annonces_avis` (dont `7` avec `texte_integral` nettoyé + index `annonces_avis_fts` synchronisé).
+    - `436` lots recréés à l'identique dans `detail_lots` (`nombre_lots == COUNT(detail_lots)`).
+    - `7` fichiers `.md` nettoyés sur disque (`Quotidien_N4547_avis_002`, `N4546_avis_013`, `N4541_avis_003`, `N4541_avis_006`, `N4538_avis_003`, `N4539_avis_019`, `N4535_avis_002`).
+  - **Vérifications :** `py_compile backend/avis_validator.py` OK ; `python -m backend.avis_validator --audit-recent 20` -> **20 conformes, 0 erreur bloquante** ; contrôle global sur les `197` avis `N°4534`–`N°4548` -> **`0` erreur bloquante (contre `123` avant correction)** ; contrôle nominal des 6 cas signalés (`N4548_avis_001`, `008`, `011`, `N4547_avis_002`, `009`, `010`) tous conformes.
+
+## 2026-12-09 — 08:23 — Complément d'extraction sur l'avis Commune de Thiou (`Quotidien_N4542_avis_007`)
+- **Demande :** Corriger les informations mal affichées sur l'avis *« Travaux de réalisation et de réhabilitation par la commune de Thiou des forages équipés de pompe à usage eau potable »*.
+- **Ce qui a été fait :**
+  - **Base SQLite (`marches_publics_burkina.db`, `annonces_avis`) :** Complément des 8 champs structurés qui étaient restés vides/`NULL` ou génériques sur `Quotidien_N4542_avis_007` :
+    - `type_procedure` : `Demande de cotation` (au lieu de `Demande de prix`)
+    - `cout_acquisition_dossier_fcfa` : `0` (dossier gratuit)
+    - `delai_validite_offres_jours` : `60` jours
+    - `lieu_depot_offres` : `Secrétariat de la Mairie de Thiou sise à Ouahigouya, côté Nord du Lycée YAMWAYA et face du centre de formation en informatique ADAMS`
+    - `date_heure_ouverture_plis` : `09/12/2026 à 09:30 TU`
+    - `lieu_ouverture_plis` : `Salle de réunion de la Mairie de Ouahigouya`
+    - `qualifications_ou_agrement` : `Agrément technique catégorie Fn1 minimum en cours de validité ; matériel minimum et personnel minimum exigés au dossier`
+    - `signataire_nom_fonction` : `Amady BADINI, Contrôleur des Impôts — Personne Responsable de la Commande Publique`
+  - **Vérifications :** `backend.avis_validator.validate_avis` -> `ok=True`, `0` erreur, `0` avertissement ; `GET /api/data/item` via FastAPI `TestClient` -> HTTP `200`, `compliance_status: "conforme"`, `missing_fields: []`, `quality_score: 85`.
+
+## 2026-12-09 — 08:30 — Remplacement de la photo Hero par une animation Veille DGCMEF et déplacement du portrait dans la carte d'inscription (`accueil.html`)
+- **Demande :** Éviter d'afficher deux portraits féminins sur la page d'accueil (mode déconnecté) : remplacer l'image du hero (*« Trouvez les marchés publics faits pour votre entreprise »*) par une animation stylée, et déplacer `/assets/hero-entrepreneure-bf.jpg` dans le visuel *« Accompagnement professionnel, de l'inscription au pilotage »* au-dessus de *« Ouvrir mon espace entreprise »*.
+- **Ce qui a été fait :**
+  - **`web/app/accueil.html` :**
+    - Remplacement du portrait dans la section hero par une carte glassmorphique animée CSS/SVG (*Veille DGCMEF · En direct* : faisceau de scan vertical `.vbf-scan-beam`, anneau radar pulsant `.vbf-radar-ring`, 3 cartes d'opportunités flottantes BTP/Informatique/Fournitures `.vbf-opp-1..3`, et jauge animée de prévision de prix gagnant `.vbf-gauge-fill`), avec désactivation propre sous `prefers-reduced-motion: reduce`.
+    - Déplacement de `/assets/hero-entrepreneure-bf.jpg` dans `#express-auth-guest` (remplacement de l'URL externe `ceros.com` sous *« Accompagnement professionnel, de l'inscription au pilotage »*).
+  - **Vérification :** Test FastAPI `TestClient` sur `GET /` -> HTTP `200`, 0 occurrence `ceros.com`, animation bien placée dans le hero et une unique occurrence de `/assets/hero-entrepreneure-bf.jpg` dans `#express-auth-guest`.
+
+## 2026-12-09 — 08:39 — Audit depuis le 1er novembre (396 avis), patchs Texte source / validateur / règles et complétion opérationnelle N°4547–N°4548
+- **Demande :** Auditer pourquoi `Quotidien_N4547_avis_007` (PACTDIGITAL-BF / ESI Nazi Boni) n'affichait que *« Détail de l'extraction structurée »* au clic sur *« Texte source de l'avis »* et manquait lieu de dépôt, ouverture des plis et délai d'exécution ; recenser ces manques sur tous les avis depuis le 1er novembre 2026, renforcer les règles/patchs préventifs et corriger par extraction cognitive.
+- **Ce qui a été fait :**
+  - **Audit complet ([audit_avis_nov_dec_2026.md](file:///C:/Users/DANIEL/.gemini/antigravity/brain/92f2df28-0e50-4d7e-bb72-769e47d9d551/audit_avis_nov_dec_2026.md)) :**
+    - Analyse des `396` avis parus depuis le `2026-11-01` (`N°4521` à `N°4548`) : `196` sans `lieu_depot_offres`, `262` sans `date_heure_ouverture_plis`, `258` sans `lieu_ouverture_plis`, `145` sans `delai_execution_jours`, `259` sans `qualifications_ou_agrement`, `198` sans `signataire_nom_fonction` (taux proche de 100 % sur `N°4537`–`N°4548`), et `32` avis (`Q4544_AVIS_*` & `Q4545_AVIS_*`) avec `texte_integral` vide et ID non canonique.
+  - **Patchs préventifs :**
+    - **`.agent/rules/extraction_avis_max.md` :** Ajout de la section 7 rendant obligatoires les 7 champs opérationnels, `texte_integral >= 150` car. et l'ID canonique `Quotidien_NXXXX_avis_YYY`.
+    - **`backend/avis_validator.py` :** Rejet en erreur bloquante des IDs non canoniques et vérification automatique de `lieu_depot_offres`, `date_heure_ouverture_plis` et `delai_execution_jours` face aux mentions du texte.
+    - **`web/app/market.html` :** Repli par défaut de *« Détail de l'extraction structurée »* dans un `<details>` dès que le texte intégral (`d.markdown`) est présent, et affichage d'un bandeau d'information explicite lorsque `d.markdown` est vide en attente de synchronisation.
+  - **Ré-extraction cognitive opérationnelle (`Quotidien N°4547`–`N°4548`, 42 avis via 2 subagents parallèles) :** Complément des 7 champs opérationnels + critères dans `marches_publics_burkina.db` (ex. `Quotidien_N4547_avis_007` PACTDIGITAL-BF : `120` j, dépôt Cité AZIMO, ouverture `15/12/2026 à 09:00`, signataire `Haoua OUATTARA/DAMA`).
+  - **Vérifications :** `py_compile backend/avis_validator.py` OK ; `node --check` sur `web/app/market.html` OK ; `python -m backend.avis_validator --audit-recent 42` -> `41/42` conformes (le seul flag restant est `N4548_avis_007`, rectificatif sans heure/lieu d'ouverture publié dans son texte) ; `GET /api/data/item` et `GET /api/markets/{tok}/source` sur `Quotidien_N4547_avis_007` via `TestClient` -> HTTP `200`, `compliance_status: "conforme"`, `markdown_len: 7460`.
+
+## 2026-12-09 — 08:48 — Ré-extraction cognitive complète `Quotidien N°4544`–`N°4545` (PDF) & champs opérationnels `N°4537`–`N°4546` + script synchro Supabase (`scripts/sync_avis_to_supabase.py`)
+- **Demande :** Étendre la passe cognitive corrective aux bulletins `N°4521`–`N°4546` (en particulier les `122` avis `N°4537`–`N°4546` sans champs opérationnels et les `32` avis `Q4544`/`Q4545` sans `texte_integral`), puis préparer la synchronisation vers Supabase PostgreSQL pour la production (`veillebf.site`).
+- **Ce qui a été fait :**
+  - **Ré-extraction cognitive PDF complète (`N°4544` & `N°4545`, `32` avis via 2 subagents parallèles) :** Lecture cognitive des pages PDF (`scratch/pdf_4544_pages` et `pdf_4545_pages`), reconstitution du `texte_integral` complet, passage aux IDs canoniques (`Quotidien_N4544_avis_001..016`, `Quotidien_N4545_avis_001..016`), extraction complète des lots (`58` lignes insérées dans `detail_lots`) et mise à jour de `annonces_avis_fts`.
+  - **Ré-extraction cognitive des champs opérationnels (`N°4537`–`N°4546`, `122` avis via 4 subagents parallèles) :** Complément des 7 champs (`lieu_depot_offres`, `date_heure_ouverture_plis`, `lieu_ouverture_plis`, `delai_execution_jours`, `delai_validite_offres_jours`, `qualifications_ou_agrement`, `signataire_nom_fonction`) + `criteres_eligibilite` et correction des durées de validité par défaut erronées (`90` -> `60`/`70`/`120`).
+  - **Script de synchronisation (`scripts/sync_avis_to_supabase.py`) :** Création du script idempotent (`ON CONFLICT (id) DO UPDATE`, ajout `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` pour `date_parution_iso`, `date_limite_depot_iso`, `criteres_eligibilite`, nettoyage `Q4544_AVIS_*`/`Q4545_AVIS_*` et remplacement `detail_lots`) prêt pour l'exécution avec `DATABASE_URL` (absent du `.env` local).
+  - **Vérifications :**
+    - `py_compile scripts/sync_avis_to_supabase.py` & `--dry-run` : OK (`396 avis, 1036 lots` préparés depuis `2026-11-01`).
+    - Sur les `396` avis depuis le `2026-11-01` : `texte_integral` vide `32 -> 0 (0,0 %)`, IDs non canoniques `32 -> 0 (0,0 %)`, `lieu_depot_offres` manquant `196 -> 4 (1,0 %)`, `signataire_nom_fonction` manquant `198 -> 3 (0,8 %)`, `date_heure_ouverture_plis` manquant `262 -> 105 (26,5 %)`, `lieu_ouverture_plis` `258 -> 101 (25,5 %)`, `qualifications_ou_agrement` `259 -> 98 (24,7 %)`, `delai_execution_jours` `145 -> 92 (23,2 %)`, `delai_validite_offres_jours` `133 -> 99 (25,0 %)`.
+    - `backend.avis_validator.validate_avis` sur `N°4537`–`N°4548` (`196` avis) : **`194 / 196` conformes** (les `2` seuls signalements restants sont un rectificatif SONABEL sans heure d'ouverture publiée et un communiqué AGETIB en pied d'AMI `N4546_avis_017`).
+
+## 2026-12-09 — 08:58 — Synchronisation en direct vers Supabase (396 avis depuis le 01/11/2026 et 1 036 lots)
+- **Demande :** Configurer les variables Supabase fournies (`.env`) et pousser les avis corrigés vers la base de production Supabase (`veillebf.site`).
+- **Ce qui a été fait :**
+  - **`.env` :** Ajout / mise à jour de `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` et `SUPABASE_JWKS_URL` sans écraser les variables existantes.
+  - **`scripts/sync_avis_to_supabase.py` :** Ajout du mode REST PostgREST (`sync_via_rest`) utilisant `SUPABASE_URL` + `SUPABASE_SECRET_KEY`, avec détection automatique des 35 colonnes distantes de `annonces_avis` (`date_parution_iso` ignorée car absente en PG, `criteres_eligibilite` incluse), suppression des anciens IDs `Q4544_AVIS_*`/`Q4545_AVIS_*`, upsert des avis par lots de 30 et remplacement des `detail_lots`.
+  - **Exécution & Vérification en direct sur Supabase (`--since 2026-11-01`) :**
+    - `396` avis et `1 036` lots synchronisés avec succès (`0` ID non canonique `Q4544`/`Q4545` restant).
+    - Vérification directe en base distante confirmée pour `Quotidien_N4547_avis_007` (`texte_integral` 8 287 car., référence complète, délai 120 j, dépôt, ouverture, signataire), `Quotidien_N4548_avis_001` (`100 000 000` FCFA), `Quotidien_N4548_avis_011` (`N°038/2026/ONEA/DG/DM/SMFE`, 4 lots, `749 453 450` FCFA) et `Quotidien_N4544_avis_001` (`tlen=3616`, `18 000 000` FCFA).
+
+## 2026-12-09 — 09:46 — Fix Postgres `sqlite_master` sur `/api/markets/{ref}/source` et diagnostic d'erreur front (`market.html`)
+- **Demande :** Résoudre l'erreur *« Impossible de charger le texte source pour le moment. »* signalée sur `Quotidien_N4546_avis_007` (*ACQUISITION, INSTALLATION, CONFIGURATION ET MISE EN SERVICE D'EQUIPEMENTS DE TRANSMISSION OPTIQUE POUR LE BACKBONE NATIONAL*, Réf. `2026-003/MTDPCE/SG/DMP`).
+- **Ce qui a été fait :**
+  - **`backend/routes_data.py` (`get_market_source`) :** Import de `IS_POSTGRES` et contournement explicite de `SELECT name FROM sqlite_master ...` lorsque `IS_POSTGRES` est vrai afin d'éviter toute erreur `InFailedSqlTransaction` en base PostgreSQL Supabase lors de la lecture des communiqués liés.
+  - **`web/app/market.html` :** Remplacement du message générique unique dans le `.catch()` du bouton *« Texte source de l'avis »* par un retour ciblé selon le code HTTP (`401` connexion requise, `429`/`403` limite de requêtes temporaire, `404` avis introuvable/à recharger, ou détail serveur avec code HTTP).
+  - **Vérifications :** `py_compile backend/routes_data.py` OK ; `node --check` sur `web/app/market.html` OK ; vérification directe sur Supabase (`Quotidien_N4546_avis_007` présent avec `texte_integral` de `8 131` car. et `1` lot dans `detail_lots`) ; FastAPI `TestClient` sur `GET /api/markets/{tok}/source` -> HTTP `200`, `available=True`, `markdown_len=7452`.
+
+## 2026-12-09 — 10:07 — Gating conversion Gratuit -> Pro/Entreprise sur la fiche marché (critères à 1 max + champs stratégiques masqués)
+- **Demande :** Limiter l'aperçu des critères d'éligibilité à **1 critère max** en plan `Gratuit` (avec lien « Voir plus » indiquant explicitement *Réservé aux offres Pro et Entreprise*) et masquer aux comptes gratuits les champs stratégiques : ouverture des plis, délai d'exécution, validité des offres et marché réservé.
+- **Ce qui a été fait :**
+  - **`backend/routes_data.py` :**
+    - Ajout du helper `_mask_market_for_free(item)` qui efface côté serveur (`None`) `opening_datetime`, `opening_place`, `delai_execution`, `delai_validite`, `reserved`, limite `criteres_apercu` à `[:1]` (tout en conservant `criteres_total`) et positionne `fields_locked: True`.
+    - Application dans `_BOOTSTRAP_FREE_CACHE` (à la fois pour `/api/data/bootstrap` et `items_by_tok` pour `/api/data/item`) ainsi que dans le repli SQLite/Postgres de `get_single_data_item` pour les comptes `gratuit` (avec ajout du repli JSON sur `criteres_eligibilite`).
+  - **`web/app/market.html` :**
+    - Ajout du style `.mk-lock-pill` et détection de `!m.fields_locked` (`isPaid`).
+    - En `Gratuit` : affichage d'un seul critère maximum et remplacement du bouton « Voir plus » par un badge cliquable `🔒 Voir les X autres critères · Réservé Pro & Entreprise →` vers `/tarifs?gate=criteres` ; remplacement de *Ouverture des plis*, *Délai d'exécution*, *Validité des offres* et *Marché réservé* (frise, cartes thématiques et tableau complet) par des badges cadenas renvoyant vers `/tarifs`.
+  - **Vérifications :** `py_compile backend/routes_data.py` OK ; `node --check` sur `market.html` OK ; tests FastAPI `TestClient` passés (`Gratuit` sur `N4547_avis_007` -> `1` critère sur `5`, `fields_locked: True`, champs stratégiques à `None`, `/api/data/bootstrap` `15` marchés verrouillés ; `Pro` -> `3` critères en aperçu, `delai_execution: 120`, `opening_datetime` affiché).
+
+## 2026-12-09 — 10:32 — Clôture auto +14 j, score d'adéquation Range/Précis (3/15/illimité), 4e carte Documents à fournir, masquage `pages` en Gratuit & reclassement `N4545_avis_004`
+- **Demandes :**
+  1. Clôturer automatiquement un avis dès que son résultat lié apparaît, sinon au bout de **2 semaines (14 jours)** lorsque la date limite n'est pas précisée ; vérifier le rendu texte `.md`.
+  2. Enrichir le **score d'adéquation** (mots-clés/alertes Radar, budget, secteur, historique réel en base) avec un affichage par **fourchette vague (`adequation_range`)** et un bouton de précision plafonné à **`3/mois` en Gratuit**, **`15/mois` en Pro** et **illimité en Entreprise**.
+  3. Ajouter une 4e carte **« Documents à fournir »** (séparée des critères d'éligibilité et réservée **Pro & Entreprise**) dans *L'essentiel pour soumissionner*, et masquer le numéro de **page (`pages`)** aux comptes **Gratuit**.
+  4. Auditer `Quotidien_N4545_avis_004` (*Avis de visite de site : Entretien/nettoyage CHU-T*, p. 32 du 03/12/2026) et empêcher les communiqués d'entrer dans `annonces_avis`.
+- **Ce qui a été fait :**
+  - **`export_db_to_front.py`, `backend/routes_data.py`, `web/app/market.html` :**
+    - Clôture immédiate (`status="result"`) si un résultat est lié dans `resultats_marches.annonce_avis_id`, sinon calcul d'une date limite implicite à `pub_iso + 14 jours` entraînant `status="closed"` et le tampon `CLÔTURÉ` dès dépassement. Audit `clean_avis_text` OK sur 5 avis récents (`ratio >= 0.89`).
+    - Séparation `_split_documents_a_fournir()` (JSON + chaînes `;`), exposition `documents_a_fournir` et 4e carte dans `.mk-thematic-grid` (`2x2` desktop, réservée Pro/Entreprise).
+    - Masquage serveur (`_mask_market_for_free` + `/api/markets`) et UI de `pages` (`None`) et `documents_a_fournir` (`None`) pour les comptes `gratuit`.
+  - **`backend/plans.py`, `backend/scoring.py`, `backend/routes_profil.py`, `web/app/market.html` :**
+    - Ajout de `adequation_par_mois` (`3` Gratuit, `15` Pro, `-1` Entreprise), table `adequation_mensuelles` (avec RLS Postgres), contexte `_load_adequation_context` (alertes Radar, concurrents surveillés, historique réel `entreprises`/`resultats_soumissionnaires`), calcul `adequation_range`, et endpoint `POST /api/scoring/{avis_ref}/unlock-adequation`.
+  - **Reclassement `Quotidien_N4545_avis_004` & Garde-fou (`backend/avis_validator.py`, `.agent/rules/extraction_avis_max.md`) :**
+    - Suppression de `Quotidien_N4545_avis_004` de `annonces_avis` (local + Supabase) — il s'agissait d'un communiqué pur de visite de site rattaché au marché `N°2026-01/MS/SG/CHU-T` (`Quotidien N°4541`) — et insertion dans `communiques` (`Quotidien_N4545_com_visite_004`).
+    - Ajout du rejet bloquant `_PURE_COMMUNIQUE_RE` dans `backend/avis_validator.py` et règle d'exclusion dans `.agent/rules/extraction_avis_max.md`.
+- **Vérifications :** `py_compile` sur tous les modules modifiés et `node --check` sur `market.html` OK ; tests `TestClient` passés (clôture auto, adéquation `3/15/-1`, `pages=None` & `documents_a_fournir=None` en Gratuit vs Pro, rejet `validate_avis` sur visite de site, et état vérifié en direct sur Supabase).
+
+---
+
+## 2026-12-09 11:20 — Audit et séparation des Communiqués (`Communiqué`) dans `annonces_avis`
+
+### Modifications demandées
+- Identifier et reclasser tous les communiqués présents par erreur dans `annonces_avis` sous la catégorie explicite `Communiqué`.
+- Exclure les lignes `Communiqué` des listes de marchés, statistiques et exports.
+- Normaliser les catégories bruitées dans `annonces_avis`.
+
+### Ce qui a été fait
+1. **Création de [`backend/doc_kind.py`](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/backend/doc_kind.py)** :
+   - Définition de `COMMUNIQUE_CATEGORY = "Communiqué"`, `SQL_NOT_COMMUNIQUE = "COALESCE(categorie_marche, '') <> 'Communiqué'"`, `is_communique(...)` et `canonical_category(...)`.
+2. **Nettoyage SQLite ([`marches_publics_burkina.db`](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/marches_publics_burkina.db)) et Supabase (`annonces_avis`)** :
+   - `38` lignes mises à jour localement et sur Supabase :
+     - `8` communiqués reclassés en `categorie_marche = 'Communiqué'`.
+     - `16` avis `Quotidien_N4544_avis_001..016` corrigés (`DP`/`AO` → `Demande de prix` / `Appel d'offres ouvert` et catégories normalisées).
+     - Catégories bruitées normalisées (`Fournitures et Services courants`, `Travaux`, `Prestations intellectuelles`).
+3. **Filtrage backend et export** :
+   - [`backend/routes_data.py`](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/backend/routes_data.py) : ajout de `COALESCE(categorie_marche, '') <> 'Communiqué'` sur `/api/stats`, `/api/markets` et `/api/markets/{market_ref}/similar-open`.
+   - [`export_db_to_front.py`](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/export_db_to_front.py) : ajout du filtre `WHERE COALESCE(categorie_marche, '') <> 'Communiqué'` dans `build_bootstrap_payload`.
+4. **Vérification** :
+   - `python -m py_compile backend/doc_kind.py backend/routes_data.py export_db_to_front.py` : OK.
+   - `TestClient` sur `/api/stats` : `200`, `9292` annonces (`Communiqué` exclu des catégories et du total).
+
+## 2026-12-09 11:45 — Correction de la synchronisation Supabase (`sync_bulletin_to_supabase.py`)
+- **Demande :** Corriger l'erreur DNS `could not translate host name "db.xuuxlgfarskzrttugrkh.supabase.co"` lors de la synchronisation du bulletin vers Supabase prod (étape `6/6`).
+- **Modifications effectuées :**
+  - [sync_bulletin_to_supabase.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/sync_bulletin_to_supabase.py) : ajout d'un repli automatique vers l'API PostgREST HTTPS (`_sync_via_rest` utilisant `SUPABASE_URL` et `SUPABASE_SECRET_KEY` en IPv4) lorsque `PG_DSN` est absent ou échoue (DNS IPv6).
+
+## 2026-12-09 11:58 — Branchement de `doc_kind.py` dans l'ingestion et l'enrichissement
+- **Demande :** Brancher `is_communique` et `canonical_category` dans `ingest_bulletin.py` et `enrich_avis_from_md.py` pour taguer automatiquement les futurs communiqués.
+- **Modifications effectuées :**
+  - [ingest_bulletin.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/ingest_bulletin.py) : détection automatique via `backend.doc_kind.is_communique` -> `COMMUNIQUE_CATEGORY` (`"Communiqué"`), sinon normalisation via `canonical_category`.
+  - [enrich_avis_from_md.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/enrich_avis_from_md.py) : vérification et mise à jour de `categorie_marche` via `is_communique` / `canonical_category`.
+- **Vérification :** `python -m py_compile ingest_bulletin.py enrich_avis_from_md.py` (exit 0).
+
+## 2026-12-09 12:30 — Mise en page 4 colonnes sur « L’essentiel pour soumissionner »
+- **Demande :** Afficher les 4 colonnes de la section « L’essentiel pour soumissionner » sur la même ligne.
+- **Modification effectuée :**
+  - [market.html](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/web/app/market.html) : `.mk-thematic-grid` passé à `repeat(4, minmax(0, 1fr))` sur desktop (avec repli `2` colonnes sous `1100px` et `1` colonne sous `780px`).
+
+## 2026-12-09 12:55 — Audit et correction cognitive des marchés récents (Quotidien N°4549)
+- **Demande :** Auditer les marchés les plus récents (`Quotidien N°4547–4549`) pour détecter les montants prévisionnels, dates de clôture et nombres de lots manquants (notamment ISTIC et CHR de Ziniaré), vérifier les fichiers `.md` sources et corriger.
+- **Constats :**
+  - Sur `Quotidien N°4549` (15 avis), tous avaient `date_limite_depot_iso = None`, `nombre_lots = None` et `date_parution_iso = None`.
+  - 3 avis avaient un budget prévisionnel bien présent dans leur `.md` mais manquant en base :
+    - `Quotidien_N4549_avis_002` (ISTIC) : `16 637 960` FCFA TTC, `1` lot, `2026-12-18`.
+    - `Quotidien_N4549_avis_011` (CHR Ziniaré entretien/nettoyage) : `61 000 000` FCFA TTC (`30M + 31M`), `2` lots, `2026-12-18`.
+    - `Quotidien_N4549_avis_012` (CHR Ziniaré brancardage/nursing) : `37 300 000` FCFA TTC (`14,3M + 23M`), `2` lots, `2026-12-18`.
+  - `Quotidien_N4548_avis_006` (SKBo DGCOOP/DGEP) : aucun budget mentionné dans le `.md` (demande de cotations Banque Mondiale), `date_limite_depot_iso = 2026-12-18`, `2` lots (conforme).
+- **Actions effectuées :**
+  - Mise à jour cognitive en base SQLite des 15 avis de `Quotidien N°4549` (`date_parution_iso = 2026-12-09`, `date_limite_depot_iso`, `nombre_lots`, et budgets pour `002`, `011`, `012`).
+  - Lancement de `python sync_bulletin_to_supabase.py --bulletin 4549` pour pousser les corrections vers Supabase prod.
+
+## 2026-12-09 13:45 — Masquage du numéro de Quotidien sur les communiqués (compte gratuit)
+- **Demande :** Empêcher les comptes gratuits de voir dans quel Quotidien un communiqué est affiché.
+- **Modifications :**
+  - `backend/routes_data.py` : ajout de `_mask_communique_for_free()` (masque `bulletin`, `bulletin_num`, `page`, `pages`, `bulletin_origine` et positionne `bulletin_locked: True`) dans `_BOOTSTRAP_FREE_CACHE` et dans `GET /api/communiques/{com_ref}` pour les utilisateurs sans `FEAT_TEXTE_SOURCE`.
+  - `web/app/communiques.html` : affichage de `Bulletin officiel (Offre Pro)` lorsque `m.bulletin_locked` est vrai ou `m.bulletin` est absent.
+- **Vérification :** `python -m py_compile backend/routes_data.py` -> `exit 0`.
+
+## 2026-12-09 16:25 — Audit qualité complet Nov–Déc 2026 (Résultats, Avis, Communiqués)
+- **Demande :** Auditer depuis le 1er novembre jusqu'au 9 décembre 2026 (`Quotidien N°4522` à `N°4549`) les Résultats, Avis et Communiqués : disponibilité des `.md`, cohérence titres/lots/attributaires/montants (extraction cognitive depuis les `.md`), liens avis↔résultats et anomalies.
+- **Corrections cognitives appliquées :**
+  - **Résultats (`resultats_marches` / `resultats_lots`) :**
+    - `Quotidien_N_4539_res_REGION_DU_SOUROU_018_01` : titre corrigé (`Acquisition de matériels et outillages médicaux techniques au profit du Centre médical urbain de Toma`), lot 1 complété (`BADRO SERVICES SARL`, `16 972 530` FCFA TTC, `3` plis, `30 jours`).
+    - `Quotidien_N_4549_res_BUREAU_NATIONAL_DES__002_01` : titre corrigé (`Recrutement d'un bureau d'étude ou consultant... SIS-BF`), lot 1 complété (AMI liste restreinte de 6 cabinets retenus sur 8).
+    - `Quotidien_N_4549_res_MINISTERE_DE_L_AGRIC_003_01` : titre corrigé (`Recrutement d'un bureau de suivi-contrôle des travaux de réhabilitation des barrages de Poédogo et Nambéguian au profit du PSE-BF`), méthode `SQC`, `GERTEC / Faso Ingénierie / AC3E / SERAT` (1er sur 11 plis).
+    - `Quotidien_N_4549_res_LOTERIE_NATIONALE_BU_004_01` : titre corrigé (`Acquisition de licence Kaspersky au profit de la LONAB`), lot unique complété (`GROUPEMENT NEURONES TECHNOLOGIES SARL BF & NEURONES TECHNOLOGIES SA CÔTE D’IVOIRE`, `18 004 611` FCFA TTC, budget `23 000 000`, `2` plis, `30 jours calendaires`).
+    - `Quotidien_N_4549_res_SOCIETE_NATIONALE_D__005_01` : titre corrigé (`Fourniture et mise en service d'équipements d'ateliers d'énergie au profit de la SONABEL`), montants/bornes ajoutés sur lots 1 (`TC SOLUTIONS`, `21 108 154`) & 2 (`MCE SARL`, `109 685 897`), et lots 3 & 4 basculés en `est_infructueux = 1` (étaient attribués à tort à `TC SOLUTIONS`).
+    - `Quotidien_N_4549_res_REGION_DU_CENTRE_EST_009_01` : titre corrigé (`Réalisation d'un périmètre maraîcher dans la commune de Zoaga`), lot 1 complété (`Hydraulic works and Public Works Company`, `11 316 500` HTVA, budget `14 300 000`, `1` pli, `30 jours`).
+    - Suppression de 3 faux résultats : `Quotidien_N_4522_res_MINISTERE_DE_L_ENSEI_002` (enregistrement vide), `Quotidien_N_4542_res_CENTRE_HOSPITALIER_U_016_03` (communiqué rectificatif CS2B mal classé), `Quotidien_N_4549_res_CENTRE_HOSPITALIER_R_010_01` (communiqué additif DAO 2026-0049 MS mal classé).
+  - **Avis (`annonces_avis`) :**
+    - `Quotidien_N4540_avis_007` : `date_limite_depot_iso = '2026-12-28'`, `date_limite_depot = '28/12/2026'`, `heure_limite_depot = '09h00'`.
+    - `Quotidien_N4541_avis_001` : `nombre_lots = 2`, `allotissement_type = 'Alloti'`.
+- **Synchronisation :** `sync_bulletin_to_supabase.py` lancé sur les bulletins `4539`, `4540`, `4541`, `4549`.
+
+## 2026-12-09 17:15 — Normalisation `numero_lot` dans `sync_bulletin_to_supabase.py`
+- **Demande :** Corriger l’erreur PostgreSQL `22P02` (`"Unique"` / `"Lot 1"` dans `numero_lot`) bloquant l’upsert REST de `resultats_lots` et relancer la sync pour `4539`, `4540`, `4541`.
+- **Modification :** Dans `_sync_via_rest` (`sync_bulletin_to_supabase.py`), normalisation automatique de `numero_lot` en entier pour `resultats_lots` et `detail_lots` (ex. `"Lot 2"` -> `2`, `"Unique"` -> `1`).
+- **Vérification :** `python -m py_compile sync_bulletin_to_supabase.py` -> `exit 0` ; re-synchronisation de `4539`, `4540`, `4541` lancée.
+
+## 2026-12-09 17:18 — Garde-fous préventifs dans `extract_and_load_resultats.py` & confirmation sync `4539`–`4541`
+- **Causes identifiées :**
+  1. SQLite accepte du texte (`"Unique"`, `"Lot 1"`) dans `resultats_lots.numero_lot` (typage dynamique), mais PostgreSQL/Supabase rejette ces valeurs avec `22P02` (`invalid input syntax for type integer`), bloquant en cascade `resultats_soumissionnaires` (`23503`).
+  2. Absence de garde-fou vidant `attributaire_nom` / `montant_attribue_*` lorsqu’un lot est marqué `infructueux: true`, et de nettoyage amont avant insertion.
+- **Patchs déployés :**
+  - `extract_and_load_resultats.py` : normalisation systématique de `numero_lot` en entier (extraction du chiffre ou `idx` par défaut) et mise à `None` de `attr_nom`, `attr_min`, `attr_max` dès que `lot.get("infructueux")` est vrai.
+  - `sync_bulletin_to_supabase.py` : normalisation équivalente en défense en profondeur avant l’upsert REST.
+- **Vérifications :**
+  - `python -m py_compile extract_and_load_resultats.py` -> `exit 0`.
+  - Sync Supabase REST terminée sans erreur (`exit 0`) : bulletin `4539` (`350` lignes dont `53/53` `resultats_lots`, `133/133` `resultats_soumissionnaires`), `4540` (`687` lignes dont `78/78` lots, `333/333` soumissionnaires), `4541` (`466` lignes dont `48/48` lots, `212/212` soumissionnaires).
+
+## 2026-12-09 17:42 — Correction cognitive complémentaire des titres suspects (Nov–Déc)
+- **Demande :** Corriger les cas manqués par le premier filtre strict (`"La prise de vue"` et titres commençant par une minuscule ou préfixe coupé), et vérifier `PRPRSS` (`Quotidien N°4548`).
+- **Corrections cognitives appliquées :**
+  - `Quotidien_N_4547_res_REGION_DU_NAZINON_007_01` (*"La prise de vue"*) : titre corrigé en `Acquisition d'autres matériels et outillages au profit de la mairie de Saponé`, lot unique complété (`SLAK INTERNATIONAL SARL`, `18 497 562` FCFA TTC, budget `19 138 380`, moyenne pondérée `18 882 053`, borne inf `16 049 745`, seuil `15 247 258`, `6` plis, `60 jours`).
+  - `Quotidien_N_4548_res_MINISTERE_DE_LA_SANT_002_01` (*PRPRSS*) : `objet` déjà propre (`Acquisition d’équipements pédagogiques au profit du PRPRSS`), nettoyage de `json_brut` (qui contenait encore `"pour l’acquisition..."`) et ajout des bornes manquantes sur le lot (`76 954 230` / `73 106 518` / `104 114 546`, `2` plis).
+  - `Quotidien_N_4546_res_AUTORITE_DE_REGULATI_008_02` : titre clarifié en `Rectificatif (note critère II soumissionnaire n°2) — Accord-cadre assistance juridique et judiciaire de l'ARCEP` (`est_rectificatif=1`).
+  - Normalisation de la casse / suppression d'article coupé sur 7 titres (`4541`, `4536`, `4527`, `4523`).
+- **Synchronisation :** `sync_bulletin_to_supabase.py` lancé sur `4546`, `4547`, `4548`, `4541`, `4536`, `4527`, `4523`.
+
+## 2026-12-09 17:48 — Ré-extraction cognitive complète Vague 1 (`Quotidien N°4546`–`N°4549`)
+- **Action :** Deux agents cognitifs parallèles ont lu l'intégralité des `.md` dans `resultats_decoupes_md/2026/termine/` pour `4549`, `4548`, `4547`, `4546` (sans script ni regex d'extraction) et corrigé/complété `marches_publics_burkina.db`.
+- **Résultats :**
+  - `Quotidien N°4549` : passé de `5` à `12` dossiers complets (`+7` dossiers / `13` lots ajoutés : AGP, LONAB 012f 3 lots, ACOMOD-B Ziniaré/CCVA, FEJ-PEFJ 4 lots, CHRU-FG), `SONABEL 037/2026` lié à `Quotidien_N4465_avis_004`.
+  - `Quotidien N°4548` : passé de `8` à `17` dossiers complets (`+9` dossiers / `19` lots ajoutés : Burkina Suudu Bawde, CPAMAP, MAERAH 034T & 035T, Sabcé, Bissiga, Nakambé AEPS, Toma, Mankarga), suppression des lots parasites mélangés sur `032T` et `Korsimoro`.
+  - `Quotidien N°4547` : `17` marchés / `18` lots nettoyés (`audit_statut = VALIDE_CERTIFIE_COGNITIF`), scission du dossier MGDP incinérateurs (`MEDIC BIO`), suppression du fragment `008_05`, correction d'attributaires erronés (`LIFA` -> `LEADER DE COMMERCE DU BURKINA`, `GENERAL MULTI-SERVICES` -> `GENERAL MICRO SYSTEM`, `DME-CI` nettoyé), correction `Loumbila` -> `Dapelogo`, et remplacement des 14 titres génériques.
+  - `Quotidien N°4546` : `22` marchés / `26` lots nettoyés, suppression du faux résultat `008_02`, nettoyage d'attributaires parasites (`PACTDIGITAL`, `ARCEP 008_03`), correction des numéros de lots de Boromo (`1,2,3` -> `5,6,7`), et remplacement des 12 titres génériques.
+- **Synchronisation Supabase REST :** `100 %` réussie (`4549` : `64` lignes, `4548` : `314` lignes, `4547` : `172` lignes, `4546` : `232` lignes).
+
+## 2026-12-09 17:50 — Refonte SEO classique & AI SEO (GEO) pour `https://veillebf.site`
+- **Demande :** Booster drastiquement le SEO classique (Google/Bing) et AI SEO (ChatGPT Search, Perplexity, Claude, Gemini) afin que « Veille BF » et « marchés publics au Burkina » ressortent parmi les meilleurs résultats.
+- **Modifications effectuées :**
+  - `backend/main.py` : verrouillage de `_public_base()` sur `https://veillebf.site` (suppression fuite `veille-bf.vercel.app` dans `sitemap.xml`/`robots.txt`), ajout des 3 nouvelles pages vitrines publiques dans `PUBLIC_ROUTES` (`quotidien-dgcmef`, `estimation-prix-marches`, `glossaire-marches-publics`), enrichissement `robots.txt` (`Googlebot`, `Bingbot`, `GPTBot`, `OAI-SearchBot`, `ChatGPT-User`, `PerplexityBot`, `ClaudeBot`, `anthropic-ai`, `Google-Extended`, `Applebot-Extended`), ajout route IndexNow `GET /8f4e2b9c7a1d6035e8b4c2a9f1d7306e.txt`.
+  - `backend/security_mw.py` : `X-Robots-Tag: noindex, nofollow` automatique sur tout host `*.vercel.app` et sur les pages privées/auth/admin.
+  - `web/app/assets/og-veillebf.png` & `web/app/8f4e2b9c7a1d6035e8b4c2a9f1d7306e.txt` : création image OG/Twitter PNG `1200x630` (remplaçant SVG) et fichier IndexNow.
+  - `web/app/robots.txt`, `web/app/sitemap.xml`, `web/app/llms.txt`, `web/app/llms-full.txt`, `web/app/manifest.webmanifest` : alignés sur `https://veillebf.site` et `backend/plans.py`.
+  - `web/app/accueil.html`, `web/app/pricing.html`, `web/app/assets/shell.js`, `login.html`, `register.html`, `forgot-password.html` : optimisation `<title>`, `<meta>`, `hreflang="fr-BF"`, `og:image` PNG, JSON-LD `@graph` (`Organization`, `WebSite` avec `SearchAction`, `SoftwareApplication`, `Dataset`, `FAQPage`, `BreadcrumbList`), rendu statique SEO sur `/tarifs`.
+  - Création de 3 pages vitrines publiques SEO/GEO : `web/app/quotidien-dgcmef.html`, `web/app/estimation-prix-marches.html`, `web/app/glossaire-marches-publics.html`.
+  - `scripts/submit_indexnow.py` : script CLI IndexNow (`--dry-run` validé).
+- **Vérifications :** `py_compile`, `node --check`, `submit_indexnow.py --dry-run`, validation JSON-LD/XML, et suite `FastAPI TestClient(app)` passés (`200 OK` sur les pages publiques & fichiers IA, `noindex` sur `vercel.app`/auth/privé, `302` sur routes protégées).
+
+## 2026-12-09 18:05 — Ré-extraction cognitive complète Vague 2 (`Quotidien N°4538`–`N°4543`) & purge orphelins
+- **Action :** Deux agents cognitifs parallèles ont audité et corrigé intégralement `4538`, `4539`, `4540`, `4541`, `4542` et `4543` à partir des `.md` dans `resultats_decoupes_md/2026/termine/` (zéro regex / zéro script d'extraction automatique).
+- **Résultats clés :**
+  - `Quotidien N°4543` : `17` dossiers / `33` lots certifiés (`17` doublons `rep_*` et `5` lots obsolètes supprimés, SONABEL `018/2026` lot 3 corrigé `GATS` -> `GARAGE TIEMTORE SALIFOU`, montants/budgets/BI/ST complétés).
+  - `Quotidien N°4542` : `18` dossiers / `39` lots certifiés (`5` doublons supprimés, CBF corrigé `SOREA` -> `YISOREGA MULTI-SERVICES`, MAERAH 4 lots et seuils 5 % qui écrasaient `budget_lot_min_fcfa` corrigés).
+  - `Quotidien N°4541` : `20` dossiers / `44` lots certifiés (`2` doublons supprimés, `LKMS` corrigé sur Faso Boolé lots 6 & 9, CBF corrigé vers `YISOREGA MULTI-SERVICES`, ARCEP évaluations techniques complétées).
+  - `Quotidien N°4540` : `29` dossiers / `43` lots certifiés (`22` doublons/fiches parasites supprimés, `B.C.S SARL`, `ENTREPRISE NIINAANGO SARL`, Bankui `018/019` corrigés, seuils écrasant `budget_lot_min_fcfa` corrigés).
+  - `Quotidien N°4539` : `23` dossiers / `55` lots certifiés (`MEMC N°2025-004` ajouté, montants aberrants 74–131 Md -> 1,2–2,6 Md et attributaires lots 6 & 8 corrigés sur `MEMC N°2025-005`, contaminations `LKMS`/`B.C.S SARL`/`AMGT` nettoyées).
+  - `Quotidien N°4538` : `18` dossiers / `56` lots certifiés (`10` lots parasites supprimés, Justice lots 1 & 3 / AGAC / PIGO Plus complétés).
+  - Purge de `36` lignes orphelines dans `resultats_soumissionnaires`.
+- **Synchronisation Supabase :** `4539` déjà synchronisé (`352` lignes) ; sync lancée sur `4538`, `4540`, `4541`, `4542`, `4543`.
+
+## 2026-12-09 18:15 — Ré-extraction cognitive complète `Quotidien N°4534`–`N°4537`
+- **Action :** Audit et correction cognitive intégrale depuis les `.md` (`resultats_decoupes_md/2026/termine/`) pour `4537`, `4536`, `4535`, `4534` (`audit_statut = VALIDE_CERTIFIE_COGNITIF`).
+- **Résultats :**
+  - `Quotidien N°4537` (`20` marchés, `46` lots, `137` soumissionnaires) : `8` doublons fusionnés/supprimés, `2` dossiers manquants Koudougou ajoutés (`016_01`, `018_01`), Koudougou `DP 2026-17` complété (`15` -> `20` lots, `G P I SARL`, `GLOBAL EXPERTISE`), contamination `BELAID GROUP` retirée de CAMVET.
+  - `Quotidien N°4536` (`4` marchés, `4` lots, `17` soumissionnaires) : `2` doublons fusionnés/supprimés, autorité REPAIR et titres corrigés.
+  - `Quotidien N°4535` (`17` marchés, `24` lots, `132` soumissionnaires) : FONAENF (`WIFAMA CAFE RESTAU` + `005_02` ajouté), SOFA (`Groupe Pawandé Services`), SONABHY (`PLATINUM SERVICES SA`) et `ROGREF` corrigés.
+  - `Quotidien N°4534` (`23` marchés, `31` lots, `212` soumissionnaires) : `3` faux infructueux corrigés sur CHR Dori (`MEDICA FASO` `94,87M`, `ECWM` `72M` & `40M`), contaminations croisées corrigées (`ESPF` à Pouni, `E-D-F` à Bani, `ECWM` & `E.C.A.P.E` au Sahel, `MARION MADINA DISTRIBUTION SARL` au CHUR-OHG).
+- **Synchronisation Supabase REST :** lancée sur `4534`, `4535`, `4536`, `4537`.
+
+## 2026-12-09 18:18 — Ré-extraction cognitive complète `Quotidien N°4531`–`N°4533`
+- **Action :** Lecture cognitive intégrale des `.md` pour `4533` (`39` `.md`), `4532` (`77` `.md`) et `4531` (`29` `.md`) dans `marches_publics_burkina.db` (`audit_statut = VALIDE_CERTIFIE_COGNITIF` à `100 %`).
+- **Résultats :**
+  - `Quotidien N°4533` : `20` marchés (`14` liés à `annonces_avis`), `34` lots (`20` attribués avec montants, `1` infructueux, `13` éval. tech/AMI), déploiement multi-lots FOCUS SAHEL (`12` lots), ONEA (`8` lots) et scission CARFO.
+  - `Quotidien N°4532` : `31` marchés (`24` liés à `annonces_avis`), `59` lots (`38` attribués avec montants, `7` infructueux MEF `2026-057`, `14` AMI/BDD), renommage autorité `MESFPT`, scissions Oubri/Yaadga, suppression communiqué ENEF & doublon Mogodin.
+  - `Quotidien N°4531` : `19` marchés (`15` liés à `annonces_avis`), `28` lots (`17` attribués, `5` infructueux, `6` AMI/tech), renommage `MEBAPLN`, suppression « AU LIEU DE » Rouko / fragment vide / rectificatif, ajout dossiers manquants MJ & Ouagadougou.
+- **Synchronisation Supabase REST :** lancée sur `4531`, `4532`, `4533`.
+
+## 2026-12-09 18:22 — Ré-extraction cognitive complète `Quotidien N°4524`–`N°4529` (clôture audit Nov–Déc)
+- **Action :** Lecture cognitive intégrale des `315` fichiers `.md` (`79`, `61`, `67`, `58`, `50`) dans `resultats_decoupes_md/2026/termine/` pour `4529`, `4528`, `4526`, `4525` et `4524` (`audit_statut = VALIDE_CERTIFIE_COGNITIF` à `100 %`).
+- **Résultats vérifiés :** `153` marchés (`134/153` liés à `annonces_avis`), `257` lots (`226` attribués avec montant complet, `11` infructueux, `20` AMI / évaluations techniques / concours / BDD sans montant financier), `0` titre générique, `0` `numero_lot` non-entier, `0` orphelin :
+  - `Quotidien N°4529` : `30` marchés, `60` lots (`55` attribués, `4` infructueux, `1` AMI).
+  - `Quotidien N°4528` : `31` marchés, `45` lots (`31` attribués, `2` infructueux, `12` AMI / éval. tech.).
+  - `Quotidien N°4526` : `41` marchés, `65` lots (`62` attribués, `1` infructueux, `2` AMI).
+  - `Quotidien N°4525` : `25` marchés, `44` lots (`39` attribués, `1` infructueux, `4` AMI / concours).
+  - `Quotidien N°4524` : `26` marchés, `43` lots (`39` attribués, `3` infructueux, `1` AMI BDD).
+- **Synchronisation Supabase REST :** lancée sur `4524`, `4525`, `4526`, `4528`, `4529`.
+
+## 2026-12-09 19:28 — Formatage en 3 messages espacés de `messages_50_entreprises.md`
+- **Demande :** Inspecter la conversation WhatsApp Web avec `+226 76 79 28 13` et reformater tous les messages de prospection au même format espacé pour validation avant envoi automatique.
+- **Constats sur `+226 76 79 28 13` :** l'accroche réelle envoyée est découpée en 3 messages distincts (`Bonjour Mr ...`, `Je m'appelle Ayedji Jaciel, promoteur de VeilleBF.`, puis le bloc de 3 phrases séparées par des sauts de ligne simples). Le contact a répondu positivement et reçu le lien `https://veillebf.site/`.
+- **Modification :** `messages_50_entreprises.md` réécrit pour les 37 contacts vérifiés avec le découpage exact en 3 messages (`Message 1`, `Message 2`, `Message 3`), liens individuels `[M1]`, `[M2]`, `[M3]`, et marquage du n°6 (`+226 76 79 28 13`) comme déjà contacté/en cours. Aucun message envoyé.
+
+## 2026-12-09 19:40 — Retouche `messages_50_entreprises.md` (exclusion des 8 déjà contactés & suppression répétitions)
+- **Demande :** Ignorer les contacts déjà démarchés sur WhatsApp Web et supprimer le nom d'entreprise dans le corps du message lorsqu'il répète le nom de la personne.
+- **Constats sur WhatsApp Web (lecture seule) :** `8/37` contacts ont déjà reçu l'accroche (`70 84 44 26`, `78 80 17 24`, `78 82 33 83`, `78 22 76 43`, `61 30 00 17`, `76 79 28 13`, `70 30 84 83`, `71 58 25 26`).
+- **Modifications :** `messages_50_entreprises.md` mis à jour avec **29 contacts prêts à envoyer** (exclusion des 8 déjà contactés déplacés en section « Ignorés ») et omission automatique du nom d'entreprise dans `Message 3` lorsqu'il répète le nom du dirigeant (`#12` Tapsoba, `#13` Ouattara, `#14` Kaboré, `#15` Wendé Ouédraogo, `#21` Ouédraogo Korotimi, `#22` Traoré Mohamed, `#24` Garage Ouédraogo Sibiri, `#25` Yaméogo Ferdinand, `#29` Tiendrébéogo Odile, `#33` Simporé Aboubacar, `#35` E.L.D.G.F).
+
+## 2026-12-09 19:56 — Envoi WhatsApp Web interrompu par déconnexion (Contacts #9 & #10 envoyés)
+- **Statut :** Envoi arrêté immédiatement après déconnexion de la session WhatsApp Web (écran QR code affiché pendant la pause après le 2e contact).
+- **Envoyés confirmés :** `#9 721 Neder` (`+226 67 25 61 18`, 19:49–19:50) et `#10 E.A.K.F` (`+226 64 13 11 11`, 19:52–19:53).
+- **Mise à jour :** `#9` et `#10` déplacés dans la section des contacts déjà envoyés de `messages_50_entreprises.md` (`27` contacts restants `#11` à `#37`).
+
+## 2026-12-09 20:06 — Bloc 1 WhatsApp Web terminé (`#11`, `#12`, `#13` envoyés — 5/5 du Bloc 1)
+- **Envoyés confirmés (via Nouvelle discussion, 1 min d'écart) :**
+  - `#11 Motus Building and Trade Services` (`+226 70 73 96 81`, 19:58–19:59)
+  - `#12 Tapsoba Jean-Baptiste` (`+226 71 27 00 66`, 20:01–20:02)
+  - `#13 Ouattara Juliette` (`+226 68 63 28 28`, 20:04–20:05)
+- **Mise à jour :** `#11` à `#13` archivés dans `messages_50_entreprises.md` (`24` contacts restants `#14` à `#37`). Pause de 5 minutes programmée avant le Bloc 2 (`#14` à `#18`).
+
+## 2026-12-09 20:28 — Bloc 2 WhatsApp Web terminé (`#14` à `#18` envoyés — 5/5)
+- **Envoyés confirmés (via Nouvelle discussion, 1 min d'écart) :**
+  - `#14 Kaboré Adama` (`+226 70 23 71 84`, 20:12–20:13)
+  - `#15 Wendé Ouédraogo` (`+226 70 24 84 52`, 20:15–20:16)
+  - `#16 AGIA` (`+226 75 15 18 91`, 20:18–20:19)
+  - `#17 Ouédraogo WKNT` (`+226 75 02 19 80`, 20:21–20:23)
+  - `#18 MEEBO` (`+226 57 98 48 76`, 20:25–20:26)
+- **Mise à jour :** `#14` à `#18` archivés dans `messages_50_entreprises.md` (`19` contacts restants `#19` à `#37`). Pause de 5 minutes programmée avant le Bloc 3 (`#19` à `#23`).
+
+## 2026-12-09 21:00 — Audit complet #20–#37 face aux MD sources & relance Bloc 3 (#20–#24)
+- **Vérification :** Contrôle croisé des 18 contacts restants (`#20`–`#37`) directement dans `resultats_decoupes_md/` et `marches_publics_burkina.db`.
+- **Corrections dans `messages_50_entreprises.md` :**
+  - `#19` (`+226 76 11 06 79`, EKIS / Ismaela Kaboré) archivé dans les contacts déjà contactés (`18` contacts restants `#20` à `#37`).
+  - `#21` (`+226 70 27 20 95`) corrigé : `Korotimi Ouédraogo` -> `Korotoumou Ouédraogo` (E.K.O).
+  - `#28` (`+226 71 64 47 78`) corrigé : `Africaine de Travaux` -> `Mécanique et Équipement Ouédraogo`.
+- **Reprise WhatsApp Web :** lancement du Bloc 3 (`#20` à `#24`, espacement 1 minute par contact via Nouvelle discussion).
+
+## 2026-12-09 21:10 — Bloc 3 WhatsApp Web terminé (`#20`–`#24`)
+- **Bilan exact :**
+  - `#20 Intelect Burkina` (`+226 70 45 91 23`) : déjà envoyé à 20:37–20:39 (détecté et ignoré sans doublon).
+  - `#21 Entreprise Ouédraogo Korotoumou (E.K.O)` (`+226 70 27 20 95`) : envoyé à 21:00–21:01.
+  - `#22 Traoré Mohamed` (`+226 71 03 61 52`) : envoyé à 21:03.
+  - `#23 Entreprise Tatrima` (`+226 60 37 37 13`) : envoyé à 21:05–21:06.
+  - `#24 Garage Ouédraogo Sibiri et Frères` (`+226 78 63 57 23`) : envoyé à 21:07–21:08.
+- **Mise à jour :** `#20` à `#24` archivés dans `messages_50_entreprises.md` (`13` contacts restants `#25` à `#37`). Pause anti-ban de 5 minutes lancée avant Bloc 4 (`#25` à `#29`).
+
+## 2026-12-09 21:28 — Bloc 4 WhatsApp Web terminé (`#25`–`#29`)
+- **Bilan exact :**
+  - `#25 Yaméogo Ferdinand` (`+226 63 75 14 80`) : déjà envoyé à 21:14–21:15 (détecté et ignoré sans doublon).
+  - `#26 Marketing Center SARL` (`+226 70 25 02 70`) : envoyé à 21:19–21:20.
+  - `#27 Bureautique 226 Tech` (`+226 67 67 67 36`) : envoyé à 21:21–21:22.
+  - `#28 Mécanique et Équipement Ouédraogo` (`+226 71 64 47 78`) : envoyé à 21:23–21:24.
+  - `#29 Tiendrébéogo Odile` (`+226 66 48 46 13`) : envoyé à 21:26.
+- **Mise à jour :** `#25` à `#29` archivés dans `messages_50_entreprises.md` (`8` contacts restants `#30` à `#37`). Pause anti-ban de 5 minutes lancée avant Bloc 5 (`#30` à `#34`).
+
+## 2026-12-09 21:37 UTC — Création des règles séparées pour la prospection WhatsApp
+- **Demande :** Créer des règles séparées pour qu'un autre agent puisse continuer l'envoi des messages WhatsApp, ainsi qu'un prompt prêt à l'emploi.
+- **Actions effectuées :**
+  - Création du fichier `.agent/rules/whatsapp_prospection.md` regroupant les règles anti-ban (recherche interne WhatsApp Web, 3 messages espacés, 1 min entre contacts, 5 min tous les 5 contacts), la vérification stricte des contacts/doublons et le suivi des fichiers (`messages_50_entreprises.md` puis `messages_100_entreprises_lot2.md`).
+
+## 2026-12-10 09:59 — Vérification pré-envoi & test technique WhatsApp Web (aucune prospection envoyée)
+
+- **Test technique** : message de test envoyé à **+226 02 15 00 34** (votre propre numéro, via conversation « Envoyez-vous un message » ouverte par la recherche interne) à `09:59`, statut **Lu**. La chaîne fonctionne : session reconnectée, recherche interne opérationnelle, envoi et accusé OK.
+- **Test du message réel du `.md`** (à la demande de l'utilisateur, le numéro étant présenté comme sa propre entreprise) : les 3 messages de `messages_50_entreprises.md` (`#31`) ont été envoyés à `+226 66 96 99 93` entre 10:07 et 10:09. **Anomalies constatées** :
+  - Le `Message 2` (« Je m'appelle Ayedji Jaciel, promoteur de VeilleBF. ») n'a **pas** été envoyé au premier passage (perte silencieuse pendant la séquence automatisée) et a dû être renvoyé à 10:09 : l'ordre de lecture final est donc `M1 → M3 → M2`.
+  - Le message de test de 10:05 n'apparaît plus sous sa forme initiale : l'historique affiche une bulle « Bonjour » marquée « Modifié à 10:05 ». Origine non déterminée (action externe depuis le téléphone possible) ; **aucune suppression** détectée côté application.
+  - Conclusion technique : la séquence automatisée `fill` + `Entrée` n'est **pas fiable** (un message sur trois perdu). À proscrire pour un envoi en série.
+
+## 2026-12-10 10:18 — Envoi de `#32` (SMO Emerald) avec vérification par message
+
+### Contexte
+- L'utilisateur précise que les entreprises du fichier sont **des interlocuteurs qu'il a déjà appelés et qui lui ont demandé un message WhatsApp** (opt-in par téléphone) — ce n'est pas du démarchage à froid.
+- Vérification d'identité préalable dans `entreprises_secteurs.csv` (L101) : `SMO EMERALD COMMERCE ET TRADING SORE MOHAMADI`, `MOHAMADI, SORE`, `70042335`, WhatsApp `oui` → cohérent avec `messages_50_entreprises.md`.
+- Anomalie mineure signalée : le numéro `70042335` est associé à `MFD SARL` en parallèle dans `exports/contacts_whatsapp.csv` (même ligne de données, source dupliquée) — à reconsidérer si le numéro est réellement réattribué.
+
+### Envoi (`+226 70 04 23 35`, via « Nouvelle discussion »)
+- Numéro introuvable en discussion préalable (section « Ne sont pas dans vos contacts ») → pas de doublon.
+- En-tête vérifié (`+226 70 04 23 35`) avant saisie.
+- **3/3 messages envoyés à 10:18, dans l'ordre, chacun validé individuellement** (comptage des bulles + correspondance du texte avant de passer au suivant), tous **« Distribué »** :
+  1. `Bonjour Mr Mohamadi Soré.`
+  2. `Je m'appelle Ayedji Jaciel, promoteur de VeilleBF.`
+  3. `Nous avons identifié votre entreprise SMO Emerald Commerce et Trading…`
+- **Méthode retenue** : après chaque saisie, contrôle que l'éditeur contient exactement le texte, puis vérification que le nombre de bulles a augmenté de 1 et que le dernier message correspond au marqueur. Cela a corrigé la perte silencieuse observée sur `#31`.
+
+### Mise à jour de `messages_50_entreprises.md`
+- `#31` et `#32` marqués ✅ ENVOYÉ, archivés dans la section des contacts déjà démarchés (avec horaires et réserves), titre et statut passés à **`5` contacts restants (`#33` à `#37`)**, total **`32` contacts démarchés**.
+
+## 2026-12-10 10:38 — Bloc final `messages_50_entreprises.md` terminé (`#33` à `#37`)
+
+### Contexte
+- Poursuite sur les 5 contacts restants du fichier, après précision de l'utilisateur que les entreprises listées **l'ont déjà appelé et lui ont demandé de recevoir un message WhatsApp** (opt-in par téléphone).
+
+### Vérifications d'identité avant envoi (source `entreprises_secteurs.csv`)
+| # | Entreprise (source) | Personne (source) | Numéro | `.md` cohérent |
+|---|---|---|---|---|
+| 33 | SIMPORE Aboubacar | Aboubacar SIMPORE | `55053343` | ✅ |
+| 34 | SOLEN MULTI SERVICES (repr. OUEDRAOGO SOLEN) | SOLEN OUEDRAOGO | `70027195 / 54128685` | ✅ (salutation générique « Madame, Monsieur ») |
+| 35 | Entreprise LANKOANDE Diakiro Gérard et Frères (E.L.D.G.F) | Diakiro LANKOANDE | `76591487` | ✅ |
+| 36 | ECLA IR MEDIAS SAWADOGO Daouda | Daouda SAWADOGO | `70041248` | ✅ |
+| 37 | ENTR EPRISE SAÏD MONDE SERVICE ZONGO Seidou | Seidou ZONGO | `69581183` | ✅ |
+
+### Envois (via « Nouvelle discussion », espacement ≥ 1 min entre contacts)
+| # | Heure | Messages | Statut |
+|---|---|---|---|
+| 33 | 10:30 | 3/3 | Distribué |
+| 34 | 10:32 | 3/3 | Distribué |
+| 35 | 10:34 | 3/3 | Distribué (discussion à messages éphémères) |
+| 36 | 10:36 | 3/3 | Distribué |
+| 37 | 10:38 | 3/3 | **Envoyé** (appareil du destinataire non connecté au moment du contrôle) |
+
+- **Méthode** : pour chaque contact → ouverture par recherche du numéro brut, vérification de l'absence de discussion préalable (aucun doublon), vérification de l'en-tête **et** du libellé de l'éditeur, puis envoi des 3 messages **l'un après l'autre avec contrôle individuel** (texte exact dans l'éditeur → Entrée → nombre de bulles +1 → texte correspondant). **15/15 messages envoyés sans perte ni inversion, 0 réessai.**
+- **Pause anti-ban** : ~1 min entre chaque contact ; une pause de **5 min** est à prendre avant de démarrer `messages_100_entreprises_lot2.md` (fin de bloc de 5).
+
+### Mise à jour de `messages_50_entreprises.md`
+- **Fichier terminé** : titre → « Terminé (37/37, 0 contact restant) », `#33`–`#37` marqués ✅ ENVOYÉ avec horaires, section des contacts déjà démarchés portée à **`37`**, total **`37` contacts démarchés**.
+
+## 2026-12-10 11:02 — Début de `messages_100_entreprises_lot2.md` (bloc 1 : `#1` à `#5`)
+
+### Pause et vérification d'identité
+- Pause anti-ban de **5 min** respectée après le bloc `#33`–`#37` (reprise à `10:51`).
+- **Les numéros du lot 2 sont absents de `entreprises_secteurs.csv`** : la source vérifiable est `web/app/assets/data_resultats.js` (niveau entreprise). Vérification du bloc 1 :
+  | # | Entreprise | Numéro | Source | Verdict |
+  |---|---|---|---|---|
+  | 1 | KGM MULTI SERVICES | `70227573` | tel `70227573 / 78977744` | ✅ |
+  | 2 | TIB | `61141414` | TIB → `72287163` ; `61141414` → **FZSERVICES SARL** | ⚠️ mismatch |
+  | 3 | ESPOIR SERVICES | `72596464` | tel `64858586 / 72596464` | ✅ (mais absent de WhatsApp) |
+  | 4 | LEADER COMMERCE RAPIDE | `79676024` | tel `79676024` | ✅ (mais absent de WhatsApp) |
+  | 5 | FAMILY | `70239674` | tel `70239674` | ✅ |
+- Les **noms de contacts** du lot 2 (Blandine Sawadogo, Hyacinthe Konsimbo, etc.) n'ont **aucune source indépendante** dans le dépôt : ils n'existent que dans `messages_100_entreprises_lot2.md`. Non vérifiables — à considérer comme non confirmés.
+
+### Recherche WhatsApp préalable (méthode : 8 chiffres bruts dans « Nouvelle discussion », contrôles positifs `70227573` et `70042335`)
+| # | Numéro | Résultat |
+|---|---|---|
+| 1 | `70227573` | trouvé, aucune discussion préalable |
+| 3 | `72596464` | **« Aucun résultat trouvé »** → pas sur WhatsApp |
+| 4 | `79676024` | **« Aucun résultat trouvé »** → pas sur WhatsApp |
+| 5 | `70239674` | trouvé, aucune discussion préalable |
+| 2 | `61141414` | trouvé, mais non envoyé (mismatch d'identité) |
+
+### Incident : triple envoi du `Message 3` sur `#1`
+- `M3` (KGM) a été envoyé **3 fois** à `10:52`. **Cause** : le compteur de bulles `document.querySelectorAll('#main [data-testid="msg-container"]').length` inclut les **messages système** (bandeau éphémère, suppressions) ; le compteur est passé de `2` à `5` après le 1er envoi, ce qui a fait échouer le test `+1` et déclencher 2 réessais.
+- **Correctif appliqué** : compter uniquement les conteneurs possédant un descendant `.selectable-text` (les messages système n'en ont pas). Re-testé avec succès sur `#5` (1 essai par message).
+- **Nettoyage** : les 2 doublons ont été sélectionnés via le menu de sélection de la conversation et supprimés avec **« Supprimer pour tout le monde »** — le destinataire ne verra qu'une seule copie. La conversation affiche désormais `M1 → M2 → M3`.
+- **Note technique** : l'affichage `innerText` de WhatsApp Web **supprime aléatoirement des caractères** (« Nous » → « Nou », « discussion » → « di cu ion »). Ce n'est pas une corruption du message : le texte réel lu via `.textContent` est intact. Ne jamais juger le contenu d'un message sur `innerText`.
+
+### Envois du bloc
+| # | Heure | Messages | Statut |
+|---|---|---|---|
+| 1 | 10:52 | 3/3 (+2 doublons supprimés) | Envoyé (messages éphémères 90 j) |
+| 5 | 11:01–11:02 | 3/3, 1 essai chacun | Envoyé / délivré |
+
+- **`#34 Solen Multi Services` a répondu à `10:53` : « D'accord je suis intéressée »** — premier retour positif de la campagne. À traiter en priorité (relance commerciale manuelle).
+- **Reste du lot 2 : `95` contacts** (`#6` à `#100`), à traiter avec la méthode corrigée (compteur `.selectable-text`, vérification d'identité dans `data_resultats.js`, recherche préalable avec contrôles positifs).
+
+## 2026-12-10 11:15 — Bloc 2 du lot 2 (`#6` à `#10`)
+
+### Vérification d'identité (`data_resultats.js`)
+| # | Entreprise | Numéro | Source | Verdict |
+|---|---|---|---|---|
+| 6 | ECOBAS | `78809109` | tel `70369765 / 78809109` | ✅ |
+| 7 | ETS SANA TIDIANE ET FILS | `78357193` | tel `78357193` | ✅ (mais absent de WhatsApp) |
+| 8 | S-SMART TECH | `70012149` | tel `70012149` | ✅ |
+| 9 | COREAL SARL | `76762425` | **inconnu** ; COREAL → `71161511` | ⚠️ mismatch |
+| 10 | SERVICE GENERAL ET TRAVAUX PUBLICS (SGBTP) | `79008278` | tel `79008278` | ✅ |
+
+### Recherche WhatsApp préalable (contrôle positif `70239674`)
+| # | Numéro | Résultat |
+|---|---|---|
+| 6 | `78809109` | trouvé, aucune discussion préalable |
+| 7 | `78357193` | **« Aucun résultat »** — testé en `78357193`, `+22678357193`, `78357193` (3×) |
+| 8 | `70012149` | trouvé, aucune discussion préalable |
+| 9 | `76762425` | non testé (bloqué en amont sur l'identité) |
+| 10 | `79008278` | trouvé, aucune discussion préalable |
+
+### Envois (pause de 5 min respectée, reprise à 11:09 ; ≥ 1 min entre contacts)
+| # | Heure | Messages | Statut |
+|---|---|---|---|
+| 6 | 11:11 | 3/3 — 1 essai par message | Envoyé |
+| 8 | 11:13 | 3/3 — 1 essai par message | **Distribué** |
+| 10 | 11:15 | 3/3 — 1 essai par message | **Distribué** (lu par le destinataire) |
+
+- **Aucun doublon, aucune perte** : le compteur corrigé (`.selectable-text`) a fonctionné à chaque fois — 9 messages envoyés en 9 essais.
+- **Bilan cumulé du lot 2 après `#10`** : `5` envoyés / `3` introuvables / `2` bloqués identité / `90` restants.
+- **Taux de délivrabilité réel** : sur les 10 contacts examinés, **5 seulement** sont joignables — à extrapoler avant de lancer les 90 suivants (≈ 45 envois attendus).
+
+## 2026-12-10 11:38–11:39 — INCIDENT : `#14` reçoit le Message 3 trois fois + destinataire non conforme
+
+### Ce qui s'est passé
+- Envoi de `#14 Leader et Service` (`+226 67 35 44 44`) : `M1` et `M2` envoyés à `11:38` (corrects), puis **`M3` envoyé 3 fois** (`11:38`, `11:39`, `11:39`), tous **lus** par le destinataire.
+- **Cause** : le correctif précédent ne comptait que les bulles avec `.selectable-text`, mais **toutes** les bulles en ont — y compris les messages **entrants**. Ce contact a un **répondeur automatique** qui a répondu pendant ma vérification : le compteur est passé de `3` à `7` au lieu de `4`, le test `+1` a échoué, et les 2 réessais ont renvoyé `M3`.
+- **Correctif à appliquer** : ne compter que les messages **sortants**, identifiables par la présence de `Vous :` dans les `aria-label` du conteneur (les entrants portent le numéro du correspondant : `+226 … :`).
+
+### Deuxième problème : le numéro n'appartient pas à « Leader et Service »
+- Les deux réponses **entrantes** sont des **auto-réponses** :
+  1. `Bonjour VeilleBF, merci pour votre message ! Vous êtes bien chez Le Bazar de Kami, nous sommes là pour vous. Comment pouvons-nous vous aider aujourd'hui ?`
+  2. `Enchanté M. Ayedji Jaciel, et merci de vous présenter. C'est un plaisir de vous accueillir chez Le Bazar de Kami. Dites-nous, comment pouvons-nous vous aider aujourd'hui ?`
+- Le message « Nous avons identifié votre entreprise **Leader et Service** » a donc été lu par un robot appartenant à **Le Bazar de Kami**.
+- La source data confirmait pourtant `67 35 44 44` dans l'adresse de `LEADER ET SERVICE` et sur la fiche personne `SANFO Samiratou`. Soit le numéro a changé de main, soit il est partagé. **Les champs `adresse` de `data_resultats.js` sont donc moins fiables que le champ `tel`.**
+
+### Nettoyage impossible
+- WhatsApp ne propose ici que **« Supprimer pour moi »** (les messages sont déjà **lus**) — l'option « Supprimer pour tout le monde », disponible sur `#1` (messages non lus), n'apparaît pas. Les 3 copies restent chez le destinataire ; seul le fil local peut être nettoyé. **Aucune suppression effectuée** (l'utilisateur doit trancher).
+
+### État du bloc `#11` → `#15`
+| # | Entreprise | Numéro | Résultat |
+|---|---|---|---|
+| 11 | Gafourey Trading International | `66341366` | ✅ 11:37 — 3/3, « Distribué », 1 essai |
+| 12 | Madouba Service | `71327487` | ❌ absent de WhatsApp (2 formats) |
+| 13 | Polen Service SARL | `70466045` | ✅ 11:39 — 3/3, « Distribué », 1 essai |
+| 14 | Leader et Service | `67354444` | ⚠️ **incident** (M3 ×3 + Le Bazar de Kami) |
+| 15 | Capelec SARL | `57732020` | ❌ absent de WhatsApp (2 formats) |
+
+## 2026-12-10 12:05–12:40 — Audit anti-doublon + bloc `#16` à `#27`
+
+### Audit des 8 conversations ouvertes dans la journée
+- **Méthode** : détection du sens par la classe d'ancêtre `x1cy8zhl` (présente sur les messages **entrants** uniquement), validée sur ~30 messages en comparaison avec les `aria-label` (`+226 … :` = entrant, `Vous :` = sortant). La détection précédente par `Vous :` était non fiable (le `M2` n'affiche pas toujours ce label) et les comptages bizarres observés (« M2 manquant », « 6 sortants ») étaient des **artefacts**, pas des doublons.
+- **Résultat : aucun doublon nulle part**, sauf l'incident connu `#14` (M3 ×3, déjà documenté).
+  | # | État constaté |
+  |---|---|
+  | 1, 5, 6, 8, 13 | 3/3 sortants, 0 doublon |
+  | 10 SGBTP | 3/3 + **conversation humaine en cours** (le destinataire pose des questions, des réponses manuelles ont été envoyées hors script) |
+  | 11 Gafourey | 3/3 + question du destinataire (« Ce logiciels consiste a quoi ? ») et 2 réponses manuelles |
+  | 14 | M1, M2, 2 auto-réponses entrantes, **M3 ×3** (les 3 « Lu », irrécupérables) |
+
+### Correctif définitif du compteur (v3)
+- Compter uniquement les bulles **sortantes** : `.selectable-text` présent **et** aucun ancêtre portant la classe `x1cy8zhl`. Les messages système (bandeau éphémère, suppressions) n'ont pas de `.selectable-text` ; les messages entrants portent `x1cy8zhl`. Le test est ainsi insensible aux réponses du destinataire et aux messages système.
+- **Bilan : 21 messages envoyés en 21 essais sur ce bloc** (7 contacts × 3), 0 doublon, 0 perte, 0 inversion.
+
+### Vérification d'identité (champ `tel` uniquement — règle post-`#14`)
+| # | Entreprise (fichier) | Numéro | Source `tel` | Verdict |
+|---|---|---|---|---|
+| 16 | MEDICAP EQUIPEMENTS | `74480017` | `74480017 / 25383736` | ✅ |
+| 17 | BURKINA MATERIELS INFORMATIQUES ET SERVICES SARL | `70737381` | `70737381` → « MAINTENANCE SARL BMIS », **même IFU `00216070N` + même RCCM** → même personne morale | ✅ |
+| 18 | ESOFT BURKINA | `70203066` | `70203066` | ✅ |
+| 19 | SUPREME KLEEN MULTI SERVICES | `78645810` | `78645810 / 71058836` | ✅ source, ❌ absent de WhatsApp |
+| 20 | ELDECOR | `70157972` | ELDECOR → `76052963 / 60790474` | ⛔ mismatch |
+| 21 | ENTREPRISE ZIWENDPANGA SARL | `76594994` | ZIWENDPANGA → `70243712 / 78038592` ; `76594994` → **ZI.P/SARL YAMEOGO Ousseni** | ⛔ mismatch |
+| 22 | PRODIST SERVICES | `79850830` | `79850830` | ✅ |
+| 23 | CONTACT Z INFO | `62646464` | `62646464` | ✅ |
+| 24 | ULYSSE SERVICES | `60070668` | `60070668 / 56371514` | ✅ |
+| 25 | CO.G.B | `70256714` | **double attribution** : CO.G.B (`27772565 / 70256714`) **et** COROUBAT (`67822222 / 70256714`) | ⛔ conflit |
+| 26 | YINESOE BULDING SARL NIGNAN Beli Emile | `63170709` | `63170709` (entreprise + personne) | ✅ |
+| 27 | WENDZIRI SERVICES SARL | `76167532` | WENDZIRI → `70102395 / 65877531` | ⛔ mismatch |
+
+### Envois (règles respectées : ≥1 min entre contacts, pause 5 min après 5 contacts)
+| # | Heure | Messages | Statut |
+|---|---|---|---|
+| 16 | 12:21 | 3/3 — 1 essai | Distribué |
+| 17 | 12:23 | 3/3 — 1 essai | Lu |
+| 18 | 12:25 | 3/3 — 1 essai | Lu |
+| 22 | 12:27 | 3/3 — 1 essai | Lu |
+| 23 | 12:30 | 3/3 — 1 essai | Lu |
+| — | 12:30–12:35 | **pause 5 min** | — |
+| 24 | 12:36 | 3/3 — 1 essai | Lu |
+| 26 | 12:40 | 3/3 — 1 essai | Distribué |
+
+- **Recherche WhatsApp préalable** sur tous les candidats (8 chiffres bruts, contrôle positif `79008278` ✅) : `74480017` ✅, `70737381` ✅, `70203066` ✅, `78645810` ❌ (3 formats), `79850830` ✅, `62646464` ✅, `60070668` ✅, `63170709` ✅.
+- **Bilan cumulé après `#27`** : `14` envoyés proprement / `1` en erreur (`#14`) / `6` introuvables / `6` bloqués identité / **`73` restants** (`#28` à `#100`).
+- **Taux réel** : sur les 27 fiches examinées → **14 envois = 52 %**, cohérent avec l'extrapolation précédente.
+- **Consigne utilisateur (12:45)** : continuer par **lots de 7 contacts**, **1 min entre contacts**, **pause de 5 min entre les lots**.
+
+## 2026-12-10 12:52–12:57 — Lot `#28` à `#34` (premier lot au format « 7 fiches / 1 min / 5 min »)
+
+### Vérification d'identité (champ `tel`)
+| # | Entreprise (fichier) | Numéro | Source `tel` | Verdict |
+|---|---|---|---|---|
+| 28 | SELANGOR EVENEMENTIEL | `75061056` | `75061056` | ✅ |
+| 29 | PISWADE BYLAINCE | `67048024` | PISWADE → `78619772 / 70161650` ; `67048024` → **COSMED PLUS SARL** | ⛔ mismatch |
+| 30 | SOUGR NOOMA MULTI SERVICES | `73535050` | `73535050` | ✅ source, ❌ absent de WhatsApp |
+| 31 | GROUPE AXE AFRIQUE | `70233384` | `70233384` | ✅ |
+| 32 | HILHAM AUTOMOBILE | `70923223` | `70923223` | ✅ |
+| 33 | AFRICA VISION INTERNATIONAL | `78316838` | numéro inconnu **et** entreprise absente de la source | ⛔ invérifiable |
+| 34 | CIBLEX TECHNOLOGIE | `70233832` | `70233832 / 78207240` | ✅ source, ❌ absent de WhatsApp |
+
+### Recherche WhatsApp préalable (contrôle positif `79008278` ✅)
+- TROUVÉ : `75061056`, `70233384`, `70923223`
+- ABSENT (2–3 formats testés) : `73535050` (+`+226`), `70233832` (+`+226`, +`78207240`)
+
+### Envois (1 min entre contacts, pause 5 min prévue après le lot)
+| # | Heure | Messages | Statut |
+|---|---|---|---|
+| 28 | ~12:52 | 3/3 — 1 essai | Lu — **a répondu** : « Bonjour », « Le logiciel sert à quoi » ; réponses manuelles + lien `veillebf.site` envoyées par l'utilisateur |
+| 31 | 12:54 | 3/3 — 1 essai | Distribué |
+| 32 | 12:56 | 3/3 — 1 essai | Lu |
+
+- **9 messages envoyés en 9 essais**, 0 doublon (compteur v3 sortants).
+- **Bilan cumulé après `#34`** : `17` envoyés / `1` en erreur / `8` introuvables / `8` bloqués identité / **`66` restants** (`#35` à `#100`).
+- **Taux de joignabilité** : sur 34 fiches → 17 envois = **50 %** stable.
+- **Vérification des doublons (`messages_50_entreprises.md`)** :
+  - **`#30 Entreprise Générale Sawadogo et Frères` (`+226 70 84 19 11`) : DÉJÀ CONTACTÉ** — la conversation avec le message d'accroche « Nous avons identifié votre entreprise Entreprise Générale Sawadogo et Frères… » est présente, datée « Hier ». Retiré de la liste d'envoi et déplacé dans les exclus.
+  - **`#31` à `#37` : jamais contactés** — recherche par numéro dans WhatsApp Web (`66969993`, `70042335`, `55053343`, `70027195`, `76591487`, `70041248`, `69581183`) : aucun résultat dans les 7 cas.
+  - Méthode validée par 2 témoins positifs avant conclusion (`70739681` → discussion #11 trouvée, `70841911` → discussion #30 trouvée), le format de recherche retenu étant les **8 chiffres sans indicatif ni espace**.
+- **Mise à jour de `messages_50_entreprises.md`** : titre et statut passés de `8` à **`7` contacts restants** (`#31`–`#37`), `30` contacts déjà démarchés au total, `#30` marqué « déjà contacté » et archivé avec date/heure de vérification.
+- **Aucun message de prospection envoyé** lors de cette session : seul le message de test vers votre propre numéro a été émis.
+
+## 2026-12-10 14:13 — Audit et correction cognitive des Avis du Quotidien N°4550 (`marches_publics_burkina.db`)
+- **Demande :** Audit complet et correction cognitive des 30 avis (`Quotidien_N4550_avis_001` à `030`) selon `.agent/rules/extraction_avis_max.md`, validation via `backend.avis_validator.validate_avis`, dédoublonnage et synchronisation Supabase prod.
+- **Modifications effectuées :**
+  - Suppression du doublon `Quotidien_N4550_avis_030` (`2026-016/UYAT/P/CAB/PRCP`, identique à `Quotidien_N4550_avis_028`).
+  - Extraction cognitive et mise à jour des 29 avis uniques (`date_limite_depot`, `date_limite_depot_iso`, `heure_limite_depot`, `lieu_depot_offres`, `date_heure_ouverture_plis`, `lieu_ouverture_plis`, `delai_execution_jours`, `delai_validite_offres_jours`, `qualifications_ou_agrement`, `signataire_nom_fonction`, `contacts_renseignements`).
+  - Correction de `reference_dossier` pour `Quotidien_N4550_avis_015` (`040/2026/ONEA/DG/DM/SMFPc`) et `Quotidien_N4550_avis_011` (`2027-01/INFPE/DG/PRCP`).
+  - Harmonisation des budgets en FCFA TTC prioritaire et création/synchronisation de toutes les lignes `detail_lots` correspondantes.
+  - Validation réussie des 29 avis via `backend.avis_validator.validate_avis(avis, lots)` et synchronisation du bulletin `4550` vers Supabase prod.
+
+## 2026-12-10 14:15 — Audit et correction cognitive Résultats Quotidien N°4550
+- **Demande** : Audit cognitif complet des résultats (`resultats_marches`, `resultats_lots`, `resultats_soumissionnaires`) du Quotidien N°4550 à partir des fichiers `.md` dans `resultats_decoupes_md/2026/termine/N4550_RES_*`, marquage `VALIDE_CERTIFIE_COGNITIF` et synchronisation Supabase.
+- **Actions** :
+  - Lecture cognitive des 44 fichiers `N4550_RES_u001` à `u012`.
+  - Remplacement des 5 marchés / 6 lots incomplets initiaux dans `marches_publics_burkina.db` par 18 marchés, 30 lots et 153 soumissionnaires complets et certifiés (`audit_statut = 'VALIDE_CERTIFIE_COGNITIF'`).
+  - Synchronisation vers Supabase prod via `python sync_bulletin_to_supabase.py --bulletin 4550` : 306 lignes synchronisées avec succès (19 `resultats_marches`, 31 `resultats_lots`, 159 `resultats_soumissionnaires`).
+
+## 2026-12-10 14:41 UTC — Mise à jour export front-end après audit cognitif N°4550
+- **Demande :** Corriger l'affichage « Au dossier » / « Ctn: 500 000 FCFA » sur la carte liste de `Quotidien_N4550_avis_004` (ANPTIC) alors que la fiche affichait `100 M FCFA TTC`.
+- **Cause :** `export_db_to_front.py` avait été exécuté avant l'audit cognitif du bulletin 4550.
+- **Action :** Relance de `python export_db_to_front.py` (`data.js` et `data.json` régénérés avec 9 336 marchés et 9 044 lots).
+
+## 2026-12-10 15:45 UTC — Pipeline 100 % automatique (API LLM + GitHub Actions + R2 + Supabase + Front)
+- **Demande :** Préparer le pipeline complet pour intégrer une API LLM compatible OpenAI pour l'extraction cognitive automatique, exécution cron GitHub Actions, stockage R2, sync Supabase et publication front automatique (`export_db_to_front` → git push + upload R2).
+- **Modifications effectuées :**
+  - Création de `llm_client.py` (client OpenAI-compatible avec `EXTRACT_LLM_API_KEY`, `EXTRACT_LLM_BASE_URL`, `EXTRACT_LLM_MODEL`, fallback sur `CRITERES_LLM_*`, `response_format` JSON avec repli 400, retries exponentiels, compteur de tokens).
+  - Création de `llm_extract_bulletin.py` (extraction cognitive avis + `detail_lots` + routage faux avis → `communiques` + `validate_avis()`, résultats + soumissionnaires avec `numero_lot` entier strict, communiqués, rapport JSON dans `logs/llm_extract_<num>.json`).
+  - Mise à jour de `recuperer_nouveaux_pdf_quotidien.py` : étape `4c/5` d'extraction LLM non bloquante, alerte admin dans `notifications` en cas d'anomalies, `publier_front()` vers R2 (`front/data.js`, `front/data.json`, `front/data_resultats.js`), et flag `--reprocess <num>`.
+  - Mise à jour de `.github/workflows/veille-horaire.yml` (`permissions: contents: write`, cron 30 min en semaine / 3h week-end, secrets LLM + Supabase REST, `workflow_dispatch` avec input `reprocess`, commit + push git auto du front, `ci_state.py push`).
+  - Mise à jour de `.env.example` et création de `docs/PIPELINE_AUTOMATIQUE.md` et `tests/test_llm_extract.py`.
+
+## 2026-12-10 17:21 UTC — Prospection WhatsApp Lot 2 (#35–#37)
+- **Demande :** Vérifier les envois WhatsApp et continuer la prospection.
+- **Résultat :**
+  - `#35 EZANET` (`+226 68 27 27 98`) : Introuvable sur WhatsApp.
+  - `#36 Cogepres International SARL` (`+226 70 41 30 88`) : Envoyé (3/3).
+  - `#37 Eparts Distribution` (`+226 64 75 18 18`) : Envoyé (3/3).
+  - `#38 ENAF` et `#39 Baraka Negoce` en attente suite à déconnexion QR de WhatsApp Web.
+
+## 2026-12-11 01:05 UTC — Topbar fixe, sécurisation tiroir Résultats, et suppression définitive du regex dans le pipeline
+- **Demande :** Corriger la barre supérieure (topbar) qui défilait avec la page, sécuriser l'ouverture du tiroir Résultats, vérifier les données AMGT / `2026-12-10` et supprimer l'extraction regex du pipeline automatique.
+- **Modifications effectuées :**
+  - `web/app/assets/app-shell.css` : `.topbar` passée en `position:sticky;top:0;z-index:60`.
+  - `web/app/resultats.html` : appel à `window.renderThresholdBox(...)` protégé par `try/catch` pour éviter tout blocage avant `overlay.classList.add('open')`.
+  - `recuperer_nouveaux_pdf_quotidien.py` : suppression de l'appel à `enrich_avis_from_md.py` (extraction regex) ; l'extraction métier passe exclusivement par `llm_extract_bulletin.py` (étape 4c).
+
+## 2026-12-11 01:10 UTC — Purge des 5 fantômes regex N°4550 en production (Supabase)
+- **Demande :** Comprendre et supprimer les titres regex vus sur `2026-12-10` (« pour la mise en œuvre... », « Pour n’avoir pas fourni la carte grise... »).
+- **Cause :** Ces 5 lignes `NON_AUDITE` créées par le premier passage regex de `ingest_bulletin.py` avaient été poussées vers Supabase prod à 14h05 avant d'être remplacées localement par les 18 lignes cognitives à 14h14 (`sync_bulletin_to_supabase.py` faisant uniquement un `UPSERT` REST sans `DELETE`).
+- **Action :** Suppression sur Supabase prod (REST) des 5 IDs fantômes dans `resultats_soumissionnaires`, `resultats_lots` et `resultats_marches`. Vérifié : il reste exactement 18 résultats `VALIDE_CERTIFIE_COGNITIF` pour `Quotidien N°4550`.
+
+## 2026-12-11 01:16 UTC — Patch anti-fantômes dans sync_bulletin_to_supabase.py (mode REST)
+- **Demande :** Empêcher que d'anciennes lignes supprimées/remplacées localement (fantômes regex/doublons) restent en production lors de la sync REST.
+- **Action :** Ajout de `_purge_stale_rest(...)` dans `sync_bulletin_to_supabase.py` avant l'upsert : compare les IDs du bulletin en prod vs SQLite local et supprime en cascade les IDs absents localement (`resultats_soumissionnaires`, `resultats_lots`, `resultats_marches` ; `detail_lots`, `annonces_avis`).
+
+## 2026-12-11 01:26 UTC — Resynchronisation & purge complète N°4522–N°4550 vers Supabase prod
+- **Demande :** Purger les fantômes détectés en production sur les bulletins `4522`–`4550` et resynchroniser avec la base locale propre.
+- **Résultat :** `7 305` lignes upsertées sur Supabase prod ; `prod_res=542` = `local_res=542` ; **`ghosts=0`** (tous les fantômes `resultats_marches` et `annonces_avis` purgés en cascade).
+
+## 2026-12-11 22:40 UTC — Séparation des bulletins doubles (10 & 11 déc.) dans le calendrier Dashboard
+- **Demande :** Corriger l'affichage sur le dashboard où le PDF du 10 et du 11 décembre étaient fusionnés sur une seule case.
+- **Action :** Mise à jour de `scratch/build_bulletins_index.py` pour détecter les parutions doubles (`10 & 11 décembre 2026`) et générer une entrée calendrier distincte pour chaque jour (`2026-12-10` et `2026-12-11`), libellée `Quotidien N°4550 (10 & 11 déc.)`.

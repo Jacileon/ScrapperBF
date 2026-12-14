@@ -17,7 +17,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.db import get_db
-from backend.deps import require_user, resolve_opaque_str
+from backend.deps import plan_of, require_user, resolve_opaque_str
+from backend.plans import FEAT_PREVISIONS, get_quota, has_feature
 from backend.scoring import score_marche
 from backend.security import encode_opaque_id
 
@@ -232,8 +233,201 @@ def put_profil(body: ProfilIn, user: dict = Depends(require_user)):
 
 
 # --------------------------------------------------------------------------- #
-# Scoring « Mes chances »
+# Scoring « Mes chances » & prévisions mensuelles (3/mois en Gratuit)
 # --------------------------------------------------------------------------- #
+def _ensure_previsions_table(conn) -> None:
+    from backend.db import IS_POSTGRES
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS previsions_mensuelles (
+            user_id INTEGER NOT NULL,
+            mois TEXT NOT NULL,
+            avis_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, mois, avis_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS simulations_mensuelles (
+            user_id INTEGER NOT NULL,
+            mois TEXT NOT NULL,
+            avis_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, mois, avis_id)
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS adequation_mensuelles (
+            user_id INTEGER NOT NULL,
+            mois TEXT NOT NULL,
+            avis_id TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, mois, avis_id)
+        )
+        """
+    )
+    if IS_POSTGRES:
+        conn.execute("ALTER TABLE previsions_mensuelles ENABLE ROW LEVEL SECURITY;")
+        conn.execute("ALTER TABLE simulations_mensuelles ENABLE ROW LEVEL SECURITY;")
+        conn.execute("ALTER TABLE adequation_mensuelles ENABLE ROW LEVEL SECURITY;")
+
+
+def _load_adequation_context(conn, user: dict) -> dict:
+    """Charge alertes Radar, profil entreprise et historique soumissionnaire réel."""
+    ctx: dict = {"user_details": None, "alertes": [], "radar_concurrents": [], "entreprise_history": None}
+    uid = user["id"]
+    try:
+        ud_row = conn.execute("SELECT * FROM user_details WHERE user_id = ?", (uid,)).fetchone()
+        if ud_row:
+            ctx["user_details"] = dict(ud_row)
+    except Exception:
+        pass
+    try:
+        al_rows = conn.execute(
+            "SELECT secteur, type_marche, region FROM alertes WHERE user_id = ? AND COALESCE(actif, 1) = 1",
+            (uid,),
+        ).fetchall()
+        ctx["alertes"] = [dict(r) for r in al_rows]
+    except Exception:
+        pass
+    try:
+        rc_rows = conn.execute(
+            "SELECT entreprise_nom FROM radar_concurrents WHERE user_id = ?",
+            (uid,),
+        ).fetchall()
+        ctx["radar_concurrents"] = [str(r[0]) for r in rc_rows if r and r[0]]
+    except Exception:
+        pass
+
+    ent_name = ""
+    if ctx["user_details"] and ctx["user_details"].get("nom_entreprise"):
+        ent_name = str(ctx["user_details"]["nom_entreprise"]).strip()
+    elif user.get("organisation"):
+        ent_name = str(user.get("organisation")).strip()
+    if len(ent_name) >= 3:
+        try:
+            er = conn.execute(
+                "SELECT nom_canonique, nb_soumissions, nb_gagnes, montant_total_gagne_fcfa, secteurs_json FROM entreprises WHERE nom_canonique LIKE ? ORDER BY nb_soumissions DESC LIMIT 1",
+                (f"%{ent_name}%",),
+            ).fetchone()
+            if er:
+                ed = dict(er)
+                canon = ed["nom_canonique"]
+                sub_rows = conn.execute(
+                    """SELECT m.secteur_activite, m.autorite_contractante,
+                              COALESCE(s.montant_corrige_ttc_max, s.montant_lu_ttc_max, s.montant_lu_htva_max) AS mt
+                       FROM resultats_soumissionnaires s
+                       JOIN resultats_marches m ON m.id = s.resultat_id
+                       WHERE s.nom_canonique = ? LIMIT 80""",
+                    (canon,),
+                ).fetchall()
+                mts = [float(sr["mt"]) for sr in sub_rows if sr["mt"] and float(sr["mt"]) > 0]
+                ctx["entreprise_history"] = {
+                    "nom_entreprise": canon,
+                    "nb_soumissions": ed.get("nb_soumissions") or len(sub_rows),
+                    "nb_gagnes": ed.get("nb_gagnes") or 0,
+                    "ticket_moyen_fcfa": (sum(mts) / len(mts)) if mts else None,
+                    "secteurs": sorted({str(sr["secteur_activite"]) for sr in sub_rows if sr["secteur_activite"]}),
+                    "autorites": sorted({str(sr["autorite_contractante"]) for sr in sub_rows if sr["autorite_contractante"]}),
+                }
+        except Exception:
+            pass
+    return ctx
+
+
+def _check_adequation_access(conn, user: dict, avis_id: str) -> tuple[bool, int, int, int, str]:
+    """Vérifie le quota mensuel de scores d'adéquation précis (3 Gratuit, 15 Pro, illimité Entreprise)."""
+    mois = datetime.utcnow().strftime("%Y-%m")
+    plan = plan_of(user)
+    limit = get_quota(plan, "adequation_par_mois")
+    if limit is not None and int(limit) < 0:
+        return (True, -1, 0, -1, mois)
+    if limit is None:
+        limit = 15 if plan == "pro" else 3
+    _ensure_previsions_table(conn)
+    rows = conn.execute(
+        "SELECT avis_id FROM adequation_mensuelles WHERE user_id = ? AND mois = ?",
+        (user["id"], mois),
+    ).fetchall()
+    unlocked = {str(r[0]) for r in rows}
+    used = len(unlocked)
+    restantes = max(0, int(limit) - used)
+    is_unlocked = str(avis_id) in unlocked
+    return (is_unlocked, restantes, used, int(limit), mois)
+
+
+def _check_prevision_access(conn, user: dict, avis_id: str, auto_consume_pro: bool = False) -> tuple[bool, int, int, int, str]:
+    mois = datetime.utcnow().strftime("%Y-%m")
+    plan = plan_of(user)
+    limit = get_quota(plan, "previsions_par_mois")
+    if limit is not None and int(limit) < 0:
+        return (True, -1, 0, -1, mois)
+    if limit is None:
+        limit = 15 if has_feature(plan, FEAT_PREVISIONS) else 1
+    _ensure_previsions_table(conn)
+    rows = conn.execute(
+        "SELECT avis_id FROM previsions_mensuelles WHERE user_id = ? AND mois = ?",
+        (user["id"], mois),
+    ).fetchall()
+    unlocked = {str(r[0]) for r in rows}
+    used = len(unlocked)
+    restantes = max(0, int(limit) - used)
+    is_unlocked = str(avis_id) in unlocked
+    if not is_unlocked and auto_consume_pro and plan == "pro" and restantes > 0:
+        conn.execute(
+            "INSERT OR IGNORE INTO previsions_mensuelles (user_id, mois, avis_id, created_at) VALUES (?, ?, ?, ?)",
+            (user["id"], mois, str(avis_id), datetime.utcnow().isoformat(timespec="seconds")),
+        )
+        conn.commit()
+        unlocked.add(str(avis_id))
+        used = len(unlocked)
+        restantes = max(0, int(limit) - used)
+        is_unlocked = True
+    return (is_unlocked, restantes, used, int(limit), mois)
+
+
+def _check_and_consume_simulation(conn, user: dict, avis_id: str) -> tuple[int, int]:
+    """Vérifie et enregistre l'usage mensuel du simulateur (1 Gratuit, 10 Pro, illimité Entreprise)."""
+    mois = datetime.utcnow().strftime("%Y-%m")
+    plan = plan_of(user)
+    limit = get_quota(plan, "simulations_par_mois")
+    if limit is not None and int(limit) < 0:
+        return (-1, -1)
+    if limit is None:
+        limit = 10 if plan == "pro" else 1
+    _ensure_previsions_table(conn)
+    rows = conn.execute(
+        "SELECT avis_id FROM simulations_mensuelles WHERE user_id = ? AND mois = ?",
+        (user["id"], mois),
+    ).fetchall()
+    used_ids = {str(r[0]) for r in rows}
+    if str(avis_id) not in used_ids:
+        if len(used_ids) >= int(limit):
+            raise HTTPException(
+                status_code=402,
+                detail=f"Quota de simulations mensuel atteint ({int(limit)}/mois en {plan.capitalize()}). Passez à Entreprise pour des simulations illimitées.",
+            )
+        conn.execute(
+            "INSERT OR IGNORE INTO simulations_mensuelles (user_id, mois, avis_id, created_at) VALUES (?, ?, ?, ?)",
+            (user["id"], mois, str(avis_id), datetime.utcnow().isoformat(timespec="seconds")),
+        )
+        conn.commit()
+        used_ids.add(str(avis_id))
+    return (max(0, int(limit) - len(used_ids)), int(limit))
+
+
+def _filter_prevision_for_plan(res: dict, plan: str) -> None:
+    """En Pro, conserve Prix recommandé & Borne inf., réserve les 3 postures et régime à Entreprise."""
+    if plan == "pro" and isinstance(res.get("prevision_prix"), dict):
+        res["prevision_prix"]["prix_agressif"] = None
+        res["prevision_prix"]["prix_prudent"] = None
+        res["prevision_prix"]["regime"] = None
+
+
 @router.get("/scoring/{avis_ref}")
 def get_scoring(avis_ref: str, user: dict = Depends(require_user)):
     avis_id = resolve_opaque_str(avis_ref, "mkt", "Marché introuvable.")
@@ -243,7 +437,237 @@ def get_scoring(avis_ref: str, user: dict = Depends(require_user)):
         if not avis:
             raise HTTPException(status_code=404, detail="Marché introuvable.")
         profil = _load_profil(conn, user["id"])
-        return score_marche(conn, dict(avis), profil)
+        extra_ctx = _load_adequation_context(conn, user)
+        res = score_marche(conn, dict(avis), profil, extra_ctx=extra_ctx)
+        plan = plan_of(user)
+        authorized, restantes, used, limit, mois = _check_prevision_access(conn, user, avis_id, auto_consume_pro=True)
+        res["previsions_autorisees"] = authorized
+        res["previsions_restantes"] = restantes
+        res["previsions_utilisees"] = used
+        res["previsions_quota_mensuel"] = limit
+        res["previsions_mois"] = mois
+        if not authorized:
+            res["zone_prix"] = None
+            res["montant_probable"] = None
+            res["prevision_prix"] = None
+        else:
+            _filter_prevision_for_plan(res, plan)
+
+        adq_ok, adq_rest, adq_used, adq_lim, adq_mois = _check_adequation_access(conn, user, avis_id)
+        res["adequation_unlocked"] = adq_ok
+        res["adequation_restantes"] = adq_rest
+        res["adequation_utilisees"] = adq_used
+        res["adequation_quota_mensuel"] = adq_lim
+        res["adequation_mois"] = adq_mois
+        if not adq_ok:
+            res["score"] = None
+            res["verdict"] = None
+            res["verdict_label"] = "Fourchette indicative"
+            res["points_forts"] = []
+            res["points_vigilance"] = []
+        return res
+    finally:
+        conn.close()
+
+
+@router.post("/scoring/{avis_ref}/unlock-adequation")
+def unlock_scoring_adequation(avis_ref: str, user: dict = Depends(require_user)):
+    """Débloque le score d'adéquation précis multi-signaux (3/mois Gratuit, 15/mois Pro, illimité Entreprise)."""
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Marché introuvable.")
+    conn = get_db()
+    try:
+        avis = conn.execute("SELECT * FROM annonces_avis WHERE id = ?", (avis_id,)).fetchone()
+        if not avis:
+            raise HTTPException(status_code=404, detail="Marché introuvable.")
+        adq_ok, adq_rest, adq_used, adq_lim, adq_mois = _check_adequation_access(conn, user, avis_id)
+        if not adq_ok:
+            if adq_rest <= 0:
+                raise HTTPException(
+                    status_code=402,
+                    detail={
+                        "code": "adequation_quota_exceeded",
+                        "plan_actuel": plan_of(user),
+                        "adequation_restantes": 0,
+                        "adequation_quota_mensuel": adq_lim,
+                        "adequation_mois": adq_mois,
+                        "message": f"Vos {adq_lim} analyses d'adéquation précises du mois sont épuisées. Passez à l'offre supérieure pour continuer.",
+                    },
+                )
+            conn.execute(
+                "INSERT OR IGNORE INTO adequation_mensuelles (user_id, mois, avis_id, created_at) VALUES (?, ?, ?, ?)",
+                (user["id"], adq_mois, str(avis_id), datetime.utcnow().isoformat(timespec="seconds")),
+            )
+            conn.commit()
+            adq_ok, adq_rest, adq_used, adq_lim, adq_mois = _check_adequation_access(conn, user, avis_id)
+
+        profil = _load_profil(conn, user["id"])
+        extra_ctx = _load_adequation_context(conn, user)
+        res = score_marche(conn, dict(avis), profil, extra_ctx=extra_ctx)
+        plan = plan_of(user)
+        authorized, restantes, used, limit, mois = _check_prevision_access(conn, user, avis_id, auto_consume_pro=True)
+        res["previsions_autorisees"] = authorized
+        res["previsions_restantes"] = restantes
+        res["previsions_utilisees"] = used
+        res["previsions_quota_mensuel"] = limit
+        res["previsions_mois"] = mois
+        if not authorized:
+            res["zone_prix"] = None
+            res["montant_probable"] = None
+            res["prevision_prix"] = None
+        else:
+            _filter_prevision_for_plan(res, plan)
+        res["adequation_unlocked"] = True
+        res["adequation_restantes"] = adq_rest
+        res["adequation_utilisees"] = adq_used
+        res["adequation_quota_mensuel"] = adq_lim
+        res["adequation_mois"] = adq_mois
+        return res
+    finally:
+        conn.close()
+
+
+@router.post("/scoring/{avis_ref}/unlock")
+def unlock_scoring_previsions(avis_ref: str, user: dict = Depends(require_user)):
+    """Consomme 1 des 3 prévisions gratuites du mois pour ce marché (illimité Pro/Entreprise)."""
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Marché introuvable.")
+    conn = get_db()
+    try:
+        avis = conn.execute("SELECT * FROM annonces_avis WHERE id = ?", (avis_id,)).fetchone()
+        if not avis:
+            raise HTTPException(status_code=404, detail="Marché introuvable.")
+        authorized, restantes, used, limit, mois = _check_prevision_access(conn, user, avis_id)
+        if not authorized:
+            if restantes <= 0:
+                raise HTTPException(
+                    status_code=402,
+                    detail={
+                        "code": "previsions_quota_exceeded",
+                        "plan_actuel": plan_of(user),
+                        "previsions_restantes": 0,
+                        "previsions_quota_mensuel": limit,
+                        "previsions_mois": mois,
+                        "message": f"Vos {limit} prévisions du mois sont épuisées. Passez à l'offre supérieure pour un accès illimité.",
+                    },
+                )
+            conn.execute(
+                "INSERT OR IGNORE INTO previsions_mensuelles (user_id, mois, avis_id, created_at) VALUES (?, ?, ?, ?)",
+                (user["id"], mois, str(avis_id), datetime.utcnow().isoformat(timespec="seconds")),
+            )
+            conn.commit()
+            authorized, restantes, used, limit, mois = _check_prevision_access(conn, user, avis_id)
+        profil = _load_profil(conn, user["id"])
+        res = score_marche(conn, dict(avis), profil)
+        res["previsions_autorisees"] = authorized
+        res["previsions_restantes"] = restantes
+        res["previsions_utilisees"] = used
+        res["previsions_quota_mensuel"] = limit
+        res["previsions_mois"] = mois
+        _filter_prevision_for_plan(res, plan_of(user))
+        return res
+    finally:
+        conn.close()
+
+
+class SimulerOffreIn(BaseModel):
+    montant_fcfa: int
+
+
+@router.post("/scoring/{avis_ref}/simuler")
+def simuler_offre_marche(avis_ref: str, body: SimulerOffreIn, user: dict = Depends(require_user)):
+    """Évalue une offre financière envisagée par rapport aux seuils DGCMEF et au modèle V2."""
+    montant = int(body.montant_fcfa or 0)
+    if montant <= 0:
+        raise HTTPException(status_code=400, detail="Veuillez saisir un montant valide supérieur à 0 FCFA.")
+
+    avis_id = resolve_opaque_str(avis_ref, "mkt", "Marché introuvable.")
+    conn = get_db()
+    try:
+        avis = conn.execute("SELECT * FROM annonces_avis WHERE id = ?", (avis_id,)).fetchone()
+        if not avis:
+            raise HTTPException(status_code=404, detail="Marché introuvable.")
+
+        authorized, _, _, _, _ = _check_prevision_access(conn, user, avis_id, auto_consume_pro=True)
+        if not authorized:
+            raise HTTPException(
+                status_code=402,
+                detail="Quota mensuel atteint pour les prévisions/simulations. Passez à Entreprise pour un accès illimité.",
+            )
+        sim_restantes, sim_quota = _check_and_consume_simulation(conn, user, avis_id)
+
+        profil = _load_profil(conn, user["id"])
+        res = score_marche(conn, dict(avis), profil)
+        prev = res.get("prevision_prix")
+        if not prev or not prev.get("borne_inf_pred"):
+            raise HTTPException(
+                status_code=400,
+                detail="Budget prévisionnel absent sur cet avis : impossible de simuler les bornes DGCMEF.",
+            )
+
+        tol5 = float(prev["tol5_pred"])
+        binf = float(prev["borne_inf_pred"])
+        p_agr = float(prev.get("prix_agressif") or binf)
+        p_rec = float(prev["prix_recommande"])
+        p_pru = float(prev.get("prix_prudent") or p_rec * 1.05)
+        bsup = float(prev.get("borne_sup_pred") or p_rec * 1.25)
+
+        ecart_pct = round((montant - p_rec) / p_rec * 100.0, 2)
+        ecart_binf_pct = round((montant - binf) / binf * 100.0, 2)
+
+        # Position relative sur l'échelle [0.85 * tol5 .. 1.10 * bsup] -> 0..100
+        low_anchor = tol5 * 0.88
+        high_anchor = bsup * 1.08
+        pos_pct = round(max(2.0, min(98.0, (montant - low_anchor) / max(1.0, high_anchor - low_anchor) * 100.0)), 1)
+
+        if montant < tol5:
+            statut = "danger_oab"
+            label = "Risque élevé de rejet (Offre Anormalement Basse)"
+            couleur = "#dc2626"
+            conseil = f"Votre offre est à {abs(round((montant - tol5) / tol5 * 100.0, 1))}% sous le seuil de tolérance 5 % ({int(round(tol5)):,} FCFA). Remontez au moins vers la borne inférieure ({int(round(binf)):,} FCFA).".replace(",", " ")
+        elif montant < binf:
+            statut = "zone_risque"
+            label = "Zone de tolérance critique (entre Tolérance 5% et Borne inf.)"
+            couleur = "#d97706"
+            conseil = "Votre offre passe de justesse le seuil de tolérance 5 % estimé, mais reste exposée si la moyenne des concurrents monte légèrement. Prévoyez un justificatif solide ou remontez légèrement."
+        elif montant <= p_pru:
+            statut = "zone_gagnante"
+            label = "Zone gagnante optimale (Confortable & Compétitif)"
+            couleur = "#059669"
+            conseil = f"Excellent positionnement : au-dessus de la borne inférieure ({int(round(binf)):,} FCFA) et aligné sur le cœur compétitif ({prev.get('regime', 'DGCMEF')}).".replace(",", " ")
+        elif montant <= bsup:
+            statut = "cher"
+            label = "Position prudente / marge élevée (moins compétitif)"
+            couleur = "#0284c7"
+            conseil = "Votre offre reste dans les bornes réglementaires, mais risque d'être battue si plusieurs concurrents se positionnent près du prix recommandé."
+        else:
+            statut = "anormalement_elevee"
+            label = "Au-dessus de la borne supérieure estimée"
+            couleur = "#dc2626"
+            conseil = f"Votre offre dépasse la borne supérieure estimée ({int(round(bsup)):,} FCFA) et risque d'être écartée ou dépassée par l'enveloppe budgétaire.".replace(",", " ")
+
+        return {
+            "ok": True,
+            "montant_simule": montant,
+            "statut": statut,
+            "label": label,
+            "couleur": couleur,
+            "conseil": conseil,
+            "ecart_recommande_pct": ecart_pct,
+            "ecart_binf_pct": ecart_binf_pct,
+            "position_pct": pos_pct,
+            "simulations_restantes": sim_restantes,
+            "simulations_quota_mensuel": sim_quota,
+            "seuils": {
+                "tol5_pred": int(round(tol5)),
+                "borne_inf_pred": int(round(binf)),
+                "prix_agressif": int(round(p_agr)),
+                "prix_recommande": int(round(p_rec)),
+                "prix_prudent": int(round(p_pru)),
+                "borne_sup_pred": int(round(bsup)),
+                "regime": prev.get("regime"),
+                "confiance": prev.get("confiance"),
+                "concurrents_attendus": res.get("concurrents_attendus"),
+            },
+        }
     finally:
         conn.close()
 

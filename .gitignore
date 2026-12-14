@@ -39,6 +39,9 @@ resume_par_pattern.csv
 *.png
 *.jpg
 *.jpeg
+!web/app/assets/**/*.png
+!web/app/assets/**/*.jpg
+!web/app/assets/**/*.jpeg
 x_ocr.txt
 wordlist.txt
 urls_quotidien.txt

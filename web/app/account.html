@@ -3,11 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Mon compte · VEILLE BF</title>
 <link rel="icon" href="/assets/logo.svg">
 <link rel="stylesheet" href="/assets/app.css?v=20261202">
 <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
 <link rel="stylesheet" href="/assets/saas.css?v=20261202">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
 <body>
 <div id="app" data-page="account"></div>
@@ -22,9 +30,20 @@
           <div style="font-size:22px;font-weight:800" id="acct-plan-name">—</div>
           <div class="muted" id="acct-plan-sub" style="font-size:13px"></div>
         </div>
-        <a class="button" id="acct-upgrade" href="/tarifs">Changer d'offre</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="button" id="acct-upgrade" href="/tarifs">Changer d'offre</a>
+          <a class="button ghost" href="/aide"><i data-icon="life-buoy" data-size="14"></i> Support</a>
+        </div>
       </div>
       <div class="muted" id="acct-sub-info" style="font-size:12.5px;margin-top:12px"></div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="acct-coupon" type="text" placeholder="Code promo / coupon" style="flex:1;min-width:160px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px" autocapitalize="characters">
+        <select id="acct-coupon-plan" style="padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:13px">
+          <option value="pro">Plan Pro</option>
+          <option value="entreprise">Plan Entreprise</option>
+        </select>
+        <button class="button" type="button" onclick="var c=document.getElementById('acct-coupon').value.trim();var p=document.getElementById('acct-coupon-plan').value;if(c){location.href='/paiement?plan='+encodeURIComponent(p)+'&promo='+encodeURIComponent(c);}">Appliquer</button>
+      </div>
     </div>
 
     <div class="acct-card" id="acct-keys-card" hidden>

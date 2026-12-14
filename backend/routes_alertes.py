@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from backend.db import get_db
 from backend.deps import plan_of, require_feature, require_user, resolve_opaque_user_int
-from backend.plans import FEAT_ALERTE_WHATSAPP, has_feature
+from backend.plans import FEAT_ALERTE_WHATSAPP, get_quota, has_feature
 from backend.security import encode_opaque_id
 
 router = APIRouter(prefix="/api/alertes", tags=["alertes"])
@@ -58,6 +58,19 @@ def creer_alerte(body: AlerteIn, user: dict = Depends(require_feature("alertes")
         raise HTTPException(status_code=400, detail="Email ou numéro requis.")
     conn = get_db()
     try:
+        max_kw = get_quota(plan_of(user), "radar_mots_cles_max")
+        if max_kw is not None and max_kw >= 0:
+            cur_kw = conn.execute("SELECT COUNT(*) FROM alertes WHERE user_id = ? AND actif = 1", (user["id"],)).fetchone()[0]
+            if cur_kw >= int(max_kw):
+                raise HTTPException(
+                    status_code=402,
+                    detail={
+                        "code": "radar_mots_cles_quota_exceeded",
+                        "plan_actuel": plan_of(user),
+                        "limite": int(max_kw),
+                        "message": f"Limite atteinte ({int(max_kw)} alertes / mots-clés actives en {plan_of(user).capitalize()}). Passez à Entreprise pour un suivi illimité.",
+                    },
+                )
         cur = conn.execute(
             """INSERT INTO alertes (user_id, secteur, type_marche, region, canal, cible)
                VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",

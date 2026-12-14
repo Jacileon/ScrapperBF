@@ -375,14 +375,15 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
         ["--pdf", str(pdf_path)],
     )
 
-    # 3. Ingestion Avis + Résultats en base de données SQLite
-    logger.info("3/5. Ingestion relationnelle des avis, résultats et soumissionnaires...")
+    # 3. Ingestion initiale (squelette + texte_integral des avis ; aucune extraction métier regex).
+    logger.info("3/5. Ingestion squelette des avis...")
     executer_script_pipeline(
         "ingest_bulletin.py",
         ["--bulletin", num_digits, "--date-iso", date_iso, "--year", annee_str],
     )
-    logger.info("3b/5. Enrichissement complet des Avis depuis les fichiers .md...")
-    executer_script_pipeline("enrich_avis_from_md.py", ["--bulletin", num_digits])
+    # NOTE : enrich_avis_from_md.py (regex) est définitivement supprimé du pipeline.
+    # Toute l'extraction métier (avis, lots, résultats, soumissionnaires, communiqués)
+    # est assurée cognitivement par l'API LLM à l'étape 4c (llm_extract_bulletin.py).
 
     # 3c. Critères d'éligibilité par LLM (no-op tant que CRITERES_LLM_API_KEY
     # n'est pas renseignée ; il suffit d'ajouter la clé pour activer).
@@ -406,6 +407,18 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
     # peut rester avec la fausse date template, même si un futur PDF déjouait le
     # parsing du pied de page.
     _redater_communiques_du_bulletin(num_digits, dt)
+
+    # 4c. Extraction cognitive via API LLM compatible OpenAI (no-op si clé absente).
+    try:
+        from llm_extract_bulletin import extract_bulletin as _extract_llm
+        logger.info("4c/5. Extraction cognitive API (avis, résultats, communiqués)...")
+        llm_report = _extract_llm(num_digits)
+        anomalies = llm_report.get("anomalies") or []
+        if anomalies:
+            logger.warning("4c/5. %d anomalie(s) détectée(s) lors de l'extraction LLM N°%s.", len(anomalies), num_digits)
+            _notifier_admins_anomalies_llm(num_digits, anomalies)
+    except Exception as e:  # noqa: BLE001 — filet non bloquant
+        logger.warning("4c/5. Extraction cognitive API ignorée (%s).", e)
 
     # 5. Rapprochement résultats <-> avis
     logger.info("5/5. Rapprochement automatique résultats <-> avis...")
@@ -451,7 +464,76 @@ def synchroniser_plateforme() -> None:
     except Exception as e:
         logger.warning("Avis d'alerte abonnés non déclenché : %s", e)
 
+    # 6. Publication des exports front-end vers R2 (no-op si R2 off)
+    publier_front()
+
     logger.info("Plateforme synchronisée à 100%.")
+
+
+def _notifier_admins_anomalies_llm(num_digits: str, anomalies: list) -> None:
+    """Insère une notification admin dans `notifications` si l'extraction LLM signale des anomalies."""
+    try:
+        import sqlite3 as _sq
+        db_path = BASE_DIR / "marches_publics_burkina.db"
+        if not db_path.exists():
+            return
+        conn = _sq.connect(db_path, timeout=10)
+        try:
+            admins = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchall()
+            if not admins:
+                return
+            titre = f"⚠️ Extraction LLM N°{num_digits} : {len(anomalies)} anomalie(s)"
+            apercu = "\n".join(
+                f"- {a.get('id', '?')} ({a.get('type', '?')}): {a.get('reason', '')}"
+                for a in anomalies[:5]
+            )
+            msg = f"Rapport : logs/llm_extract_{num_digits}.json\n\n{apercu}"
+            for (aid,) in admins:
+                conn.execute(
+                    "INSERT INTO notifications (user_id, type, titre, message) VALUES (?, 'securite', ?, ?)",
+                    (aid, titre, msg),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Notification admin anomalies LLM ignorée (%s).", exc)
+
+
+def publier_front() -> None:
+    """Téléverse les exports front-end (data.js, data.json, data_resultats.js) vers R2."""
+    r2 = _r2()
+    if r2 is None:
+        logger.debug("publier_front: R2 non configuré, upload ignoré.")
+        return
+    assets_dir = BASE_DIR / "web" / "app" / "assets"
+    files = ["data.js", "data.json", "data_resultats.js"]
+    uploaded = 0
+    for fname in files:
+        fpath = assets_dir / fname
+        if fpath.exists():
+            try:
+                if r2.upload_file(fpath, f"front/{fname}"):
+                    uploaded += 1
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("publier_front: échec upload R2 front/%s (%s).", fname, exc)
+    logger.info("6. Publication R2 front : %d/%d fichier(s) téléversé(s).", uploaded, len(files))
+
+
+def retraiter_bulletin(num: str) -> None:
+    """Relance le traitement complet + synchronisation sur un bulletin déjà téléchargé (local ou R2)."""
+    num_digits = re.sub(r"[^\d]", "", num) or num
+    pdf_path = DOWNLOAD_DIR / f"Quotidien N°{num_digits}.pdf"
+    if not pdf_path.exists():
+        r2 = _r2()
+        if r2 is not None and hasattr(r2, "download_file"):
+            DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+            r2.download_file(pdf_path.name, pdf_path)
+    if not pdf_path.exists():
+        raise FileNotFoundError(f"PDF introuvable pour le bulletin N°{num_digits} : {pdf_path}")
+    dt = datetime.date.today()
+    traiter_nouveau_bulletin(num_digits, pdf_path, dt)
+    synchroniser_plateforme()
 
 
 def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) -> int:
@@ -520,9 +602,20 @@ def main():
         default=15,
         help="Nombre de publications récentes à analyser sur l'API SECOP (défaut : 15).",
     )
+    parser.add_argument(
+        "--reprocess",
+        type=str,
+        default=None,
+        help="Relance le pipeline complet sur un numéro de bulletin déjà présent (ex: 4550).",
+    )
     args = parser.parse_args()
 
     logger.info("Démarrage du service de veille automatique des Quotidiens...")
+
+    if args.reprocess:
+        retraiter_bulletin(args.reprocess)
+        logger.info("Retraitement du bulletin N°%s terminé.", args.reprocess)
+        return
 
     if not args.loop:
         # Exécution simple et unique (idéale pour Planificateur Windows ou Cron)

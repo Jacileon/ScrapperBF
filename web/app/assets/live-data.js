@@ -122,6 +122,24 @@
 
   var _bootPromise = null;
   var _resPromise = null;
+  var BOOT_CACHE_KEY = 'vbf_bootstrap_v1';
+  var RES_CACHE_KEY = 'vbf_resultats_v1';
+  var CACHE_TTL_MS = 180000;
+
+  function _readSessCache(key) {
+    try {
+      var raw = sessionStorage.getItem(key);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      return (obj && obj.data) ? obj : null;
+    } catch (_) { return null; }
+  }
+
+  function _writeSessCache(key, data) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: data }));
+    } catch (_) {}
+  }
 
   function syncSidebarStats(data) {
     var box = document.querySelector('.sidebar-db-status');
@@ -139,46 +157,133 @@
     return window.VBF.me();
   }
 
+  function _isPaidUser(u) {
+    return !!(u && u.plan_id && u.plan_id !== 'gratuit');
+  }
+
+  function _clearDataCaches() {
+    try {
+      sessionStorage.removeItem(BOOT_CACHE_KEY);
+      sessionStorage.removeItem(RES_CACHE_KEY);
+    } catch (_) {}
+  }
+
+  function _fetchBootstrap(canCache) {
+    return fetch('/api/data/bootstrap', { credentials: 'include' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        window.DATA = Object.assign(window.DATA || {}, d || {}, { ready: true });
+        if (canCache) _writeSessCache(BOOT_CACHE_KEY, window.DATA);
+        else _clearDataCaches();
+        syncSidebarStats(window.DATA);
+        return window.DATA;
+      });
+  }
+
   function ready(force) {
     if (_bootPromise && !force) return _bootPromise;
     _bootPromise = ensureAuth().then(function (u) {
+      if (!u) { _clearDataCaches(); return null; }
+      var canCache = _isPaidUser(u);
+      if (!canCache) {
+        _clearDataCaches();
+        return _fetchBootstrap(false).catch(function () { return window.DATA; });
+      }
+      if (!force) {
+        var cached = _readSessCache(BOOT_CACHE_KEY);
+        if (cached && cached.data && cached.data.ready) {
+          window.DATA = Object.assign(window.DATA || {}, cached.data, { ready: true });
+          syncSidebarStats(window.DATA);
+          if ((Date.now() - (cached.ts || 0)) > CACHE_TTL_MS) {
+            _fetchBootstrap(true).catch(function () {});
+          }
+          return window.DATA;
+        }
+      }
+      return _fetchBootstrap(true).catch(function () {
+        return window.DATA;
+      });
+    });
+    return _bootPromise;
+  }
+
+  function getItem(tok) {
+    if (!tok) return ready().then(function (D) { return (D && D.markets && D.markets[0]) || null; });
+    if (window.DATA && window.DATA.ready) {
+      var hit = (window.DATA.markets || []).filter(function (x) { return x.tok === tok; })[0]
+        || (window.DATA.communiques || []).filter(function (x) { return x.tok === tok; })[0];
+      if (hit) return Promise.resolve(hit);
+    }
+    return ensureAuth().then(function (u) {
       if (!u) return null;
-      return fetch('/api/data/bootstrap', { credentials: 'include', cache: 'no-store' })
+      if (_isPaidUser(u)) {
+        var cached = _readSessCache(BOOT_CACHE_KEY);
+        if (cached && cached.data) {
+          var cHit = (cached.data.markets || []).filter(function (x) { return x.tok === tok; })[0]
+            || (cached.data.communiques || []).filter(function (x) { return x.tok === tok; })[0];
+          if (cHit) return cHit;
+        }
+      }
+      return fetch('/api/data/item?t=' + encodeURIComponent(tok), { credentials: 'include' })
         .then(function (r) {
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return r.json();
         })
-        .then(function (d) {
-          window.DATA = Object.assign(window.DATA || {}, d || {}, { ready: true });
-          syncSidebarStats(window.DATA);
-          return window.DATA;
-        })
         .catch(function () {
-          return window.DATA;
+          return ready().then(function (D) {
+            D = D || {};
+            return (D.markets || []).filter(function (x) { return x.tok === tok; })[0]
+              || (D.communiques || []).filter(function (x) { return x.tok === tok; })[0]
+              || null;
+          });
         });
     });
-    return _bootPromise;
+  }
+
+  function _fetchResultats(canCache) {
+    return fetch('/api/data/resultats-live', { credentials: 'include' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (dr) {
+        window.DATA_RESULTATS = dr;
+        if (canCache) _writeSessCache(RES_CACHE_KEY, dr);
+        else _clearDataCaches();
+        return dr;
+      });
   }
 
   function resultats(force) {
     if (_resPromise && !force) return _resPromise;
     _resPromise = ensureAuth().then(function (u) {
-      if (!u) return { resultats: [], entreprises: [], stats: {}, ready: false };
-      return fetch('/api/data/resultats-live', { credentials: 'include', cache: 'no-store' })
-        .then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.json();
-        })
-        .then(function (dr) {
-          window.DATA_RESULTATS = dr;
-          return dr;
-        })
-        .catch(function () {
+      if (!u) { _clearDataCaches(); return { resultats: [], entreprises: [], stats: {}, ready: false }; }
+      var canCache = _isPaidUser(u);
+      if (!canCache) {
+        _clearDataCaches();
+        return _fetchResultats(false).catch(function () {
           return { resultats: [], entreprises: [], stats: {}, ready: false };
         });
+      }
+      if (!force) {
+        var cached = _readSessCache(RES_CACHE_KEY);
+        if (cached && cached.data && cached.data.ready !== false) {
+          window.DATA_RESULTATS = cached.data;
+          if ((Date.now() - (cached.ts || 0)) > CACHE_TTL_MS) {
+            _fetchResultats(true).catch(function () {});
+          }
+          return cached.data;
+        }
+      }
+      return _fetchResultats(true).catch(function () {
+        return { resultats: [], entreprises: [], stats: {}, ready: false };
+      });
     });
     return _resPromise;
   }
 
-  window.VBF_LIVE = { ready: ready, resultats: resultats };
+  window.VBF_LIVE = { ready: ready, resultats: resultats, getItem: getItem };
 })();

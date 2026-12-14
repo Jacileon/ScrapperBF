@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
   <title>Détail du marché · VEILLE BF</title>
   <link rel="icon" href="/assets/logo.svg">
   <link rel="stylesheet" href="/assets/app.css?v=20261202">
@@ -269,7 +270,48 @@
       font-weight: 700;
       color: var(--primary)
     }
+
+    .mk-lock-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--warning-light, #fffbeb);
+      color: var(--warning, #b45309);
+      border: 1px solid color-mix(in srgb, var(--warning, #d97706) 35%, transparent);
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform .15s, background .15s;
+    }
+    .mk-lock-pill:hover {
+      transform: translateY(-1px);
+      background: #fef3c7;
+    }
+
+    .mk-thematic-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    }
+    @media (max-width: 1100px) {
+      .mk-thematic-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+    }
+    @media (max-width: 780px) {
+      .mk-thematic-grid {
+        grid-template-columns: 1fr !important;
+      }
+    }
   </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
 
 <body>
@@ -282,24 +324,15 @@
         Veille BF</span></div>
   </main>
 
-  <script src="/assets/session.js?v=20261202"></script>
-  <script src="/assets/live-data.js?v=20261202"></script>
+  <script src="/assets/session.js?v=20261208b"></script>
+  <script src="/assets/live-data.js?v=20261208b"></script>
   <script src="/assets/icons.js?v=20261202"></script>
   <script src="/assets/ui.js?v=20261202"></script>
   <script>
     (function () {
-      window.VBF_LIVE.ready().then(function (D) {
-      D = D || { markets: [] };
       var V = window.cleanVal;
       var rawTok = new URLSearchParams(location.search).get('t');
-      var m = null;
-      if (rawTok) {
-        m = (D.markets || []).filter(function (x) { return x.tok === rawTok; })[0];
-        if (!m && D.communiques) {
-          m = D.communiques.filter(function (x) { return x.tok === rawTok; })[0];
-        }
-      }
-      if (!m && !rawTok) m = (D.markets || [])[0];
+      window.VBF_LIVE.getItem(rawTok).then(function (m) {
       if (!m) {
         document.getElementById('detail').innerHTML = '<div class="panel" style="padding:40px;text-align:center">Aucun marché trouvé pour ce lien sécurisé. <a class="link" href="/marches">Retour aux marchés</a></div>';
         return;
@@ -373,8 +406,14 @@
       var d = result ? 0 : (st.daysLeft != null ? st.daysLeft : 0);
       var sMeta = window.sectorMeta(m.sector);
 
+      // Détection plan payant vs Gratuit (verrouillage serveur + UI)
+      var isPaid = !m.fields_locked;
+      var lockBadge = function (gateParam) {
+        return '<a class="mk-lock-pill" href="/tarifs?gate=' + (gateParam || 'pro') + '"><i data-icon="lock" data-size="11"></i> Réservé Pro &amp; Entreprise</a>';
+      };
+
       // Variables clés (sans valeurs fictives)
-      var varMarcheReserve = V(m.reserved, 'Ouvert à tous les candidats éligibles');
+      var varMarcheReserve = isPaid ? V(m.reserved, 'Ouvert à tous les candidats éligibles') : lockBadge('marche_reserve');
       var qualRaw = (m.qualifications == null ? '' : ('' + m.qualifications)).trim();
       var qualMissing = qualRaw.length < 3 || ['null', 'none', 'n/a'].indexOf(qualRaw.toLowerCase()) > -1;
       var varQualifications = qualMissing ? 'Voir DPAO / Dossier d’appel d’offres' : qualRaw;
@@ -382,23 +421,28 @@
       var srcHint = ' <a class="link" style="font-size:12px;white-space:nowrap;cursor:pointer" onclick="var b=document.getElementById(\'view-source-btn\');if(b)b.click()">↳ texte source</a>';
       var garantieMissing = !m.caution && !!(m.missing_fields && m.missing_fields.caution);
 
-      // Critères d'éligibilité : aperçu des 3 premiers visible par tous ; la liste
-      // complète s'ouvre via « Voir plus » (réservé Pro/Entreprise ; Gratuit -> upsell).
+      // Critères d'éligibilité : Gratuit -> 1 seul critère affiché, « Voir plus » réservé Pro/Entreprise ;
+      // Pro/Entreprise -> aperçu jusqu'à 3 + bouton « Voir plus » débloquant toute la liste.
       var escC = function (s) { return (s == null ? '' : ('' + s)).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-      var critApercu = (m.criteres_apercu && m.criteres_apercu.length) ? m.criteres_apercu : [];
-      var critTotal = m.criteres_total || critApercu.length;
+      var rawApercu = (m.criteres_apercu && m.criteres_apercu.length) ? m.criteres_apercu : [];
+      var critApercu = isPaid ? rawApercu : rawApercu.slice(0, 1);
+      var critTotal = m.criteres_total || rawApercu.length;
       var critHidden = Math.max(0, critTotal - critApercu.length);
       var criteresBlock = '';
       if (critApercu.length) {
+        var critMoreHtml = '';
+        if (critHidden > 0) {
+          critMoreHtml = isPaid
+            ? '<button type="button" id="crit-elig-more" class="mk-elig-link" style="margin-top:8px;background:none;border:none;cursor:pointer;padding:0;color:var(--primary);font:inherit">+ Voir ' + critHidden + ' critère' + (critHidden > 1 ? 's' : '') + ' de plus →</button>'
+            : '<a href="/tarifs?gate=criteres" class="mk-lock-pill" style="margin-top:8px"><i data-icon="lock" data-size="11"></i> Voir les ' + critHidden + ' autre' + (critHidden > 1 ? 's' : '') + ' critère' + (critHidden > 1 ? 's' : '') + ' · Réservé Pro &amp; Entreprise →</a>';
+        }
         criteresBlock =
           '<div class="mk-t-box-highlight emerald" style="margin-top:8px">'
           + '<span class="mk-t-k" style="color:#065f46">Critères d\'éligibilité / présélection</span>'
           + '<ul id="crit-elig-list" style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.5">'
           + critApercu.map(function (cc) { return '<li>' + escC(cc) + '</li>'; }).join('')
           + '</ul>'
-          + (critHidden > 0
-              ? '<button type="button" id="crit-elig-more" class="mk-elig-link" style="margin-top:8px;background:none;border:none;cursor:pointer;padding:0;color:var(--primary);font:inherit">+ Voir ' + critHidden + ' critère' + (critHidden > 1 ? 's' : '') + ' de plus →</button>'
-              : '')
+          + critMoreHtml
           + '</div>';
       }
 
@@ -483,8 +527,8 @@
       var steps = [
         { label: 'Publication de l’avis', sub: V(m.pub_raw, window.fmtDate(m.pub)), state: 'done' },
         { label: result ? 'Résultat publié' : 'Dépôt des offres', sub: V(m.deadline_raw, window.fmtDate(m.deadline)) + ' · ' + V(m.deadline_time, '09:00 TU'), state: result ? 'done' : 'current' },
-        { label: 'Ouverture des plis', sub: V(m.opening_datetime, 'Juste après le dépôt'), state: result ? 'done' : 'todo' },
-        { label: 'Évaluation & attribution', sub: (m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? (m.delai_validite + ' jours de validité') : 'À venir', state: result ? 'current' : 'todo' }
+        { label: 'Ouverture des plis', sub: isPaid ? V(m.opening_datetime, 'Juste après le dépôt') : lockBadge('ouverture_plis'), state: result ? 'done' : 'todo' },
+        { label: 'Évaluation & attribution', sub: isPaid ? ((m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? (m.delai_validite + ' jours de validité') : 'À venir') : lockBadge('validite_offres'), state: result ? 'current' : 'todo' }
       ];
       var timeline = '<div class="panel"><div style="font-size:13px;font-weight:700;margin-bottom:12px">Les grandes étapes</div><div class="timeline">'
         + steps.map(function (s) { var ic = s.state === 'done' ? 'check' : (s.state === 'current' ? 'clock' : 'circle'); return '<div class="tl-step"><div class="tl-dot ' + s.state + '"><i data-icon="' + ic + '" data-size="12"></i></div><div><div class="tl-label">' + s.label + '</div><div class="tl-sub">' + s.sub + '</div></div></div>'; }).join('')
@@ -512,13 +556,13 @@
         + row('Source de financement', V(m.financing, 'Budget de l’État') + ' (Exercice ' + V(m.fiscal_year, '2026') + ')')
         + row('Date & heure limites', '<strong>' + V(m.deadline_raw, window.fmtDate(m.deadline)) + ' à ' + V(m.deadline_time, '09:00 TU') + '</strong>')
         + row('Lieu de dépôt', V(m.deposit_place, 'Selon le dossier'))
-        + row('Ouverture des plis', V(m.opening_datetime, 'À la date limite') + (m.opening_place && ('' + m.opening_place).toLowerCase() !== 'null' ? ' — ' + m.opening_place : ''))
-        + row('Délai d’exécution', (m.delai_execution && ('' + m.delai_execution).toLowerCase() !== 'null') ? m.delai_execution + ' jours' : 'Selon le dossier')
-        + row('Validité des offres', (m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? m.delai_validite + ' jours' : '90 jours par défaut')
-        + row('Marché réservé', '<strong>' + varMarcheReserve + '</strong>')
+        + row('Ouverture des plis', isPaid ? (V(m.opening_datetime, 'À la date limite') + (m.opening_place && ('' + m.opening_place).toLowerCase() !== 'null' ? ' — ' + m.opening_place : '')) : lockBadge('ouverture_plis'))
+        + row('Délai d’exécution', isPaid ? ((m.delai_execution && ('' + m.delai_execution).toLowerCase() !== 'null') ? m.delai_execution + ' jours' : 'Selon le dossier') : lockBadge('delai_execution'))
+        + row('Validité des offres', isPaid ? ((m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? m.delai_validite + ' jours' : '90 jours par défaut') : lockBadge('validite_offres'))
+        + row('Marché réservé', isPaid ? ('<strong>' + varMarcheReserve + '</strong>') : varMarcheReserve)
         + row('Qualifications / agréments', '<strong>' + varQualifications + '</strong>')
         + row('Signataire', V(m.signataire, 'La Personne Responsable de la Commande Publique'))
-        + row('Publication source', V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, '—') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)))
+        + row('Publication source', V(m.bulletin, 'Quotidien officiel') + (isPaid ? (' (' + V(m.pages, '—') + ')') : ' · ' + lockBadge('pages')) + ' · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)))
         + '</table>';
 
       // Assemblage de l'interface
@@ -532,7 +576,7 @@
         + window.sectorChip(m.sector)
         + '</div>'
         + '<h1>' + V(m.title, 'Avis de marché public') + '</h1>'
-        + '<p class="mkt-ref"><strong>Réf. ' + V(m.ref, 'non spécifiée') + '</strong> · ' + V(m.bulletin, 'Quotidien officiel') + ' (' + V(m.pages, '—') + ') · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '</p>'
+        + '<p class="mkt-ref"><strong>Réf. ' + V(m.ref, 'non spécifiée') + '</strong> · ' + V(m.bulletin, 'Quotidien officiel') + (isPaid ? (' (' + V(m.pages, '—') + ')') : '') + ' · Paru le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '</p>'
         + '<div class="mkt-actions">'
         + '<button class="button" id="source-md-btn"><i data-icon="book-open-text" data-size="14"></i> Lire l\'avis en entier</button>'
         + '<button class="button secondary-button" id="follow-btn"><i data-icon="bookmark" data-size="14"></i> Suivre ce marché</button>'
@@ -627,7 +671,7 @@
         + '<div class="mk-t-row"><span class="mk-t-k">Délai accordé</span><span class="mk-t-v">' + delaiInfo + '</span></div>'
         + '<div class="mk-t-row"><span class="mk-t-k">Lieu de dépôt physique</span><span class="mk-t-v">' + V(m.deposit_place, 'Secrétariat de la PRCP') + '</span></div>'
         + '<div class="mk-t-row"><span class="mk-t-k">Horaires de réception</span><span class="mk-t-v">07h30 - 15h30 GMT (Jours ouvrés)</span></div>'
-        + '<div class="mk-t-row"><span class="mk-t-k">Ouverture des plis</span><span class="mk-t-v">' + V(m.opening_datetime, 'À la clôture') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Ouverture des plis</span><span class="mk-t-v">' + (isPaid ? V(m.opening_datetime, 'À la clôture') : lockBadge('ouverture_plis')) + '</span></div>'
         + '<div class="mk-t-row"><span class="mk-t-k">Quittance d’achat DAO</span><span class="mk-t-v">' + (m.cost_dao ? window.fmtAmount(m.cost_dao) : 'Gratuit / non précisé') + '</span></div>'
         + '</div>'
         + '</div>'
@@ -644,12 +688,11 @@
         + criteresBlock
         + '<div class="mk-t-box-highlight amber">'
         + '<span class="mk-t-k" style="color:#92400e">Marché Réservé</span>'
-        + '<b>' + varMarcheReserve + '</b>'
-        + '<span>Application stricte du quota PME décret N°2023-0273</span>'
+        + (isPaid ? ('<b>' + varMarcheReserve + '</b><span>Application stricte du quota PME décret N°2023-0273</span>') : ('<div style="margin-top:4px">' + varMarcheReserve + '</div><span>Passez à une offre Pro ou Entreprise pour voir les restrictions PME/communautaires.</span>'))
         + '</div>'
         + '<div class="mk-t-row"><span class="mk-t-k">Garantie de soumission</span><span class="mk-t-v">' + (m.caution ? window.fmtAmount(m.caution) : ('Non exigée / selon DAO' + (garantieMissing ? srcHint : ''))) + '</span></div>'
-        + '<div class="mk-t-row"><span class="mk-t-k">Délai d’exécution</span><span class="mk-t-v">' + ((m.delai_execution && ('' + m.delai_execution).toLowerCase() !== 'null') ? m.delai_execution + ' jours' : 'Selon DAO') + '</span></div>'
-        + '<div class="mk-t-row"><span class="mk-t-k">Validité des offres</span><span class="mk-t-v">' + ((m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? m.delai_validite + ' jours' : '90 jours') + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Délai d’exécution</span><span class="mk-t-v">' + (isPaid ? ((m.delai_execution && ('' + m.delai_execution).toLowerCase() !== 'null') ? m.delai_execution + ' jours' : 'Selon DAO') : lockBadge('delai_execution')) + '</span></div>'
+        + '<div class="mk-t-row"><span class="mk-t-k">Validité des offres</span><span class="mk-t-v">' + (isPaid ? ((m.delai_validite && ('' + m.delai_validite).toLowerCase() !== 'null') ? m.delai_validite + ' jours' : '90 jours') : lockBadge('validite_offres')) + '</span></div>'
         + '<a class="mk-elig-link" href="/espace" style="margin-top:6px;display:inline-block">Mettre à jour mon profil entreprise →</a>'
         + '</div>'
         + '</div>'
@@ -662,6 +705,40 @@
         + '<div class="mk-t-row"><span class="mk-t-k">Ministère de tutelle</span><span class="mk-t-v">' + V(m.ministry, 'Non rattaché') + '</span></div>'
         + '<div class="mk-t-row"><span class="mk-t-k">Financement</span><span class="mk-t-v">' + V(m.financing, 'Budget de l’État') + ' (' + V(m.fiscal_year, '2026') + ')</span></div>'
         + '<div class="mk-t-row"><span class="mk-t-k">Contacts & Renseignements</span><span class="mk-t-v">' + V(m.contacts, 'Voir dossier DAO') + '</span></div>'
+        + '</div>'
+        + '</div>'
+
+        // Carte 4 : Documents à fournir (réservé Pro & Entreprise)
+        + '<div class="mk-thematic-card">'
+        + '<h3 class="mk-thematic-title"><i data-icon="file-check2" data-size="16" style="color:var(--primary)"></i> Documents à fournir</h3>'
+        + '<div class="mk-thematic-rows">'
+        + (function () {
+            if (!isPaid) {
+              var docCnt = Number(m.documents_count || 0);
+              return '<div class="mk-t-box-highlight amber">'
+                + '<span class="mk-t-k" style="color:#92400e">Pièces administratives &amp; dossier requis</span>'
+                + '<div style="margin-top:6px">' + lockBadge('documents') + '</div>'
+                + '<span style="margin-top:6px;display:block">' + (docCnt > 0 ? (docCnt + ' pièce(s) spécifique(s) identifiée(s) pour cet avis. ') : '') + 'Passez à une offre Pro ou Entreprise pour consulter la liste complète des documents à fournir.</span>'
+                + '</div>';
+            }
+            var docs = Array.isArray(m.documents_a_fournir) ? m.documents_a_fournir : [];
+            if (docs.length) {
+              return '<div class="mk-t-box-highlight emerald">'
+                + '<span class="mk-t-k" style="color:#065f46">Pièces exigées (' + docs.length + ')</span>'
+                + '<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.5">'
+                + docs.map(function (dd) { return '<li>' + escC(dd) + '</li>'; }).join('')
+                + '</ul></div>';
+            }
+            return '<div class="mk-t-box-highlight emerald">'
+              + '<span class="mk-t-k" style="color:#065f46">Pièces administratives DGCMEF</span>'
+              + '<ul style="margin:6px 0 0;padding-left:18px;font-size:12.5px;line-height:1.5">'
+              + '<li>Attestation de situation fiscale (ASF) en cours de validité</li>'
+              + '<li>Attestation de situation cotisante (CNSS) &amp; DRTLS en cours de validité</li>'
+              + '<li>Attestation de non-engagement (AJE / Trésor Public) &amp; RCCM</li>'
+              + '<li>Certificat de non-faillite &amp; pièces techniques du DAO</li>'
+              + '</ul></div>';
+          })()
+        + '<a class="mk-elig-link" href="/coffre-fort" style="margin-top:6px;display:inline-block">Gérer mes pièces dans le Coffre-fort →</a>'
         + '</div>'
         + '</div>'
         + '</div>'
@@ -692,7 +769,7 @@
         + '<a class="button" href="/marches?sector=' + encodeURIComponent(m.sector || '') + '" style="justify-content:center"><i data-icon="layout-dashboard" data-size="15"></i> Voir d’autres marchés du secteur</a>'
         + timeline
         + '<div class="panel src-card"><div style="font-size:13px;font-weight:700;color:var(--ink);margin-bottom:8px;display:flex;align-items:center;gap:7px"><i data-icon="book-open" data-size="15" style="color:var(--primary)"></i> Source officielle</div>'
-        + 'Avis extrait du <b>' + V(m.bulletin, 'Quotidien officiel') + '</b> (' + V(m.pages, '—') + '), publié par la DGCMEF le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '.'
+        + 'Avis extrait du <b>' + V(m.bulletin, 'Quotidien officiel') + '</b>' + (isPaid ? (' (' + V(m.pages, '—') + ')') : ' · ' + lockBadge('pages')) + ', publié par la DGCMEF le ' + V(m.pub_raw, window.fmtDate(m.pub)) + '.'
         + '<button class="button secondary-button" id="view-source-btn" style="width:100%;justify-content:center;margin-top:12px"><i data-icon="book-open-text" data-size="14"></i> Lire l\'avis en entier</button>'
         + '</div>'
         + '</div></div>'
@@ -768,9 +845,9 @@
             elCard.style.background = 'linear-gradient(180deg, rgba(254,242,242,.75) 0%, var(--surface) 100%)';
           }
           if (elBoxesWrap) {
-            var reason = result
+            var reason = (result || m.status === 'result')
               ? 'Résultat publié — Soumission terminée'
-              : 'Date limite de dépôt dépassée';
+              : (m.deadline_implicite ? 'Délai par défaut (2 semaines) écoulé' : 'Date limite de dépôt dépassée');
             elBoxesWrap.style.display = 'flex';
             elBoxesWrap.style.flexDirection = 'column';
             elBoxesWrap.style.alignItems = 'center';
@@ -783,7 +860,7 @@
         }
 
         var targetIso = m.deadline_full || (m.deadline ? (m.deadline + 'T09:00:00Z') : null);
-        var isAlreadyClosed = !!result || m.status === 'result' || (targetIso && new Date(targetIso).getTime() <= Date.now());
+        var isAlreadyClosed = !!result || m.status === 'result' || m.status === 'closed' || (targetIso && new Date(targetIso).getTime() <= Date.now());
         if (isAlreadyClosed) {
           showClosedStamp();
           return;
@@ -873,43 +950,142 @@
         fetch('/api/scoring/' + encodeURIComponent(m.tok || ''), { credentials: 'include' })
           .then(function (r) { return r.ok ? r.json() : null; })
           .then(function (d) {
-            var score = (d && d.score) ? d.score : 50;
-            if (gaugeNum) gaugeNum.textContent = score;
-            if (gaugeRing) {
-              var offset = Math.max(0, 238.7 - (238.7 * score / 100));
-              gaugeRing.style.strokeDashoffset = offset;
-            }
-            if (d && d.verdict_label && verdictTag) verdictTag.textContent = d.verdict_label;
-            if (scoreTitle) scoreTitle.textContent = (d && d.personnalise) ? 'Score personnalisé PME' : 'Score générique (non personnalisé)';
-            if (d && d.points_forts && d.points_forts.length && scoreDesc) {
-              scoreDesc.textContent = d.points_forts.slice(0, 2).join(' · ');
-            }
-
             if (!extras) return;
             var persNote = (d && d.personnalise)
               ? ''
               : '<div style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:7px 10px;font-size:11.5px;color:#d1fae5">Score générique. <a href="/espace" style="color:#fff;font-weight:700;text-decoration:underline">Complétez votre profil</a> pour un score adapté à votre entreprise.</div>';
 
-            var threshHtml = '';
-            if (amt > 0) {
-              var estM = Math.round(amt * 0.934);
-              var borneInf = Math.round(estM * 0.85);
-              var tol5 = Math.round(borneInf * 0.95);
-              var borneSup = Math.round(estM * 1.15);
-              var concTxt = (d && d.concurrents_attendus != null) ? ('~' + d.concurrents_attendus) : '—';
-              threshHtml = '<div style="background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px">'
-                + '<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#a7f3d0;margin-bottom:7px">Estimation prédictive du seuil DGCMEF (Projection indicative)</div>'
-                + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:11.5px">'
-                + '<div><span style="opacity:.75">Concurrents :</span> <strong>' + concTxt + '</strong></div>'
-                + '<div><span style="opacity:.75">Borne inf. (~0,85M) :</span> <strong>~' + fcfa(borneInf) + '</strong></div>'
-                + '<div><span style="opacity:.75">Plancher tol. 5% :</span> <strong>~' + fcfa(tol5) + '</strong></div>'
-                + '<div><span style="opacity:.75">Borne sup. (1,15M) :</span> <strong>~' + fcfa(borneSup) + '</strong></div>'
-                + '</div>'
-                + '<div style="font-size:10px;opacity:.75;margin-top:6px;line-height:1.35">Calcul prédictif basé sur M = 0,5·P + 0,5·E, Borne inf. = 0,85·M et Tolérance 5% = 0,95 × Borne inf. (médiane P/E ≈ 87%).</div>'
-                + '</div>';
-            }
+            var applyGauge = function (curD) {
+              var adqOk = !curD || curD.adequation_unlocked !== false;
+              var scoreVal = (curD && curD.score != null) ? Number(curD.score) : 50;
+              var rangeStr = (curD && curD.adequation_range) ? curD.adequation_range : '45% – 65%';
+              if (adqOk) {
+                if (gaugeNum) { gaugeNum.style.fontSize = ''; gaugeNum.textContent = scoreVal; }
+                if (gaugeRing) gaugeRing.style.strokeDashoffset = Math.max(0, 238.7 - (238.7 * scoreVal / 100));
+                if (verdictTag) verdictTag.textContent = (curD && curD.verdict_label) ? curD.verdict_label : 'Favorable';
+                if (scoreTitle) scoreTitle.textContent = (curD && curD.personnalise) ? 'Score personnalisé PME & Radar' : 'Score générique (non personnalisé)';
+                if (scoreDesc) {
+                  var pts = (curD && curD.points_forts && curD.points_forts.length) ? curD.points_forts.slice(0, 2).join(' · ') : '';
+                  scoreDesc.textContent = pts || 'Calculé sur votre profil, vos alertes Radar et l’historique en base.';
+                }
+              } else {
+                var midMatch = rangeStr.match(/\d+/g);
+                var midPct = (midMatch && midMatch.length >= 2) ? (Number(midMatch[0]) + Number(midMatch[1])) / 2 : 55;
+                if (gaugeNum) {
+                  gaugeNum.style.fontSize = '13px';
+                  gaugeNum.textContent = rangeStr.replace(/\s*–\s*/, '–').replace(/%/g, '') + '%';
+                }
+                if (gaugeRing) gaugeRing.style.strokeDashoffset = Math.max(0, 238.7 - (238.7 * midPct / 100));
+                if (verdictTag) verdictTag.textContent = 'Fourchette';
+                if (scoreTitle) scoreTitle.textContent = 'Adéquation indicative (fourchette)';
+                if (scoreDesc) scoreDesc.textContent = 'Débloquez le score précis basé sur vos mots-clés, alertes Radar et historique réel.';
+              }
+            };
 
-            extras.innerHTML = persNote + threshHtml;
+            var renderExtras = function (curD) {
+              applyGauge(curD);
+              var adqOk = !curD || curD.adequation_unlocked !== false;
+              var adqRest = (curD && curD.adequation_restantes != null) ? Number(curD.adequation_restantes) : 0;
+              var adqMax = (curD && curD.adequation_quota_mensuel != null) ? Number(curD.adequation_quota_mensuel) : 3;
+              var adqBox = '';
+              if (!adqOk) {
+                if (adqRest > 0) {
+                  adqBox = '<div style="margin-bottom:8px;padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+                    + '<span style="font-size:11.5px">Fourchette vague · <strong>' + adqRest + '/' + adqMax + '</strong> scores précis restants ce mois</span>'
+                    + '<button type="button" id="unlock-adq-btn" style="background:#fff;color:#065f46;border:0;border-radius:7px;padding:6px 11px;font-size:11.5px;font-weight:700;cursor:pointer">Voir précisément</button>'
+                    + '</div>';
+                } else {
+                  adqBox = '<div style="margin-bottom:8px;padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+                    + '<span style="font-size:11.5px">Quota mensuel (' + adqMax + '/mois) atteint pour les scores précis.</span>'
+                    + '<a href="/tarifs" style="background:#fff;color:#065f46;border-radius:7px;padding:6px 11px;font-size:11.5px;font-weight:700;text-decoration:none">Passer en Entreprise (illimité) →</a>'
+                    + '</div>';
+                }
+              } else if (curD && curD.signaux_radar && curD.signaux_radar.length) {
+                adqBox = '<div style="margin-bottom:8px;padding:7px 10px;border-radius:9px;background:rgba(16,185,129,.18);border:1px solid rgba(110,231,183,.3);font-size:11.5px;color:#ecfdf5">'
+                  + '<strong>Signaux Radar &amp; Historique :</strong> ' + esc(curD.signaux_radar.slice(0, 2).join(' · '))
+                  + '</div>';
+              }
+
+              var canSeePrev = !!(curD && curD.previsions_autorisees);
+              var rest = (curD && curD.previsions_restantes != null) ? Number(curD.previsions_restantes) : 0;
+              var qMax = (curD && curD.previsions_quota_mensuel != null) ? Number(curD.previsions_quota_mensuel) : 1;
+              var concTxt = (curD && curD.concurrents_attendus != null) ? ('~' + curD.concurrents_attendus) : '—';
+              var pv = (curD && curD.prevision_prix) ? curD.prevision_prix : null;
+
+              var threshHtml = '';
+              if (amt > 0 || (Array.isArray(m.lots) && m.lots.length > 0)) {
+                var cibleTxt = canSeePrev
+                  ? (pv && pv.prix_recommande ? fcfa(pv.prix_recommande) : (amt > 0 ? '~' + fcfa(Math.round(amt * 0.85)) : '—'))
+                  : '<span style="filter:blur(4px);user-select:none">14 500 000 FCFA</span>';
+                var regTxt = (pv && pv.regime) ? esc(pv.regime) : 'Estimation DGCMEF';
+                threshHtml = '<div style="background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:10px;margin-top:6px">'
+                  + '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
+                  + '<span style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#a7f3d0">Aperçu prévisionnel</span>'
+                  + '<span style="font-size:10.5px;opacity:.85">' + regTxt + '</span>'
+                  + '</div>'
+                  + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px">'
+                  + '<div><span style="opacity:.75">Concurrents :</span> <strong>' + concTxt + '</strong></div>'
+                  + '<div><span style="opacity:.75">Cible V2 :</span> <strong>' + cibleTxt + '</strong></div>'
+                  + '</div>'
+                  + (canSeePrev
+                    ? '<div style="margin-top:8px;padding-top:7px;border-top:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+                      + '<span style="font-size:10.5px;opacity:.8">Seuils détaillés DGCMEF &amp; Simulateur disponibles après suivi :</span>'
+                      + '<a href="/mes-marches" style="color:#a7f3d0;font-size:11px;font-weight:700;text-decoration:underline">Ouvrir Mes marchés →</a>'
+                      + '</div>'
+                    : '')
+                  + '</div>';
+              }
+              var gateBox = '';
+              if (!canSeePrev) {
+                if (rest > 0) {
+                  gateBox = '<div style="margin-top:8px;padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+                    + '<span style="font-size:11.5px">Montants réservés Pro/Entreprise · <strong>' + rest + '/' + qMax + '</strong> essai gratuit ce mois</span>'
+                    + '<button type="button" id="unlock-prev-btn" style="background:#fff;color:#065f46;border:0;border-radius:7px;padding:6px 11px;font-size:11.5px;font-weight:700;cursor:pointer">Débloquer cet avis</button>'
+                    + '</div>';
+                } else {
+                  gateBox = '<div style="margin-top:8px;padding:9px 10px;border-radius:9px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+                    + '<span style="font-size:11.5px">Essai gratuit du mois utilisé (réinitialisation le 1er du mois).</span>'
+                    + '<a href="/tarifs" style="background:#fff;color:#065f46;border-radius:7px;padding:6px 11px;font-size:11.5px;font-weight:700;text-decoration:none">Passer à Pro →</a>'
+                    + '</div>';
+                }
+              }
+              extras.innerHTML = adqBox + persNote + threshHtml + gateBox;
+              var uab = document.getElementById('unlock-adq-btn');
+              if (uab) {
+                uab.addEventListener('click', function () {
+                  uab.disabled = true;
+                  uab.textContent = 'Calcul précis...';
+                  fetch('/api/scoring/' + encodeURIComponent(m.tok || '') + '/unlock-adequation', { method: 'POST', credentials: 'include' })
+                    .then(function (r) {
+                      if (!r.ok) throw new Error('HTTP ' + r.status);
+                      return r.json();
+                    })
+                    .then(function (newD) { renderExtras(newD); })
+                    .catch(function () {
+                      uab.disabled = false;
+                      uab.textContent = 'Réessayer';
+                    });
+                });
+              }
+              var ub = document.getElementById('unlock-prev-btn');
+              if (ub) {
+                ub.addEventListener('click', function () {
+                  ub.disabled = true;
+                  ub.textContent = 'Déblocage...';
+                  fetch('/api/scoring/' + encodeURIComponent(m.tok || '') + '/unlock', { method: 'POST', credentials: 'include' })
+                    .then(function (r) {
+                      if (!r.ok) throw new Error('HTTP ' + r.status);
+                      return r.json();
+                    })
+                    .then(function (newD) { renderExtras(newD); })
+                    .catch(function () {
+                      ub.disabled = false;
+                      ub.textContent = 'Réessayer';
+                    });
+                });
+              }
+            };
+            renderExtras(d);
           }).catch(function () {
             if (gaugeRing) gaugeRing.style.strokeDashoffset = '119';
           });
@@ -967,22 +1143,36 @@
             parts.push('<a class="button ghost" href="/tarifs?gate=archives_pdf" style="margin-bottom:16px"><i data-icon="lock" data-size="13"></i> Télécharger le PDF officiel — offre Entreprise</a>');
           }
           var docCss = 'font-size:13.5px;color:var(--ink);background:var(--bg,#f8f8f8);border-radius:10px;padding:16px;overflow-x:auto';
-          if (d.markdown && ('' + d.markdown).trim()) {
+          var hasMarkdown = !!(d.markdown && ('' + d.markdown).trim());
+          if (hasMarkdown) {
             parts.push('<div style="margin-top:8px"><div style="font-weight:700;font-size:13.5px;margin-bottom:8px">Texte intégral de l’avis</div>'
               + '<div style="' + docCss + '">' + window.VBF.renderDoc(d.markdown) + '</div></div>');
+          } else if ((d.sections || []).length) {
+            parts.push('<div style="margin:8px 0 12px;padding:10px 14px;border-radius:10px;background:var(--warning-light,#fffbeb);border:1px solid color-mix(in srgb,var(--warning,#d97706) 35%,transparent);color:var(--ink);font-size:13px">'
+              + '<strong>Texte intégral en attente de synchronisation</strong> — En attendant l’import du texte source complet, voici la synthèse des champs déjà extraits pour cet avis :'
+              + '</div>');
           }
-          (d.sections || []).forEach(function (s) {
-            parts.push('<div style="margin-top:8px"><div style="font-weight:700;font-size:13.5px;margin-bottom:4px">' + esc(s.titre) + '</div>'
-              + (s.origine ? '<div style="color:var(--muted);font-size:12px;margin-bottom:8px">' + esc(s.origine) + '</div>' : '')
-              + '<div style="' + docCss + '">' + window.VBF.renderDoc(s.texte) + '</div></div>');
-          });
+          if ((d.sections || []).length) {
+            var secHtml = (d.sections || []).map(function (s) {
+              return '<div style="margin-top:8px"><div style="font-weight:700;font-size:13.5px;margin-bottom:4px">' + esc(s.titre) + '</div>'
+                + (s.origine ? '<div style="color:var(--muted);font-size:12px;margin-bottom:8px">' + esc(s.origine) + '</div>' : '')
+                + '<div style="' + docCss + '">' + window.VBF.renderDoc(s.texte) + '</div></div>';
+            }).join('');
+            if (hasMarkdown) {
+              parts.push('<details style="margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--surface)">'
+                + '<summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--muted)">Afficher aussi la synthèse structurée (champs extraits)</summary>'
+                + secHtml + '</details>');
+            } else {
+              parts.push(secHtml);
+            }
+          }
           (d.communiques || []).forEach(function (cm) {
             parts.push('<div style="margin-top:16px;border-top:1px dashed var(--line);padding-top:14px">'
               + '<div style="font-weight:700;font-size:13.5px;margin-bottom:4px"><i data-icon="megaphone" data-size="13" style="color:var(--primary)"></i> ' + esc(cm.type || 'Communiqué lié')
               + (cm.date_parution ? ' <span style="color:var(--muted);font-weight:400">· ' + esc(cm.date_parution) + '</span>' : '') + '</div>'
               + '<div style="' + docCss + '">' + window.VBF.renderDoc(cm.texte) + '</div></div>');
           });
-          if (!(d.markdown && ('' + d.markdown).trim()) && !(d.sections || []).length && !(d.communiques || []).length && !d.pdf_url) {
+          if (!hasMarkdown && !(d.sections || []).length && !(d.communiques || []).length && !d.pdf_url) {
             parts.push('<p style="color:var(--muted);font-size:13.5px">Le texte source détaillé n’est pas encore disponible pour cet avis.</p>');
           }
           parts.push('</div>');
@@ -1005,8 +1195,14 @@
             .catch(function (e) {
               if (e && e.status === 401) {
                 pane.innerHTML = '<div class="panel" style="padding:24px;text-align:center"><p style="margin:0 0 14px">Connectez-vous pour consulter le texte source.</p><a class="button" href="/connexion">Se connecter</a></div>';
+              } else if (e && (e.status === 429 || e.status === 403)) {
+                var rmsg = (e.data && (e.data.detail || e.data.message)) || 'Limite temporaire de requêtes atteinte. Patientez quelques instants avant de réessayer.';
+                pane.innerHTML = '<div class="panel" style="padding:24px;text-align:center;color:var(--muted)"><strong>Accès momentanément limité :</strong> ' + esc(rmsg) + '</div>';
+              } else if (e && e.status === 404) {
+                pane.innerHTML = '<div class="panel" style="padding:24px;text-align:center;color:var(--muted)">Cet avis est introuvable ou sa référence a été mise à jour. Essayez de recharger la page.</div>';
               } else {
-                pane.innerHTML = '<div class="panel" style="padding:24px;text-align:center;color:var(--muted)">Impossible de charger le texte source pour le moment.</div>';
+                var emsg = (e && e.data && (e.data.detail || e.data.message)) || 'Impossible de charger le texte source pour le moment.';
+                pane.innerHTML = '<div class="panel" style="padding:24px;text-align:center;color:var(--muted)">' + esc(emsg) + (e && e.status ? ' <small style="opacity:.7">(HTTP ' + esc(e.status) + ')</small>' : '') + '</div>';
               }
             })
             .then(function () { busy = false; btn.innerHTML = old; if (window.renderIcons) window.renderIcons(btn); });

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 from datetime import datetime
 from urllib.parse import quote, unquote
 
@@ -115,6 +116,9 @@ PUBLIC_ROUTES = {
     "accueil": "accueil",
     "offres": "pricing",
     "tarifs": "pricing",
+    "quotidien-dgcmef": "quotidien-dgcmef",
+    "estimation-prix-marches": "estimation-prix-marches",
+    "glossaire-marches-publics": "glossaire-marches-publics",
     "connexion": "login",
     "inscription": "register",
     "mot-de-passe-oublie": "forgot-password",
@@ -164,34 +168,72 @@ def index():
     return _serve_page("accueil")
 
 
-# ----------------- SEO : robots, sitemap, llms (pages publiques uniquement) -----------------
+# ----------------- SEO : robots, sitemap, llms, IndexNow (pages publiques uniquement) -----------------
+CANONICAL_PUBLIC_URL = "https://veillebf.site"
+INDEXNOW_KEY = os.getenv("VEILLEBF_INDEXNOW_KEY", "8f4e2b9c7a1d6035e8b4c2a9f1d7306e").strip()
+
+
 def _public_base(request: Request) -> str:
-    """Origine publique dérivée de la requête (fonctionne en local, sur Vercel et sur un domaine custom)."""
-    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
-    host = (request.headers.get("host") or "").strip()
-    if host:
-        return f"{proto}://{host}"
-    return PUBLIC_URL.rstrip("/")
+    """Origine canonique publique : garantit https://veillebf.site en production sans fuite .vercel.app."""
+    host = (request.headers.get("host") or "").split(":")[0].strip().lower()
+    if host in ("127.0.0.1", "localhost"):
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http").split(",")[0].strip()
+        raw_host = (request.headers.get("host") or "127.0.0.1:8000").strip()
+        return f"{proto}://{raw_host}"
+    pub = (PUBLIC_URL or "").strip().rstrip("/")
+    if pub.startswith("https://") and "vercel.app" not in pub:
+        return pub
+    return CANONICAL_PUBLIC_URL
 
 
-# Pages publiques indexables : (chemin canonique, priorité). Aucune donnée gatée.
+# Pages publiques indexables : (chemin canonique, changefreq, priorité). Aucune donnée gatée.
 _SEO_PUBLIC_URLS = (
-    ("/", "1.0"),        # accueil
-    ("/tarifs", "0.8"),  # offres & tarifs (/offres sert la même page)
+    ("/", "daily", "1.0"),
+    ("/tarifs", "weekly", "0.9"),
+    ("/quotidien-dgcmef", "daily", "0.9"),
+    ("/estimation-prix-marches", "weekly", "0.8"),
+    ("/glossaire-marches-publics", "monthly", "0.8"),
+)
+
+_AI_CRAWLERS = (
+    "Googlebot",
+    "Bingbot",
+    "GPTBot",
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "PerplexityBot",
+    "ClaudeBot",
+    "anthropic-ai",
+    "Google-Extended",
+    "Applebot-Extended",
 )
 
 
 @app.get("/robots.txt")
 def robots_txt(request: Request):
     base = _public_base(request)
-    # Chemins privés à ne jamais indexer (routes applicatives + auth + API + assets données)
+    # Chemins privés à ne jamais indexer (routes applicatives + auth + admin + API + assets données)
     disallow = sorted({f"/{slug}" for slug in PROTECTED_ROUTES})
     disallow += [
-        "/connexion", "/inscription", "/mot-de-passe-oublie", "/auth-callback",
+        "/admin", "/connexion", "/inscription", "/mot-de-passe-oublie", "/auth-callback",
         f"/{STEALTH_ADMIN_SLUG}", "/api/", "/assets/data", "/bulletins_pdf/",
     ]
-    lines = ["User-agent: *", "Allow: /$", "Allow: /accueil", "Allow: /offres", "Allow: /tarifs"]
-    lines += [f"Disallow: {p}" for p in disallow]
+    disallow = sorted(set(disallow))
+    allow_public = [
+        "Allow: /$",
+        "Allow: /accueil",
+        "Allow: /offres",
+        "Allow: /tarifs",
+        "Allow: /quotidien-dgcmef",
+        "Allow: /estimation-prix-marches",
+        "Allow: /glossaire-marches-publics",
+        "Allow: /llms.txt",
+        "Allow: /llms-full.txt",
+    ]
+    disallow_lines = [f"Disallow: {p}" for p in disallow]
+    lines = ["User-agent: *", *allow_public, *disallow_lines]
+    for bot in _AI_CRAWLERS:
+        lines += ["", f"User-agent: {bot}", *allow_public, *disallow_lines]
     lines += ["", f"Sitemap: {base}/sitemap.xml", ""]
     return PlainTextResponse("\n".join(lines), media_type="text/plain; charset=utf-8")
 
@@ -202,8 +244,8 @@ def sitemap_xml(request: Request):
     today = datetime.now().strftime("%Y-%m-%d")
     entries = "".join(
         f"<url><loc>{base}{path}</loc><lastmod>{today}</lastmod>"
-        f"<changefreq>daily</changefreq><priority>{prio}</priority></url>"
-        for path, prio in _SEO_PUBLIC_URLS
+        f"<changefreq>{freq}</changefreq><priority>{prio}</priority></url>"
+        for path, freq, prio in _SEO_PUBLIC_URLS
     )
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -215,27 +257,63 @@ def sitemap_xml(request: Request):
 
 @app.get("/llms.txt")
 def llms_txt(request: Request):
+    llms_file = WEB_DIR / "llms.txt"
+    if llms_file.is_file():
+        return PlainTextResponse(llms_file.read_text(encoding="utf-8"), media_type="text/plain; charset=utf-8")
     base = _public_base(request)
     body = f"""# Veille BF
 
-> Plateforme de veille des marchés publics du Burkina Faso : appels d'offres de l'État, des ministères, des sociétés d'État, des ONG et des bailleurs internationaux (BAD, Banque Mondiale, Union Européenne, Agences de l'ONU), centralisés, scorés et actualisés chaque jour.
-
-Veille BF aide les entreprises burkinabè à trouver, suivre et remporter davantage de marchés publics. Le service agrège les publications officielles (ARCOP / Revue des marchés publics, DG-CMEF), les résultats d'attribution et un répertoire d'entreprises attributaires.
+> Plateforme de veille des marchés publics du Burkina Faso : appels d'offres DGCMEF, ARCOP, sociétés d'État et bailleurs internationaux, actualisés chaque jour.
 
 ## Pages publiques
-- [Accueil]({base}/accueil) : présentation du service et de la couverture des sources officielles.
-- [Offres & tarifs]({base}/tarifs) : offres Gratuit, Pro et Entreprise ; paiement Mobile Money (Orange Money, Moov Money, Wave) et carte bancaire.
-
-## Offres
-- Gratuit : consultation des bulletins officiels du mois en cours.
-- Pro : alertes, exports, résultats d'attribution, répertoire des entreprises, archives PDF.
-- Entreprise : usage avancé et accompagnement.
-
-## Notes
-- Les données détaillées (tableau de bord, fiches marché, résultats, répertoire) sont réservées aux comptes connectés et ne sont pas publiques.
-- Contact et support disponibles depuis l'espace client après connexion.
+- [Accueil]({base}/)
+- [Quotidien DGCMEF]({base}/quotidien-dgcmef)
+- [Estimation de prix & Résultats]({base}/estimation-prix-marches)
+- [Glossaire des marchés publics]({base}/glossaire-marches-publics)
+- [Offres & tarifs]({base}/tarifs)
+- [Documentation complète IA]({base}/llms-full.txt)
 """
     return PlainTextResponse(body, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/llms-full.txt")
+def llms_full_txt(request: Request):
+    llms_full_file = WEB_DIR / "llms-full.txt"
+    if llms_full_file.is_file():
+        return PlainTextResponse(llms_full_file.read_text(encoding="utf-8"), media_type="text/plain; charset=utf-8")
+    raise HTTPException(status_code=404, detail="Introuvable")
+
+
+@app.get(f"/{INDEXNOW_KEY}.txt")
+def indexnow_key_txt():
+    key_file = WEB_DIR / f"{INDEXNOW_KEY}.txt"
+    if key_file.is_file():
+        return PlainTextResponse(key_file.read_text(encoding="utf-8").strip(), media_type="text/plain; charset=utf-8")
+    return PlainTextResponse(INDEXNOW_KEY, media_type="text/plain; charset=utf-8")
+
+
+@app.get("/manifest.webmanifest")
+def pwa_manifest():
+    mf = WEB_DIR / "manifest.webmanifest"
+    if mf.is_file():
+        return Response(
+            content=mf.read_text(encoding="utf-8"),
+            media_type="application/manifest+json; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+    raise HTTPException(status_code=404, detail="Manifest introuvable")
+
+
+@app.get("/sw.js")
+def pwa_service_worker():
+    sw = WEB_DIR / "sw.js"
+    if sw.is_file():
+        return Response(
+            content=sw.read_text(encoding="utf-8"),
+            media_type="application/javascript; charset=utf-8",
+            headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"},
+        )
+    raise HTTPException(status_code=404, detail="Service Worker introuvable")
 
 
 @app.get("/assets/{asset_path:path}")

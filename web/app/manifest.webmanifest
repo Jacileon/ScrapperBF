@@ -1,0 +1,50 @@
+{
+  "id": "https://veillebf.site/",
+  "name": "Veille BF — Marchés Publics Burkina Faso",
+  "short_name": "Veille BF",
+  "description": "Veille intelligente du Quotidien des marchés publics (DGCMEF, ARCOP), résultats attribués et prévisions de prix gagnants au Burkina Faso.",
+  "start_url": "/tableau-de-bord",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f8fafc",
+  "theme_color": "#059669",
+  "lang": "fr-BF",
+  "categories": ["business", "productivity", "finance"],
+  "icons": [
+    {
+      "src": "/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Marchés ouverts",
+      "short_name": "Marchés",
+      "url": "/marches"
+    },
+    {
+      "name": "Résultats attribués",
+      "short_name": "Résultats",
+      "url": "/resultats"
+    },
+    {
+      "name": "Mon tableau de bord",
+      "short_name": "Tableau",
+      "url": "/tableau-de-bord"
+    }
+  ]
+}

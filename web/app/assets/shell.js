@@ -1,6 +1,6 @@
 // Shell applicatif officiel : sidebar, topbar, navigation, thème et recherche Ctrl+K
 (function(){
-  var D = window.DATA || { user: { initials: 'BF', name: 'Veille-BF', role: 'Base officielle temps réel' }, markets: [] };
+  var D = window.DATA || { user: { initials: 'BF', name: 'Veille BF', role: 'Base officielle temps réel' }, markets: [] };
   var page = (document.getElementById('app')||{}).dataset ? document.getElementById('app').dataset.page : '';
   
   var NAV = [
@@ -37,7 +37,7 @@
     +'<div id="vbf-sb-amount" style="margin-top:2px;font-weight:700;color:var(--ink)">—</div>'
     +'</div>'
     +'<div style="padding:0 12px 6px"><a class="button secondary-button" href="/accueil" style="width:100%;justify-content:center;gap:8px;font-size:12px;padding:7px 12px"><i data-icon="globe" data-size="14"></i> Page d’accueil publique</a></div>'
-    +'<div style="padding:0 12px 10px"><a class="button secondary-button" href="mailto:support@veille.bf?subject=Demande%20de%20support" style="width:100%;justify-content:center;gap:8px;font-size:12.5px;padding:9px 12px"><i data-icon="life-buoy" data-size="15"></i> Contact Support</a></div>'
+    +'<div style="padding:0 12px 10px"><a class="button secondary-button" href="/aide" style="width:100%;justify-content:center;gap:8px;font-size:12.5px;padding:9px 12px"><i data-icon="message-circle" data-size="15"></i> Contacter le support</a></div>'
     +'<div class="sidebar-footer"><div class="sidebar-footer-brand"><img class="mini-logo" src="/assets/logo.svg" alt=""><div><strong style="display:block;font-size:12px;color:var(--ink)">VEILLE BF</strong><span style="font-size:10px">Veille BF en temps réel</span></div></div>'
     +'</div>'
     +'</aside>'
@@ -265,6 +265,8 @@
       +'<div class="user-info"><strong>'+esc(name)+'</strong><span class="plan-badge '+esc(plan)+'">'+esc(planNom)+'</span></div>'
       +'<div class="user-dropdown" id="user-dd">'
       +'<div class="dd-head"><strong>'+esc(name)+'</strong><span>'+esc(u.email||'')+'</span></div>'
+      +'<a href="/compte"><i data-icon="user" data-size="16"></i> Mon compte &amp; Abonnement</a>'
+      +'<a href="/aide"><i data-icon="message-circle" data-size="16"></i> Contacter le support</a>'
       +(plan==='gratuit' ? '<a href="/tarifs"><i data-icon="sparkles" data-size="16"></i> Passer à Pro</a>' : '')
       +'<button type="button" id="logout-btn"><i data-icon="log-out" data-size="16"></i> Déconnexion</button>'
       +'</div>';

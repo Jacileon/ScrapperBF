@@ -4,6 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
   <title>Résultats · VEILLE BF</title>
   <link rel="icon" href="/assets/logo.svg">
   <link rel="stylesheet" href="/assets/app.css?v=20261202">
@@ -417,6 +418,13 @@
           color: var(--danger, #dc2626);
         }
   </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
 
 <body>
@@ -1012,13 +1020,18 @@
 
           var winnerBox = '<div id="res-winner-box">' + buildWinnerBoxHtml(r.infructueux, r.motif, r.attributaire, r.attributaire_canon, r.montant) + '</div>';
 
-          var threshInitial = window.renderThresholdBox ? window.renderThresholdBox(r.budget_prev, {
-            budget_prev: r.budget_prev,
-            moyenne_offres: r.moyenne_offres,
-            borne_inf: r.borne_inf,
-            seuil_tol: r.seuil_tol,
-            borne_sup: r.borne_sup
-          }) : '';
+          var threshInitial = '';
+          try {
+            if (window.renderThresholdBox) {
+              threshInitial = window.renderThresholdBox(r.budget_prev, {
+                budget_prev: r.budget_prev,
+                moyenne_offres: r.moyenne_offres,
+                borne_inf: r.borne_inf,
+                seuil_tol: r.seuil_tol,
+                borne_sup: r.borne_sup
+              }) || '';
+            }
+          } catch (_e) { threshInitial = ''; }
 
           var infoBoxes = '<div class="res-info-grid">'
             + '<div class="res-info-box"><span>Bulletin officiel</span><b>' + window.cleanVal(r.bulletin, '—') + (r.pages ? ' (p. ' + r.pages + ')' : '') + '</b></div>'

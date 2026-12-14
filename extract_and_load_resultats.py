@@ -581,7 +581,15 @@ def save_resultat_to_db(conn: sqlite3.Connection, data: dict, unit: dict,
         if not isinstance(lot, dict):
             continue
 
-        num_lot = lot.get("numero") or idx
+        raw_num_lot = lot.get("numero")
+        if isinstance(raw_num_lot, int):
+            num_lot = raw_num_lot
+        elif isinstance(raw_num_lot, str):
+            import re as _re_lot
+            _m_lot = _re_lot.search(r"(\d+)", raw_num_lot)
+            num_lot = int(_m_lot.group(1)) if _m_lot else idx
+        else:
+            num_lot = parse_int_safe(raw_num_lot) or idx
         intitule = lot.get("intitule") or (f"Lot {num_lot}" if len(lots_list) > 1 else "Lot unique")
         nb_plis = lot.get("nombre_plis_recus") or root.get("nombre_plis_recus")
 
@@ -599,6 +607,10 @@ def save_resultat_to_db(conn: sqlite3.Connection, data: dict, unit: dict,
             (attr.get("montant_max_ttc") or attr.get("montant_ttc")) if isinstance(attr, dict)
             else (lot.get("montant_attribue_max") or lot.get("montant_attribue"))
         )
+        if lot.get("infructueux"):
+            attr_nom = None
+            attr_min = None
+            attr_max = None
         delai = attr.get("delai_execution") if isinstance(attr, dict) else lot.get("delai")
 
         borne_inf = parse_int_safe(lot.get("borne_anormalement_basse") or lot.get("borne_inferieure"))

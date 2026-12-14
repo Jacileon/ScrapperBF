@@ -43,7 +43,7 @@
 .icon-text{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-size:13px}
 .icon-text:hover{background:var(--bg);color:var(--ink)}
 
-.topbar{grid-column:2;display:flex;align-items:center;justify-content:flex-end;gap:14px;height:var(--header-h);padding:0 28px;background:var(--surface);border-bottom:1px solid var(--line)}
+.topbar{grid-column:2;position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:flex-end;gap:14px;height:var(--header-h);padding:0 28px;background:var(--surface);border-bottom:1px solid var(--line)}
 .topbar-left{margin-right:auto;display:flex;align-items:center;gap:12px;min-width:0}
 .menu-toggle{display:none;padding:8px;border:none;background:none;color:var(--ink);cursor:pointer;border-radius:8px}
 .kbar-trigger{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--muted);cursor:pointer;font-size:13px;min-width:200px}

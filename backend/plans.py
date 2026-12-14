@@ -26,6 +26,7 @@ FEAT_ARCHIVES_PDF = "archives_pdf"       # télécharger le PDF officiel du bull
 FEAT_RADAR_NOTIF = "radar_notifications" # notifications quand un concurrent surveillé gagne
 FEAT_ALERTE_WHATSAPP = "alerte_whatsapp" # canal WhatsApp direct (< 10 min)
 FEAT_ALERTE_SMS = "alerte_sms"           # canal SMS d'urgence — désactivé pour tous (non disponible)
+FEAT_PREVISIONS = "previsions"           # prévisions de prix & seuils DGCMEF (illimité Pro+, 3/mois Gratuit)
 
 # -1 = illimité
 PLANS: dict[str, dict] = {
@@ -51,10 +52,15 @@ PLANS: dict[str, dict] = {
             FEAT_RADAR_NOTIF: False,   # pas de notification concurrent
             FEAT_ALERTE_WHATSAPP: False,
             FEAT_ALERTE_SMS: False,
+            FEAT_PREVISIONS: False,  # 3 prévisions offertes/mois (montants masqués sinon)
         },
         "quotas": {
-            "recherches_par_jour": 15,
+            "recherches_par_jour": 10,
             "fiches_par_jour": 10,
+            "previsions_par_mois": 1,
+            "simulations_par_mois": 1,
+            "adequation_par_mois": 3,
+            "suivis_max": 1,
             "radar_concurrents_max": 1,    # 1 concurrent pour tester, sans notification
             "radar_opportunites_max": 0,
             "radar_mots_cles_max": 0,
@@ -64,8 +70,10 @@ PLANS: dict[str, dict] = {
             "utilisateurs": "1",
             "historique": "30 derniers jours",
             "bulletins_pdf": "Mois en cours uniquement",
-            "recherches_jour": "15 / jour",
+            "recherches_jour": "10 / jour",
             "fiches_jour": "10 / jour",
+            "suivis": "1 marché suivi",
+            "previsions": "1 / mois (concurrents visibles)",
             "radar_concurrents": "1 (sans alerte)",
             "radar_opportunites": "—",
             "radar_mots_cles": "—",
@@ -98,12 +106,17 @@ PLANS: dict[str, dict] = {
             FEAT_TEXTE_SOURCE: True,    # lecture du texte intégral (avis + communiqués)
             FEAT_ARCHIVES_PDF: False,   # téléchargement PDF réservé à l'offre Entreprise
             FEAT_RADAR_NOTIF: True,
-            FEAT_ALERTE_WHATSAPP: True,
-            FEAT_ALERTE_SMS: False,    # SMS d'urgence non disponible (même en Pro)
+            FEAT_ALERTE_WHATSAPP: False,  # WhatsApp prioritaire réservé à Entreprise
+            FEAT_ALERTE_SMS: False,       # SMS d'urgence non disponible
+            FEAT_PREVISIONS: True,
         },
         "quotas": {
             "recherches_par_jour": -1,
             "fiches_par_jour": -1,
+            "previsions_par_mois": 15,
+            "simulations_par_mois": 10,
+            "adequation_par_mois": 15,
+            "suivis_max": 10,
             "radar_concurrents_max": 5,
             "radar_opportunites_max": 10,
             "radar_mots_cles_max": 2,
@@ -112,9 +125,11 @@ PLANS: dict[str, dict] = {
         "limites": {
             "utilisateurs": "1",
             "historique": "Complet",
-            "bulletins_pdf": "Archives complètes (toutes les années)",
+            "bulletins_pdf": "Lecture du texte extrait uniquement",
             "recherches_jour": "Illimité",
             "fiches_jour": "Illimité",
+            "suivis": "Jusqu'à 10 marchés suivis",
+            "previsions": "15 prévisions + 10 simulations / mois",
             "radar_concurrents": "5",
             "radar_opportunites": "10",
             "radar_mots_cles": "2",
@@ -123,10 +138,10 @@ PLANS: dict[str, dict] = {
         "mise_en_avant": [
             "Recherche et fiches illimitées",
             "Résultats et attributaires complets",
-            "Tous les bulletins PDF officiels (archives complètes)",
-            "Répertoire des entreprises soumissionnaires",
-            "Alertes email & WhatsApp",
-            "Export CSV / Excel",
+            "Lecture du texte extrait des bulletins",
+            "15 prévisions V2 & 10 simulations / mois",
+            "Jusqu'à 10 marchés suivis & Export CSV simple",
+            "Radar (5 concurrents, 2 mots-clés, 10 opportunités) + Email",
         ],
     },
     "entreprise": {
@@ -151,30 +166,40 @@ PLANS: dict[str, dict] = {
             FEAT_RADAR_NOTIF: True,
             FEAT_ALERTE_WHATSAPP: True,
             FEAT_ALERTE_SMS: False,    # SMS d'urgence non disponible
+            FEAT_PREVISIONS: True,
         },
         "quotas": {
             "recherches_par_jour": -1,
             "fiches_par_jour": -1,
+            "previsions_par_mois": -1,
+            "simulations_par_mois": -1,
+            "adequation_par_mois": -1,
+            "suivis_max": -1,
             "radar_concurrents_max": -1,
             "radar_opportunites_max": -1,
             "radar_mots_cles_max": -1,
         },
         "support": "Prioritaire",
         "limites": {
-            "utilisateurs": "Jusqu'à 5",
+            "utilisateurs": "Jusqu'à 5 (suivi partagé)",
             "historique": "Complet",
-            "bulletins_pdf": "Archives complètes (toutes les années)",
+            "bulletins_pdf": "Téléchargement illimité PDF (toutes années)",
             "recherches_jour": "Illimité",
             "fiches_jour": "Illimité",
+            "suivis": "Illimité + suivi partagé collaborateurs",
+            "previsions": "Illimité + 3 postures + Simulateur illimité",
             "radar_concurrents": "Illimité",
             "radar_opportunites": "Illimité",
             "radar_mots_cles": "Illimité",
             "canal_email": "Synthèse + temps réel",
         },
         "mise_en_avant": [
-            "Tout l'offre Pro",
-            "Comptes multi-utilisateurs (équipe)",
-            "Support prioritaire",
+            "Téléchargement illimité des PDFs officiels (toutes années)",
+            "Dossier complet imprimable (lots, prévisions V2, checklist)",
+            "Prévisions V2 & Simulateur illimités (3 postures tactiques)",
+            "Radar illimité + WhatsApp prioritaire + Alertes communiqués",
+            "Rappels pièces ASF/CNSS/DRT (J-15/J-5) & Profil Autorités",
+            "Jusqu'à 5 utilisateurs + Suivi partagé + API + Support prioritaire",
         ],
     },
 }

@@ -1,0 +1,27 @@
+# Veille BF
+
+> Veille BF (https://veillebf.site) est la plateforme de référence de veille et d'intelligence des marchés publics au Burkina Faso : indexation quotidienne du Quotidien des marchés publics (DGCMEF), publications ARCOP, sociétés d'État et bailleurs internationaux, résultats d'attribution, prévision de prix gagnants (seuil OAB 0,85·M) et radar concurrentiel.
+
+Veille BF aide les entreprises burkinabè (BTP, génie civil, fournitures, informatique, santé, énergie, bureaux d'études et consultants) à détecter plus vite les appels d'offres pertinents, éviter les rejets administratifs ou pour offre anormalement basse, et suivre les attributions officielles en FCFA (XOF).
+
+## Pages publiques canoniques
+- [Accueil — Veille BF](https://veillebf.site/) : présentation de Veille BF, couverture du Quotidien des marchés publics au Burkina Faso et FAQ.
+- [Quotidien des marchés publics DGCMEF](https://veillebf.site/quotidien-dgcmef) : guide sur les appels d'offres DGCMEF, demandes de prix, AMI, communiqués et secteurs couverts.
+- [Résultats d'attribution & Prévision de prix](https://veillebf.site/estimation-prix-marches) : méthodologie d'estimation des prix gagnants, seuil d'offre anormalement basse (OAB 0,85·M) et radar concurrentiel.
+- [Glossaire des marchés publics](https://veillebf.site/glossaire-marches-publics) : définitions de référence (DGCMEF, ARCOP, PRM, DAO, DP, AMI, OAB, caution, ASF, CNSS, DRTLS).
+- [Offres & Tarifs](https://veillebf.site/tarifs) : formules Gratuit (0 FCFA), Pro (10 000 FCFA/mois) et Entreprise (15 000 FCFA/mois), paiement Mobile Money (Orange Money, Moov Money, Wave) et carte bancaire.
+- [Documentation complète IA](https://veillebf.site/llms-full.txt) : documentation exhaustive pour moteurs d'IA et assistants de recherche.
+
+## Sources officielles indexées
+- Direction Générale du Contrôle des Marchés Publics et des Engagements Financiers (DGCMEF) — Quotidien des marchés publics (avis, communiqués, résultats)
+- Autorité de Régulation de la Commande Publique (ARCOP) — Revue des marchés publics et textes réglementaires
+- Sociétés d'État, ministères et collectivités du Burkina Faso (SONABEL, ONEA, SONABHY, CHU, mairies, régions)
+- Bailleurs internationaux opérant au Burkina Faso (Banque Mondiale, BAD, Union Européenne, agences des Nations Unies)
+
+## Offres et tarifs (FCFA / XOF)
+- **Gratuit (0 FCFA)** : bulletins PDF du mois en cours, historique des 30 derniers jours, 10 recherches/jour, 10 fiches/jour, 1 marché suivi, 1 prévision + 1 simulation/mois, 3 scores d'adéquation/mois, 1 concurrent sur le radar (sans notification).
+- **Pro (10 000 FCFA/mois · 27 000 FCFA/trimestre · 96 000 FCFA/an)** : recherches et fiches illimitées, historique complet, résultats d'attribution et montants complets, répertoire des entreprises, lecture du texte intégral extrait des avis et communiqués, 10 marchés suivis, 15 prévisions V2 + 10 simulations/mois, alertes e-mail (synthèse + temps réel), export CSV, radar (5 concurrents, 10 opportunités, 2 mots-clés).
+- **Entreprise (15 000 FCFA/mois · 40 500 FCFA/trimestre · 144 000 FCFA/an)** : jusqu'à 5 utilisateurs, tout Pro en illimité (suivis, prévisions V2 avec 3 postures tactiques, simulateur, radar), téléchargement illimité des bulletins PDF officiels, export dossier complet imprimable, alertes WhatsApp directes (< 10 min), rappels d'expiration de pièces (ASF/CNSS/DRT J-15/J-5), accès API et support prioritaire.
+
+## Accès à l'application
+- Les données détaillées (tableau de bord, fiches marché, résultats, répertoire entreprises, radar) sont accessibles après connexion sur https://veillebf.site/connexion ou inscription sur https://veillebf.site/inscription.

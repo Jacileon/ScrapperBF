@@ -62,3 +62,56 @@ button,input,select,textarea{font:inherit}
 @media (max-width:760px){.button{min-height:44px}}
 @media (max-width:480px){.auth-panel{padding:24px 20px}.filter-grid{grid-template-columns:1fr}}
 @media (max-width:430px){.auth-panel{border-radius:12px;padding:24px 20px}}
+
+
+/* ---- Global Mobile Responsive & PWA Safe-Area Enhancements (2026-12-08) ---- */
+html, body {
+  max-width: 100%;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: rgba(5, 150, 105, 0.12);
+}
+
+@media (display-mode: standalone) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+@media (max-width: 768px) {
+  .table-wrap, .ad-table-wrap, .panel table {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mkt-info-table, .ad-table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .button, button, a.button, input, select {
+    min-height: 40px;
+  }
+  .page-head, .section-head, .toolbar, .ad-toolbar, .filters-bar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+  .ad-tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+  }
+  .ad-tab {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .kpi-grid, .stats-grid, .ad-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .kpi-grid, .stats-grid, .ad-stats {
+    grid-template-columns: 1fr !important;
+  }
+}

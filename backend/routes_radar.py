@@ -58,7 +58,50 @@ def list_radar(user: dict = Depends(require_user)):
                 "marches_gagnes": stats["gagnes"] or 0,
                 "dernier_gain": last_dict,
             })
-        return {"results": out, "total": len(out)}
+        return {
+            "results": out,
+            "total": len(out),
+            "quotas": {
+                "concurrents_max": get_quota(plan_of(user), "radar_concurrents_max"),
+                "opportunites_max": get_quota(plan_of(user), "radar_opportunites_max"),
+                "mots_cles_max": get_quota(plan_of(user), "radar_mots_cles_max"),
+            },
+        }
+    finally:
+        conn.close()
+
+
+@router.get("/opportunites")
+def radar_opportunites(user: dict = Depends(require_user)):
+    """Opportunités récentes correspondant aux alertes/secteurs de l'utilisateur, plafonnées selon l'offre."""
+    max_opp = get_quota(plan_of(user), "radar_opportunites_max")
+    if max_opp is not None and int(max_opp) == 0:
+        raise HTTPException(
+            status_code=402,
+            detail={
+                "code": "upgrade_required",
+                "feature": "radar_opportunites",
+                "plan_actuel": plan_of(user),
+                "message": "La détection d'opportunités Radar nécessite l'offre Pro (10) ou Entreprise (illimité).",
+            },
+        )
+    limit_sql = 50 if (max_opp is None or int(max_opp) < 0) else int(max_opp)
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            """SELECT id, objet_marche, autorite_contractante, secteur_activite,
+                      budget_previsionnel_fcfa, date_limite_depot, date_parution_iso
+               FROM annonces_avis
+               ORDER BY COALESCE(date_parution_iso, substr(date_extraction, 1, 10)) DESC, id DESC
+               LIMIT ?""",
+            (limit_sql,),
+        ).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["tok"] = encode_opaque_id("mkt", d.pop("id"))
+            out.append(d)
+        return {"results": out, "total": len(out), "opportunites_max": max_opp}
     finally:
         conn.close()
 

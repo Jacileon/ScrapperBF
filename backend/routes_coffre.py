@@ -32,6 +32,18 @@ class DocIn(BaseModel):
     nom: str
     type: Optional[str] = None
     contenu_base64: str
+    date_expiration: Optional[str] = None
+
+
+def _ensure_coffre_exp_col(conn) -> None:
+    try:
+        conn.execute("ALTER TABLE coffre_documents ADD COLUMN date_expiration TEXT")
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
 
 
 def _safe(name: str) -> str:
@@ -42,8 +54,9 @@ def _safe(name: str) -> str:
 def liste(user: dict = Depends(require_user)):
     conn = get_db()
     try:
+        _ensure_coffre_exp_col(conn)
         rows = conn.execute(
-            "SELECT id, nom, type, taille, cree_le FROM coffre_documents WHERE user_id = ? ORDER BY cree_le DESC",
+            "SELECT id, nom, type, taille, date_expiration, cree_le FROM coffre_documents WHERE user_id = ? ORDER BY cree_le DESC",
             (user["id"],),
         ).fetchall()
         out = []
@@ -77,9 +90,10 @@ def ajouter(body: DocIn, user: dict = Depends(require_user)):
 
     conn = get_db()
     try:
+        _ensure_coffre_exp_col(conn)
         cur = conn.execute(
-            "INSERT INTO coffre_documents (user_id, nom, type, taille, chemin) VALUES (?,?,?,?,?) RETURNING id",
-            (user["id"], body.nom[:120], body.type, len(data), str(path)),
+            "INSERT INTO coffre_documents (user_id, nom, type, taille, chemin, date_expiration) VALUES (?,?,?,?,?,?) RETURNING id",
+            (user["id"], body.nom[:120], body.type, len(data), str(path), (body.date_expiration or "").strip()[:10] or None),
         )
         new_id = cur.fetchone()[0]
         conn.commit()

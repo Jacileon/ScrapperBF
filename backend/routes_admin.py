@@ -458,11 +458,13 @@ def admin_securite(limit: int = 100, admin: dict = Depends(require_admin)):
     des données (rate-limit par compte dépassé). Alimenté par security_mw.
     """
     from backend.security_mw import ensure_scraping_table
+    from backend.routes_auth import ensure_login_logs_table
 
     limit = max(1, min(int(limit or 100), 500))
     conn = get_db()
     try:
         ensure_scraping_table(conn)  # tolère l'absence d'incident (table vide)
+        ensure_login_logs_table(conn)
         rows = conn.execute(
             f"""SELECT s.id, s.user_id, s.user_email, s.ip, s.categorie, s.chemin,
                        s.methode, s.compteur, s.fenetre_sec, s.seuil, s.cree_le,
@@ -489,7 +491,15 @@ def admin_securite(limit: int = 100, admin: dict = Depends(require_admin)):
         except Exception:
             conn.rollback()
             top = []
-        return {"results": out, "total": len(out), "top": top}
+        try:
+            logins = [dict(l) for l in conn.execute(
+                f"""SELECT id, user_id, email, ip, user_agent, methode, succes, cree_le
+                    FROM login_logs ORDER BY id DESC LIMIT {limit}"""
+            ).fetchall()]
+        except Exception:
+            conn.rollback()
+            logins = []
+        return {"results": out, "total": len(out), "top": top, "logins": logins}
     finally:
         conn.close()
 
@@ -544,5 +554,85 @@ def admin_send_message(body: AdminMessageIn, admin: dict = Depends(require_admin
             sent = len(users)
         conn.commit()
         return {"ok": True, "sent": sent}
+    finally:
+        conn.close()
+
+
+# --------------------------------------------------------------------------- #
+# Gestion des témoignages (page d'accueil)
+# --------------------------------------------------------------------------- #
+class TemoignageIn(BaseModel):
+    auteur_nom: str
+    auteur_role: str = ""
+    citation: str
+    note: int = 5
+    ordre: int = 0
+
+
+class TemoignagePatch(BaseModel):
+    actif: Optional[int] = None
+    ordre: Optional[int] = None
+
+
+@router.get("/temoignages")
+def admin_list_temoignages(admin: dict = Depends(require_admin)):
+    from backend.routes_public import ensure_temoignages_table
+    conn = get_db()
+    try:
+        ensure_temoignages_table(conn)
+        rows = conn.execute("SELECT * FROM temoignages ORDER BY ordre ASC, id DESC").fetchall()
+        return {"results": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@router.post("/temoignages")
+def admin_create_temoignage(body: TemoignageIn, admin: dict = Depends(require_admin)):
+    from datetime import datetime as _dt
+    from backend.routes_public import ensure_temoignages_table
+    nom = (body.auteur_nom or "").strip()
+    role = (body.auteur_role or "").strip()
+    cit = (body.citation or "").strip()
+    if not nom or not cit:
+        raise HTTPException(status_code=400, detail="Nom et témoignage requis.")
+    note = min(max(int(body.note or 5), 1), 5)
+    conn = get_db()
+    try:
+        ensure_temoignages_table(conn)
+        conn.execute(
+            "INSERT INTO temoignages (auteur_nom, auteur_role, citation, note, actif, ordre, created_at) VALUES (?, ?, ?, ?, 1, ?, ?)",
+            (nom, role, cit, note, int(body.ordre or 0), _dt.utcnow().isoformat(timespec="seconds")),
+        )
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@router.patch("/temoignages/{tid}")
+def admin_patch_temoignage(tid: int, body: TemoignagePatch, admin: dict = Depends(require_admin)):
+    from backend.routes_public import ensure_temoignages_table
+    conn = get_db()
+    try:
+        ensure_temoignages_table(conn)
+        if body.actif is not None:
+            conn.execute("UPDATE temoignages SET actif = ? WHERE id = ?", (1 if body.actif else 0, tid))
+        if body.ordre is not None:
+            conn.execute("UPDATE temoignages SET ordre = ? WHERE id = ?", (int(body.ordre), tid))
+        conn.commit()
+        return {"ok": True}
+    finally:
+        conn.close()
+
+
+@router.delete("/temoignages/{tid}")
+def admin_delete_temoignage(tid: int, admin: dict = Depends(require_admin)):
+    from backend.routes_public import ensure_temoignages_table
+    conn = get_db()
+    try:
+        ensure_temoignages_table(conn)
+        conn.execute("DELETE FROM temoignages WHERE id = ?", (tid,))
+        conn.commit()
+        return {"ok": True}
     finally:
         conn.close()

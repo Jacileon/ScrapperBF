@@ -548,7 +548,8 @@
         + '</div>';
     }
 
-    if (eVal && eVal > 0) {
+    var canSeeAmounts = !(opts && opts.locked === true);
+    if (eVal && eVal > 0 && canSeeAmounts) {
       var estM = Math.round(eVal * 0.934);
       var estBinf = Math.round(eVal * 0.795);
       var estTol = Math.round(estBinf * 0.95);

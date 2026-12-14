@@ -4,53 +4,240 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Support & Documentation · VEILLE BF</title>
+  <meta name="robots" content="noindex, nofollow">
+  <title>Support, Chat &amp; Tickets · VEILLE BF</title>
   <link rel="icon" href="/assets/logo.svg">
   <link rel="stylesheet" href="/assets/app.css?v=20261202">
   <link rel="stylesheet" href="/assets/app-shell.css?v=20261202">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#059669">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+  <script src="/assets/pwa.js?v=20261208b" defer></script>
+  <style>
+    .sup-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+    .sup-tabs{display:inline-flex;gap:4px;padding:4px;background:var(--bg-alt);border:1px solid var(--line);border-radius:10px;margin-bottom:18px}
+    .sup-tab{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s}
+    .sup-tab:hover{color:var(--ink)}
+    .sup-tab.active{background:var(--surface);color:var(--primary);box-shadow:var(--shadow-sm)}
+    .sup-panel{display:none}
+    .sup-panel.active{display:block}
+
+    .sup-admin-note{display:flex;align-items:center;gap:8px;padding:10px 14px;margin-bottom:14px;border-radius:10px;background:var(--blue-light);color:var(--blue);border:1px solid color-mix(in srgb,var(--blue) 25%,transparent);font-size:12.5px;font-weight:600}
+
+    .sup-new-box{padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm);margin-bottom:16px}
+    .sup-new-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
+    .sup-fld{display:flex;flex-direction:column;gap:5px}
+    .sup-fld label{font-size:12px;font-weight:600;color:var(--muted)}
+    .sup-fld input,.sup-fld select,.sup-fld textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink);font-size:13px;font-family:inherit}
+    .sup-fld input:focus,.sup-fld select:focus,.sup-fld textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 15%,transparent)}
+
+    .sup-layout{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:stretch}
+    .sup-col-list,.sup-col-chat{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;min-width:0;overflow:hidden}
+    .sup-col-list{max-height:660px}
+    .sup-col-chat{min-height:540px;max-height:660px}
+
+    .sup-list-head{padding:12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:10px;background:var(--surface)}
+    .sup-filters{display:flex;gap:5px;flex-wrap:wrap}
+    .sup-pill{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--muted);font-size:11.5px;font-weight:600;cursor:pointer;transition:all .15s}
+    .sup-pill:hover{color:var(--ink)}
+    .sup-pill.active{background:var(--primary);border-color:var(--primary);color:#fff}
+    .sup-search-wrap{position:relative}
+    .sup-search-wrap input{width:100%;padding:8px 10px 8px 32px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:12.5px}
+    .sup-search-wrap .sup-search-ico{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none;display:inline-flex}
+
+    .sup-list-body{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+    .sup-ticket-item{width:100%;text-align:left;padding:11px 12px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s;display:flex;flex-direction:column;gap:5px}
+    .sup-ticket-item:hover{background:var(--bg-alt)}
+    .sup-ticket-item.active{background:var(--primary-light);border-color:color-mix(in srgb,var(--primary) 35%,transparent)}
+    .sup-tk-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
+    .sup-tk-ref{font-size:11px;font-weight:700;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+    .sup-tk-title{font-size:13.5px;font-weight:700;color:var(--ink);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .sup-tk-snippet{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .sup-tk-meta{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+
+    .sup-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;line-height:1.4;white-space:nowrap}
+    .sup-st-ouvert{background:var(--warning-light);color:var(--warning)}
+    .sup-st-repondu{background:var(--success-light);color:var(--success)}
+    .sup-st-ferme{background:var(--bg-alt);color:var(--muted)}
+    .sup-prio-urgente{background:var(--danger-light);color:var(--danger)}
+    .sup-prio-haute{background:var(--accent-light);color:var(--accent)}
+
+    .sup-chat-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;background:var(--surface)}
+    .sup-chat-head h2{margin:0 0 4px;font-size:16px;font-weight:800}
+    .sup-chat-sub{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .sup-chat-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+
+    .sup-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--bg)}
+    .sup-msg-row{display:flex;flex-direction:column;max-width:82%}
+    .sup-msg-row.is-user{align-self:flex-end;align-items:flex-end}
+    .sup-msg-row.is-support{align-self:flex-start;align-items:flex-start}
+    .sup-msg-meta{font-size:11px;color:var(--muted);margin-bottom:4px;display:flex;align-items:center;gap:6px}
+    .sup-msg-bubble{padding:10px 14px;border-radius:14px;font-size:13.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word;box-shadow:var(--shadow-sm)}
+    .sup-msg-row.is-user .sup-msg-bubble{background:var(--primary);color:#fff;border-bottom-right-radius:4px}
+    .sup-msg-row.is-support .sup-msg-bubble{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-bottom-left-radius:4px}
+
+    .sup-composer{padding:12px 14px;border-top:1px solid var(--line);background:var(--surface);display:flex;gap:10px;align-items:flex-end}
+    .sup-composer textarea{flex:1;min-height:42px;max-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font-size:13.5px;resize:none;font-family:inherit;line-height:1.4}
+    .sup-composer textarea:focus{outline:none;border-color:var(--primary)}
+    .sup-closed-bar{padding:12px 16px;border-top:1px solid var(--line);background:var(--bg-alt);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+
+    .sup-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:36px 20px;color:var(--muted);gap:10px}
+    .sup-empty-ico{width:48px;height:48px;border-radius:12px;background:var(--primary-light);color:var(--primary);display:flex;align-items:center;justify-content:center}
+
+    @media (max-width: 900px){
+      .sup-new-grid{grid-template-columns:1fr}
+      .sup-layout{grid-template-columns:1fr}
+      .sup-col-list{max-height:320px}
+      .sup-col-chat{min-height:440px;max-height:none}
+      .sup-msg-row{max-width:92%}
+    }
+  </style>
 </head>
 
 <body>
   <div id="app" data-page="support"></div>
   <main class="main" id="main-content">
-    <div style="margin-bottom:20px">
-      <h1 style="font-size:24px;font-weight:800;margin:0 0 4px">Documentation & Assistance</h1>
-      <p class="muted" style="margin:0">Guide technique et fonctionnement de la plateforme Veille BF</p>
+    <div class="sup-head">
+      <div>
+        <h1 style="font-size:24px;font-weight:800;margin:0 0 4px">Support, Chat &amp; Tickets</h1>
+        <p class="muted" style="margin:0">Discutez directement avec notre équipe support, suivez vos tickets et consultez l'aide.</p>
+      </div>
+      <button type="button" class="button" id="sup-btn-new-top">
+        <i data-icon="plus" data-size="16"></i> Nouveau ticket
+      </button>
     </div>
 
-    <div class="support-contacts">
-      <div class="support-card">
-        <div class="sc-ico" style="background:var(--primary)"><i data-icon="landmark" data-size="20"></i></div>
-        <div>
-          <strong>Source Officielle</strong>
-          <div class="sc-sub">Direction Générale du Contrôle des Marchés Publics et des Engagements Financiers (DGCMEF)
+    <div class="sup-tabs" id="sup-tabs" role="tablist">
+      <button type="button" class="sup-tab active" data-tab="chat" role="tab" aria-selected="true">
+        <i data-icon="message-circle" data-size="15"></i> Chat &amp; Tickets
+      </button>
+      <button type="button" class="sup-tab" data-tab="faq" role="tab" aria-selected="false">
+        <i data-icon="book-open" data-size="15"></i> Aide &amp; FAQ
+      </button>
+    </div>
+
+    <section class="sup-panel active" data-panel="chat" id="panel-chat">
+      <div id="sup-auth-gate" class="panel" hidden style="text-align:center;padding:44px 24px">
+        <div class="sup-empty-ico" style="margin:0 auto 12px"><i data-icon="lock" data-size="22"></i></div>
+        <h2 style="margin:0 0 6px">Connectez-vous pour accéder au chat support</h2>
+        <p class="muted" style="max-width:460px;margin:0 auto 18px">Créez un ticket et échangez en direct avec l'équipe Veille BF depuis votre espace membre.</p>
+        <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+          <a class="button" href="/connexion">Se connecter</a>
+          <a class="button secondary-button" href="/inscription">Créer un compte</a>
+        </div>
+      </div>
+
+      <div id="sup-chat-workspace" hidden>
+        <div class="sup-admin-note" id="sup-admin-note" hidden>
+          <i data-icon="shield-check" data-size="16"></i>
+          <span>Mode Administrateur : visualisez et répondez aux tickets de tous les utilisateurs.</span>
+        </div>
+
+        <div class="sup-new-box" id="tk-new-box" hidden>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <strong style="font-size:15px">Ouvrir un nouveau ticket</strong>
+            <button type="button" class="icon-btn" id="tk-close-form" aria-label="Fermer"><i data-icon="x" data-size="16"></i></button>
           </div>
-          <div class="muted" style="font-size:12px;margin-top:4px">Ministère de l'Économie, des Finances et de la
-            Prospective</div>
+          <div class="sup-new-grid">
+            <div class="sup-fld">
+              <label for="tk-sujet">Sujet *</label>
+              <input id="tk-sujet" placeholder="Ex. Question sur un marché ou PDF">
+            </div>
+            <div class="sup-fld">
+              <label for="tk-cat">Catégorie</label>
+              <select id="tk-cat">
+                <option value="Général">Général</option>
+                <option value="Technique">Technique</option>
+                <option value="Abonnement & Facturation">Abonnement &amp; Facturation</option>
+                <option value="Données & Marchés">Données &amp; Marchés</option>
+              </select>
+            </div>
+            <div class="sup-fld">
+              <label for="tk-prio">Priorité</label>
+              <select id="tk-prio">
+                <option value="normale">Normale</option>
+                <option value="haute">Haute</option>
+                <option value="urgente">Urgente</option>
+              </select>
+            </div>
+          </div>
+          <div class="sup-fld" style="margin-bottom:12px">
+            <label for="tk-msg">Votre message *</label>
+            <textarea id="tk-msg" rows="3" placeholder="Décrivez votre besoin ou votre question en détail…"></textarea>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+            <button type="button" class="button secondary-button" id="tk-cancel">Annuler</button>
+            <button type="button" class="button" id="tk-submit"><i data-icon="check" data-size="15"></i> Envoyer le ticket</button>
+          </div>
+        </div>
+
+        <div class="sup-layout">
+          <aside class="sup-col-list" aria-label="Liste des tickets">
+            <div class="sup-list-head">
+              <div class="sup-filters" id="tk-filters">
+                <button type="button" class="sup-pill active" data-tk-st="all">Tous</button>
+                <button type="button" class="sup-pill" data-tk-st="ouvert">Ouverts</button>
+                <button type="button" class="sup-pill" data-tk-st="repondu">Répondus</button>
+                <button type="button" class="sup-pill" data-tk-st="ferme">Fermés</button>
+              </div>
+              <div class="sup-search-wrap">
+                <span class="sup-search-ico"><i data-icon="search" data-size="14"></i></span>
+                <input id="tk-search" type="search" placeholder="Rechercher un ticket…">
+              </div>
+            </div>
+            <div class="sup-list-body" id="tk-list">
+              <div class="sup-empty"><span class="muted">Chargement des tickets…</span></div>
+            </div>
+          </aside>
+
+          <section class="sup-col-chat" id="tk-chat-pane" aria-label="Fil de discussion">
+            <div class="sup-empty">
+              <div class="sup-empty-ico"><i data-icon="message-circle" data-size="22"></i></div>
+              <strong style="color:var(--ink)">Sélectionnez un ticket</strong>
+              <span style="font-size:13px">Choisissez une conversation à gauche ou ouvrez un nouveau ticket.</span>
+            </div>
+          </section>
         </div>
       </div>
-      <div class="support-card">
-        <div class="sc-ico" style="background:#059669"><i data-icon="database" data-size="20"></i></div>
-        <div>
-          <strong>Base Dynamique DGCMEF</strong>
-          <div class="sc-sub" id="sup-live-stats">Données officielles actualisées en temps réel via l'API</div>
-          <div class="muted" style="font-size:12px;margin-top:4px">Synchronisation continue des bulletins et
-            attributions</div>
+    </section>
+
+    <section class="sup-panel" data-panel="faq" id="panel-faq">
+      <div class="support-contacts">
+        <div class="support-card">
+          <div class="sc-ico" style="background:var(--primary)"><i data-icon="landmark" data-size="20"></i></div>
+          <div>
+            <strong>Source Officielle</strong>
+            <div class="sc-sub">Direction Générale du Contrôle des Marchés Publics et des Engagements Financiers (DGCMEF)</div>
+            <div class="muted" style="font-size:12px;margin-top:4px">Ministère de l'Économie, des Finances et de la Prospective</div>
+          </div>
+        </div>
+        <div class="support-card">
+          <div class="sc-ico" style="background:#059669"><i data-icon="database" data-size="20"></i></div>
+          <div>
+            <strong>Base Dynamique DGCMEF</strong>
+            <div class="sc-sub" id="sup-live-stats">Données officielles actualisées en temps réel via l'API</div>
+            <div class="muted" style="font-size:12px;margin-top:4px">Synchronisation continue des bulletins et attributions</div>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="panel">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px"><i data-icon="book-open"
-          data-size="18"></i><span style="font-weight:700;font-size:16px">Questions fréquentes & Guide technique</span>
+      <div class="panel">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px">
+          <i data-icon="book-open" data-size="18"></i>
+          <span style="font-weight:700;font-size:16px">Questions fréquentes &amp; Guide technique</span>
+        </div>
+        <div id="faq"></div>
       </div>
-      <div id="faq"></div>
-    </div>
 
-    <div class="panel" style="margin-top:16px;font-size:13px;color:var(--muted)">
-      Plateforme d'exploration de la commande publique burkinabè · DGCMEF Ouagadougou.
-    </div>
+      <div class="panel" style="margin-top:16px;font-size:13px;color:var(--muted)">
+        Plateforme d'exploration de la commande publique burkinabè · DGCMEF Ouagadougou.
+      </div>
+    </section>
   </main>
+
   <script src="/assets/session.js?v=20261202"></script>
   <script src="/assets/live-data.js?v=20261202"></script>
   <script src="/assets/icons.js?v=20261202"></script>
@@ -68,17 +255,333 @@
   <script>
     (function () {
       var faq = [
-        ['D\'où proviennent les marchés répertoriés ?', 'Toutes les données proviennent des quotidiens officiels de la commande publique publiés par la DGCMEF du Burkina Faso. Les 29 derniers quotidiens (du 1er octobre au 22 novembre 2026) ont été scannés, extraits et structurés en base relationnelle.'],
-        ['Quelles informations sont extraites de chaque avis ?', '29 variables normalisées sont enregistrées : référence, autorité contractante, ministère de tutelle, objet détaillé, procédure, catégorie, source de financement, budget prévisionnel, cautions, allotissement, critères d\'agrément, dates et heures limites de dépôt, lieux de dépôt, contacts et remarques.'],
-        ['Comment fonctionne le découpage des lots ?', 'Chaque annonce multi-lots fait l\'objet d\'une décomposition relationnelle dans la table `detail_lots`. Les 946 lots unitaires sont consultables avec leur intitulé, leur montant spécifique et leur caution de soumission.'],
-        ['Comment exporter les données ?', 'Vous pouvez télécharger l\'intégralité des marchés consolidés au format CSV via le bouton d\'export présent sur la page Marchés Publics ou directement depuis votre espace abonné.'],
-        ['Comment interroger l\'API programmatique ?', 'L\'offre Entreprise inclut des clés API sécurisées (en-tête X-API-Key) et des jetons opaques consultables depuis votre page Mon compte.']
+        ['D\'où proviennent les marchés répertoriés&nbsp;?', 'Toutes les données proviennent des quotidiens officiels de la commande publique publiés par la DGCMEF du Burkina Faso. Les quotidiens officiels sont scannés, extraits et structurés en base relationnelle.'],
+        ['Quelles informations sont extraites de chaque avis&nbsp;?', 'Des variables normalisées sont enregistrées : référence, autorité contractante, ministère de tutelle, objet détaillé, procédure, catégorie, source de financement, budget prévisionnel, cautions, allotissement, critères d\'agrément, dates et heures limites de dépôt, lieux de dépôt, contacts et remarques.'],
+        ['Comment fonctionne le découpage des lots&nbsp;?', 'Chaque annonce multi-lots fait l\'objet d\'une décomposition relationnelle détaillée. Chaque lot unitaire est consultable avec son intitulé, son montant spécifique et sa caution de soumission.'],
+        ['Comment exporter les données&nbsp;?', 'Selon votre offre (Pro ou Entreprise), vous pouvez exporter les marchés au format CSV ou générer un dossier complet imprimable depuis Mes marchés.'],
+        ['Comment interroger l\'API programmatique&nbsp;?', 'L\'offre Entreprise inclut des clés API sécurisées (en-tête X-API-Key) consultables depuis votre page Mon compte.']
       ];
       document.getElementById('faq').innerHTML = faq.map(function (f) {
-        return '<div class="faq-item"><button class="faq-q"><span>' + f[0] + '</span><i data-icon="chevron-down" data-size="16"></i></button><div class="faq-a">' + f[1] + '</div></div>';
+        return '<div class="faq-item"><button class="faq-q" type="button"><span>' + f[0] + '</span><i data-icon="chevron-down" data-size="16"></i></button><div class="faq-a">' + f[1] + '</div></div>';
       }).join('');
       document.querySelectorAll('.faq-q').forEach(function (q) { q.addEventListener('click', function () { q.parentNode.classList.toggle('open'); }); });
-      window.renderIcons(document.getElementById('faq'));
+      if (window.renderIcons) window.renderIcons(document.getElementById('faq'));
+    })();
+  </script>
+  <script>
+    (function () {
+      var V = window.VBF;
+      if (!V) return;
+
+      function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+          return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+      }
+
+      var _allTickets = [];
+      var _tkFilter = 'all';
+      var _tkSearch = '';
+      var _selectedTok = null;
+      var _isAdmin = false;
+
+      function activateTab(tabName) {
+        document.querySelectorAll('#sup-tabs .sup-tab').forEach(function (b) {
+          var on = b.getAttribute('data-tab') === tabName;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.sup-panel').forEach(function (p) {
+          p.classList.toggle('active', p.getAttribute('data-panel') === tabName);
+        });
+      }
+
+      document.getElementById('sup-tabs').addEventListener('click', function (e) {
+        var b = e.target.closest('.sup-tab');
+        if (b) activateTab(b.getAttribute('data-tab'));
+      });
+
+      function statusMeta(st) {
+        if (st === 'ferme') return { cls: 'sup-st-ferme', lbl: 'Fermé' };
+        if (st === 'repondu') return { cls: 'sup-st-repondu', lbl: 'Répondu' };
+        return { cls: 'sup-st-ouvert', lbl: 'Ouvert' };
+      }
+
+      function prioBadge(prio) {
+        var p = String(prio || 'normale').toLowerCase();
+        if (p === 'urgente') return '<span class="sup-badge sup-prio-urgente">Urgente</span>';
+        if (p === 'haute') return '<span class="sup-badge sup-prio-haute">Haute</span>';
+        return '';
+      }
+
+      function getFilteredTickets() {
+        var q = _tkSearch.toLowerCase();
+        return _allTickets.filter(function (t) {
+          if (_tkFilter !== 'all' && (t.statut || 'ouvert') !== _tkFilter) return false;
+          if (q) {
+            var hay = ((t.sujet || '') + ' ' + (t.categorie || '') + ' ' + (t.user_nom || '') + ' ' + (t.tok || '') + ' '
+              + (t.messages || []).map(function (m) { return m.message || ''; }).join(' ')).toLowerCase();
+            if (hay.indexOf(q) < 0) return false;
+          }
+          return true;
+        });
+      }
+
+      function renderChatPane() {
+        var pane = document.getElementById('tk-chat-pane');
+        if (!pane) return;
+        var ticket = _allTickets.find(function (t) { return t.tok === _selectedTok; });
+        if (!ticket) {
+          pane.innerHTML =
+            '<div class="sup-empty">'
+            + '<div class="sup-empty-ico"><i data-icon="message-circle" data-size="22"></i></div>'
+            + '<strong style="color:var(--ink)">' + (_allTickets.length ? 'Sélectionnez un ticket' : 'Aucun ticket pour le moment') + '</strong>'
+            + '<span style="font-size:13px">Choisissez une discussion dans la liste ou créez un nouveau ticket pour discuter avec le support.</span>'
+            + '</div>';
+          if (window.renderIcons) window.renderIcons(pane);
+          return;
+        }
+
+        var st = statusMeta(ticket.statut || 'ouvert');
+        var tkShort = (ticket.tok || '').slice(0, 10);
+        var msgs = ticket.messages || [];
+        var msgsHtml = msgs.length ? msgs.map(function (m) {
+          var isSupport = m.sender_role === 'admin';
+          var sender = esc(m.sender_nom || (isSupport ? 'Équipe Support' : 'Vous')) + (isSupport ? ' · Support Veille BF' : '');
+          return '<div class="sup-msg-row ' + (isSupport ? 'is-support' : 'is-user') + '">'
+            + '<div class="sup-msg-meta"><strong>' + sender + '</strong><span>' + esc(m.cree_le || '') + '</span></div>'
+            + '<div class="sup-msg-bubble">' + esc(m.message || '') + '</div>'
+            + '</div>';
+        }).join('') : '<div class="sup-empty"><span class="muted">Aucun message dans ce ticket.</span></div>';
+
+        var isClosed = (ticket.statut === 'ferme');
+        var actionBtn = isClosed
+          ? '<button type="button" class="button secondary-button" id="tk-chat-reopen" style="min-height:32px;padding:5px 11px;font-size:12px">Rouvrir</button>'
+          : '<button type="button" class="button secondary-button" id="tk-chat-close" style="min-height:32px;padding:5px 11px;font-size:12px">Clôturer</button>';
+
+        var footerHtml = isClosed
+          ? '<div class="sup-closed-bar"><span>Ce ticket est clôturé. Rouvrez-le pour continuer la conversation.</span><button type="button" class="button secondary-button" id="tk-chat-reopen-foot" style="min-height:32px;padding:5px 11px;font-size:12px">Rouvrir le ticket</button></div>'
+          : '<div class="sup-composer">'
+            + '<textarea id="tk-reply-inp" rows="2" placeholder="Écrivez votre message au support… (Entrée pour envoyer, Maj+Entrée pour nouvelle ligne)"></textarea>'
+            + '<button type="button" class="button" id="tk-reply-send"><i data-icon="arrow-right" data-size="15"></i> Envoyer</button>'
+            + '</div>';
+
+        pane.innerHTML =
+          '<div class="sup-chat-head">'
+          + '  <div style="min-width:0">'
+          + '    <h2>' + esc(ticket.sujet) + '</h2>'
+          + '    <div class="sup-chat-sub">'
+          + '      <span class="sup-tk-ref">#' + esc(tkShort) + '</span>'
+          + '      <span>· ' + esc(ticket.categorie || 'Général') + '</span>'
+          + (_isAdmin && ticket.user_nom ? '<span>· ' + esc(ticket.user_nom) + '</span>' : '')
+          + '      <span>· Maj : ' + esc(ticket.maj_le || ticket.cree_le || '') + '</span>'
+          + '    </div>'
+          + '  </div>'
+          + '  <div class="sup-chat-actions">'
+          +      prioBadge(ticket.priorite)
+          + '    <span class="sup-badge ' + st.cls + '">' + st.lbl + '</span>'
+          +      actionBtn
+          + '  </div>'
+          + '</div>'
+          + '<div class="sup-messages" id="tk-messages-scroll">' + msgsHtml + '</div>'
+          + footerHtml;
+
+        if (window.renderIcons) window.renderIcons(pane);
+        var sc = document.getElementById('tk-messages-scroll');
+        if (sc) sc.scrollTop = sc.scrollHeight;
+
+        function sendReply() {
+          var inp = document.getElementById('tk-reply-inp');
+          var btn = document.getElementById('tk-reply-send');
+          var msg = inp ? inp.value.trim() : '';
+          if (msg.length < 2) {
+            V.toast('Votre message doit contenir au moins 2 caractères.', true);
+            return;
+          }
+          if (btn) btn.disabled = true;
+          V.api('/api/support/tickets/' + encodeURIComponent(ticket.tok) + '/reply', { body: { message: msg } })
+            .then(function () {
+              V.toast('Message envoyé');
+              return loadTickets(ticket.tok);
+            })
+            .catch(function (err) {
+              V.toast((err && err.data && err.data.detail) || 'Erreur lors de l\'envoi.', true);
+            })
+            .finally(function () { if (btn) btn.disabled = false; });
+        }
+
+        var sendBtn = document.getElementById('tk-reply-send');
+        var replyInp = document.getElementById('tk-reply-inp');
+        if (sendBtn) sendBtn.addEventListener('click', sendReply);
+        if (replyInp) {
+          replyInp.addEventListener('keydown', function (ev) {
+            if (ev.key === 'Enter' && !ev.shiftKey) {
+              ev.preventDefault();
+              sendReply();
+            }
+          });
+        }
+
+        function setTicketStatus(nextStatus) {
+          V.api('/api/support/tickets/' + encodeURIComponent(ticket.tok) + '/status', {
+            method: 'PATCH',
+            body: { statut: nextStatus }
+          }).then(function () {
+            V.toast(nextStatus === 'ferme' ? 'Ticket clôturé' : 'Ticket rouvert');
+            loadTickets(ticket.tok);
+          }).catch(function () {
+            V.toast('Impossible de modifier le statut.', true);
+          });
+        }
+
+        var btnClose = document.getElementById('tk-chat-close');
+        var btnReopen = document.getElementById('tk-chat-reopen');
+        var btnReopenFoot = document.getElementById('tk-chat-reopen-foot');
+        if (btnClose) btnClose.addEventListener('click', function () { setTicketStatus('ferme'); });
+        if (btnReopen) btnReopen.addEventListener('click', function () { setTicketStatus('ouvert'); });
+        if (btnReopenFoot) btnReopenFoot.addEventListener('click', function () { setTicketStatus('ouvert'); });
+      }
+
+      function renderTicketsList() {
+        var listEl = document.getElementById('tk-list');
+        if (!listEl) return;
+        var filtered = getFilteredTickets();
+        if (!filtered.length) {
+          listEl.innerHTML = '<div class="sup-empty"><span class="muted" style="font-size:12.5px">Aucun ticket trouvé pour ce filtre.</span></div>';
+          renderChatPane();
+          return;
+        }
+        if (!_selectedTok || !filtered.some(function (t) { return t.tok === _selectedTok; })) {
+          _selectedTok = filtered[0].tok;
+        }
+        listEl.innerHTML = filtered.map(function (t) {
+          var st = statusMeta(t.statut || 'ouvert');
+          var msgs = t.messages || [];
+          var lastMsg = msgs.length ? msgs[msgs.length - 1].message : '';
+          var active = t.tok === _selectedTok ? ' active' : '';
+          var tkShort = (t.tok || '').slice(0, 10);
+          return '<button type="button" class="sup-ticket-item' + active + '" data-tk-select="' + esc(t.tok) + '">'
+            + '  <div class="sup-tk-top">'
+            + '    <span class="sup-tk-ref">#' + esc(tkShort) + '</span>'
+            + '    <div style="display:flex;gap:4px;align-items:center">' + prioBadge(t.priorite) + '<span class="sup-badge ' + st.cls + '">' + st.lbl + '</span></div>'
+            + '  </div>'
+            + '  <div class="sup-tk-title">' + esc(t.sujet) + '</div>'
+            + '  <div class="sup-tk-snippet">' + esc(lastMsg || t.categorie || '') + '</div>'
+            + '  <div class="sup-tk-meta"><span>' + esc(t.categorie || 'Général') + (_isAdmin && t.user_nom ? ' · ' + esc(t.user_nom) : '') + '</span><span>' + esc((t.maj_le || t.cree_le || '').slice(0, 16)) + '</span></div>'
+            + '</button>';
+        }).join('');
+
+        listEl.querySelectorAll('[data-tk-select]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            _selectedTok = btn.getAttribute('data-tk-select');
+            renderTicketsList();
+            if (window.innerWidth <= 900) {
+              var pane = document.getElementById('tk-chat-pane');
+              if (pane) pane.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          });
+        });
+
+        renderChatPane();
+      }
+
+      function loadTickets(selectTok) {
+        if (selectTok) _selectedTok = selectTok;
+        return V.api('/api/support/tickets').then(function (d) {
+          _isAdmin = !!d.is_admin;
+          var admBanner = document.getElementById('sup-admin-note');
+          if (admBanner) admBanner.hidden = !_isAdmin;
+          _allTickets = d.results || [];
+          var cnt = d.counts || { total: _allTickets.length, ouvert: 0, repondu: 0, ferme: 0 };
+          var lbls = {
+            all: 'Tous (' + (cnt.total || 0) + ')',
+            ouvert: 'Ouverts (' + (cnt.ouvert || 0) + ')',
+            repondu: 'Répondus (' + (cnt.repondu || 0) + ')',
+            ferme: 'Fermés (' + (cnt.ferme || 0) + ')'
+          };
+          document.querySelectorAll('#tk-filters [data-tk-st]').forEach(function (b) {
+            var k = b.getAttribute('data-tk-st');
+            if (lbls[k]) b.textContent = lbls[k];
+          });
+          renderTicketsList();
+        }).catch(function () {
+          var listEl = document.getElementById('tk-list');
+          if (listEl) listEl.innerHTML = '<div class="sup-empty"><span class="muted">Impossible de charger vos tickets.</span></div>';
+        });
+      }
+
+      function toggleNewForm(open) {
+        var box = document.getElementById('tk-new-box');
+        if (!box) return;
+        box.hidden = (open === undefined) ? !box.hidden : !open;
+        if (!box.hidden) {
+          activateTab('chat');
+          var s = document.getElementById('tk-sujet');
+          if (s) s.focus();
+        }
+      }
+
+      V.me().then(function (u) {
+        var gate = document.getElementById('sup-auth-gate');
+        var ws = document.getElementById('sup-chat-workspace');
+        var topNew = document.getElementById('sup-btn-new-top');
+        if (!u) {
+          if (gate) gate.hidden = false;
+          if (ws) ws.hidden = true;
+          if (topNew) topNew.hidden = true;
+          return;
+        }
+        if (gate) gate.hidden = true;
+        if (ws) ws.hidden = false;
+        if (topNew) topNew.hidden = false;
+
+        if (topNew) topNew.addEventListener('click', function () { toggleNewForm(); });
+        var btnCloseForm = document.getElementById('tk-close-form');
+        var btnCancel = document.getElementById('tk-cancel');
+        if (btnCloseForm) btnCloseForm.addEventListener('click', function () { toggleNewForm(false); });
+        if (btnCancel) btnCancel.addEventListener('click', function () { toggleNewForm(false); });
+
+        var btnSubmit = document.getElementById('tk-submit');
+        if (btnSubmit) {
+          btnSubmit.addEventListener('click', function () {
+            var sujet = document.getElementById('tk-sujet').value.trim();
+            var cat = document.getElementById('tk-cat').value;
+            var prio = document.getElementById('tk-prio').value;
+            var msg = document.getElementById('tk-msg').value.trim();
+            if (sujet.length < 3 || msg.length < 5) {
+              V.toast('Sujet (min 3 car.) et message (min 5 car.) requis.', true);
+              return;
+            }
+            btnSubmit.disabled = true;
+            V.api('/api/support/tickets', {
+              body: { sujet: sujet, categorie: cat, priorite: prio, message: msg }
+            }).then(function (res) {
+              document.getElementById('tk-sujet').value = '';
+              document.getElementById('tk-msg').value = '';
+              toggleNewForm(false);
+              V.toast('Ticket créé');
+              loadTickets(res && res.tok ? res.tok : null);
+            }).catch(function (err) {
+              V.toast((err && err.data && err.data.detail) || 'Erreur lors de la création du ticket.', true);
+            }).finally(function () { btnSubmit.disabled = false; });
+          });
+        }
+
+        document.getElementById('tk-filters').addEventListener('click', function (ev) {
+          var b = ev.target.closest('[data-tk-st]');
+          if (!b) return;
+          _tkFilter = b.getAttribute('data-tk-st');
+          document.querySelectorAll('#tk-filters [data-tk-st]').forEach(function (x) { x.classList.toggle('active', x === b); });
+          renderTicketsList();
+        });
+
+        document.getElementById('tk-search').addEventListener('input', function () {
+          _tkSearch = this.value.trim();
+          renderTicketsList();
+        });
+
+        loadTickets();
+      });
     })();
   </script>
   <script src="/assets/shell.js?v=20261202"></script>

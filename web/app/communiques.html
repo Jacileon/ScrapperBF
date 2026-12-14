@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Communiqués officiels · VEILLE BF</title>
 <link rel="icon" href="/assets/logo.svg">
 <link rel="stylesheet" href="/assets/app.css?v=20261202">
@@ -14,6 +15,13 @@
 .cm-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
 .mk-card{cursor:pointer}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
 <body>
 <div id="app" data-page="communiques"></div>
@@ -151,7 +159,7 @@ window.VBF_LIVE.ready().then(function(D){
     dAuth.innerHTML = '<i data-icon="landmark" data-size="14"></i> <span>'+V(m.authority,'DGCMEF / Autorité publique')+'</span>';
     var meta = '<div class="cm-meta">'
       + box('Référence', esc(V(m.ref,'—')))
-      + box('Publication', esc(V(m.bulletin,'—'))+(cleanPubDate(V(m.pub_raw, window.fmtDate(m.pub)))?' · '+esc(cleanPubDate(V(m.pub_raw, window.fmtDate(m.pub)))):''))
+      + box('Publication', (m.bulletin_locked || !m.bulletin ? 'Bulletin officiel (Offre Pro)' : esc(m.bulletin))+(cleanPubDate(V(m.pub_raw, window.fmtDate(m.pub)))?' · '+esc(cleanPubDate(V(m.pub_raw, window.fmtDate(m.pub)))):''))
       + (m.motif?box('Motif / Action', esc(m.motif), true):'')
       + (m.deadline?box('Nouvelle échéance', esc(V(m.deadline_raw, window.fmtDate(m.deadline)))+(m.deadline_time?' à '+esc(m.deadline_time):'')):'')
       + '</div>';

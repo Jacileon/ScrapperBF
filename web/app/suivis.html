@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Mes marchés suivis · VEILLE BF</title>
 <link rel="icon" href="/assets/logo.svg">
 <link rel="stylesheet" href="/assets/app.css?v=20261202">
@@ -182,6 +183,13 @@
 .sv-drawer-hd{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--line)}
 .sv-drawer-fr{flex:1;width:100%;border:0;background:var(--bg)}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
 <body>
 <div id="app" data-page="suivis"></div>
@@ -627,7 +635,20 @@
     else if(curTab==='ecosystem') activePane = partners;
     else activePane = (s==='result') ? listen : (listen + prep);
 
-    return head + subNav + activePane;
+    var comBanner = '';
+    if (Array.isArray(it.communiques_lies) && it.communiques_lies.length) {
+      comBanner = '<div style="margin:6px 0 10px;padding:10px 13px;border-radius:11px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;font-size:12.5px">'
+        + '<strong>⚠️ Communiqué officiel détecté sur cet avis :</strong> '
+        + it.communiques_lies.map(function (cm) {
+          return '<span>' + esc(cm.type || 'Communiqué') + (cm.bulletin ? ' (' + esc(cm.bulletin) + ')' : '')
+            + (cm.nouvelle_date ? ' · Nouvelle date : <b>' + esc(cm.nouvelle_date) + '</b>' : '')
+            + (cm.tok ? ' <a href="/fiche?t=' + encodeURIComponent(cm.tok) + '" style="color:#b45309;font-weight:700;text-decoration:underline">Lire</a>' : '')
+            + '</span>';
+        }).join(' · ')
+        + '</div>';
+    }
+
+    return head + comBanner + subNav + activePane;
   }
 
   // ---------- liste filtrée ----------
@@ -730,14 +751,100 @@
       .then(function(d){
         var el=document.getElementById('sv-scoring-box');
         if(!el || !d || ST.selId!==sel.avis_tok) return;
+        var canSee=!!d.previsions_autorisees;
+        var pv=d.prevision_prix||{};
         var zp=d.zone_prix||{};
-        var zone=(zp.q1&&zp.q3)?(fcfa(zp.q1)+' – '+fcfa(zp.q3)):(zp.median?fcfa(zp.median):'—');
-        el.innerHTML='<div style="background:#064e3b;color:#fff;border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:center">'
+        var prixRec=canSee ? (pv.prix_recommande?fcfa(pv.prix_recommande):(d.montant_probable?fcfa(d.montant_probable):'—')) : '••• ••• FCFA';
+        var binfTxt=canSee ? (pv.borne_inf_pred?fcfa(pv.borne_inf_pred):(zp.q1?fcfa(zp.q1):'—')) : '••• ••• FCFA';
+        var topHtml='<div style="background:#064e3b;color:#fff;border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;align-items:center">'
           +'<div><span style="font-size:10px;text-transform:uppercase;opacity:.75;display:block">Score PME</span><b style="font-size:18px">'+(d.score||50)+' / 100</b> <span style="font-size:11px;opacity:.85">('+(d.verdict_label||'À étudier')+')</span></div>'
           +'<div><span style="font-size:10px;text-transform:uppercase;opacity:.75;display:block">Concurrents attendus</span><b style="font-size:13.5px">'+(d.concurrents_attendus!=null?'~'+d.concurrents_attendus:'—')+'</b></div>'
-          +'<div><span style="font-size:10px;text-transform:uppercase;opacity:.75;display:block">Montant probable</span><b style="font-size:13.5px">'+(d.montant_probable?fcfa(d.montant_probable):'—')+'</b></div>'
-          +'<div><span style="font-size:10px;text-transform:uppercase;opacity:.75;display:block">Zone prix gagnante</span><b style="font-size:12.5px">'+zone+'</b></div>'
+          +'<div><span style="font-size:10px;text-transform:uppercase;opacity:.75;display:block">Prix recommandé V2</span><b style="font-size:13.5px'+(canSee?'':';filter:blur(4px);user-select:none')+'">'+prixRec+'</b></div>'
+          +'<div><span style="font-size:10px;text-transform:uppercase;opacity:.75;display:block">Borne inf. DGCMEF</span><b style="font-size:12.5px'+(canSee?'':';filter:blur(4px);user-select:none')+'">'+binfTxt+'</b></div>'
           +'</div>';
+
+        var simHtml='';
+        if(canSee){
+          simHtml='<div id="sv-sim-wrap" style="margin-top:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:12px 14px">'
+            +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px">'
+            +'<strong style="font-size:13px;color:#0f172a">Simulateur « Tester mon offre »</strong>'
+            +(pv.regime?'<span style="font-size:11px;background:#ecfdf5;color:#047857;padding:2px 8px;border-radius:999px;font-weight:700">'+esc(pv.regime)+' · Confiance '+esc(pv.confiance||'Moyenne')+'</span>':'')
+            +'</div>'
+            +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+            +'<input id="sv-sim-input" type="number" min="1000" step="1000" placeholder="Saisir votre montant en FCFA (ex: 15500000)" style="flex:1;min-width:210px;padding:9px 12px;border:1.5px solid #cbd5e1;border-radius:9px;font-size:13.5px">'
+            +'<button type="button" class="button" id="sv-sim-btn" style="padding:9px 14px;font-size:13px">Tester mon offre</button>'
+            +'</div>'
+            +'<div id="sv-sim-result" style="margin-top:10px"></div>'
+            +'<div style="margin-top:10px;padding-top:9px;border-top:1px solid #e2e8f0;display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between">'
+            +'<span style="font-size:11.5px;color:#64748b">Exporter ce dossier :</span>'
+            +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+            +'<a class="button ghost" href="/api/suivis/'+encodeURIComponent(sel.avis_tok)+'/export?fmt=csv" style="padding:5px 10px;font-size:12px;text-decoration:none">CSV (Pro+)</a>'
+            +'<a class="button ghost" href="/api/suivis/'+encodeURIComponent(sel.avis_tok)+'/export?fmt=html" target="_blank" style="padding:5px 10px;font-size:12px;text-decoration:none">Dossier complet (Entreprise)</a>'
+            +'</div></div>'
+            +'</div>';
+        } else {
+          var rest=Number(d.previsions_restantes||0);
+          simHtml='<div style="margin-top:10px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:12px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'
+            +'<span style="font-size:12.5px;color:#334155"><strong>Simulateur « Tester mon offre »</strong> : comparez votre prix aux seuils DGCMEF ('+(rest>0?rest+'/1 déblocage gratuit ce mois':'quota gratuit épuisé')+')</span>'
+            +(rest>0?'<button type="button" class="button" id="sv-unlock-btn" style="padding:7px 12px;font-size:12px">Débloquer (1/1)</button>':'<a class="button" href="/tarifs" style="padding:7px 12px;font-size:12px;text-decoration:none">Passer à Pro →</a>')
+            +'</div>';
+        }
+        el.innerHTML=topHtml+simHtml;
+
+        var ubtn=document.getElementById('sv-unlock-btn');
+        if(ubtn){
+          ubtn.addEventListener('click',function(){
+            ubtn.disabled=true; ubtn.textContent='Déblocage...';
+            fetch('/api/scoring/'+encodeURIComponent(sel.avis_tok)+'/unlock',{method:'POST',credentials:'include'})
+              .then(function(r){ return r.ok?r.json():null; })
+              .then(function(nd){ if(nd) loadScoringForDetail(sel); })
+              .catch(function(){ ubtn.disabled=false; ubtn.textContent='Réessayer'; });
+          });
+        }
+
+        var sbtn=document.getElementById('sv-sim-btn');
+        var sinp=document.getElementById('sv-sim-input');
+        var sres=document.getElementById('sv-sim-result');
+        if(sbtn && sinp && sres){
+          var runSim=function(){
+            var val=parseInt(String(sinp.value||'').replace(/\s+/g,''),10)||0;
+            if(val<=0){ sres.innerHTML='<span style="color:#b91c1c;font-size:12px">Veuillez entrer un montant supérieur à 0 FCFA.</span>'; return; }
+            sbtn.disabled=true; sbtn.textContent='Analyse…';
+            fetch('/api/scoring/'+encodeURIComponent(sel.avis_tok)+'/simuler',{
+              method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},
+              body:JSON.stringify({montant_fcfa:val})
+            }).then(function(r){ return r.json().then(function(j){ return {ok:r.ok,data:j}; }); })
+              .then(function(out){
+                sbtn.disabled=false; sbtn.textContent='Tester mon offre';
+                if(!out.ok){
+                  sres.innerHTML='<div style="color:#b91c1c;font-size:12.5px;font-weight:600">'+esc((out.data&&out.data.detail)||'Simulation impossible.')+'</div>';
+                  return;
+                }
+                var sv=out.data, sd=sv.seuils||{};
+                sres.innerHTML='<div style="background:#fff;border:1.5px solid '+esc(sv.couleur)+';border-radius:10px;padding:10px 12px">'
+                  +'<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">'
+                  +'<strong style="color:'+esc(sv.couleur)+';font-size:13px">'+esc(sv.label)+'</strong>'
+                  +'<span style="font-size:12px;color:#475569;font-weight:700">Écart vs recommandé : '+(sv.ecart_recommande_pct>=0?'+':'')+sv.ecart_recommande_pct+'%</span>'
+                  +'</div>'
+                  +'<div style="position:relative;height:8px;background:linear-gradient(90deg,#ef4444 0%,#f59e0b 24%,#10b981 42%,#10b981 68%,#0284c7 84%,#ef4444 100%);border-radius:999px;margin:10px 0 8px">'
+                  +'<span style="position:absolute;top:-4px;left:'+sv.position_pct+'%;transform:translateX(-50%);width:14px;height:14px;border-radius:50%;background:#0f172a;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)"></span>'
+                  +'</div>'
+                  +'<p style="margin:0 0 6px;font-size:12px;color:#334155;line-height:1.45">'+esc(sv.conseil)+'</p>'
+                  +'<div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#64748b">'
+                  +'<span>Tol. 5% : <b>'+fcfa(sd.tol5_pred)+'</b></span>'
+                  +'<span>Borne inf. : <b>'+fcfa(sd.borne_inf_pred)+'</b></span>'
+                  +'<span>Recommandé : <b>'+fcfa(sd.prix_recommande)+'</b></span>'
+                  +'<span>Borne sup. : <b>'+fcfa(sd.borne_sup_pred)+'</b></span>'
+                  +'</div>'
+                  +'</div>';
+              }).catch(function(){
+                sbtn.disabled=false; sbtn.textContent='Tester mon offre';
+                sres.innerHTML='<span style="color:#b91c1c;font-size:12px">Erreur réseau lors de la simulation.</span>';
+              });
+          };
+          sbtn.addEventListener('click',runSim);
+          sinp.addEventListener('keydown',function(e){ if(e.key==='Enter') runSim(); });
+        }
       }).catch(function(){});
   }
 

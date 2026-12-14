@@ -22,9 +22,42 @@
   }
 
   var _mePromise = null;
+  var ME_CACHE_KEY = 'vbf_me_v1';
+  var ME_TTL_MS = 60000;
+
+  function _readMeCache(){
+    try {
+      var raw = sessionStorage.getItem(ME_CACHE_KEY);
+      if (!raw) return null;
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.ts) return null;
+      return parsed;
+    } catch (_) { return null; }
+  }
+  function _writeMeCache(u){
+    try {
+      if (u) sessionStorage.setItem(ME_CACHE_KEY, JSON.stringify({ ts: Date.now(), user: u }));
+      else sessionStorage.removeItem(ME_CACHE_KEY);
+    } catch (_) {}
+  }
+
   function me(force){
     if (_mePromise && !force) return _mePromise;
-    _mePromise = api('/api/auth/me').then(function(d){ return d.user; }).catch(function(){ return null; });
+    if (!force) {
+      var cached = _readMeCache();
+      if (cached && cached.user) {
+        if ((Date.now() - cached.ts) > ME_TTL_MS) {
+          api('/api/auth/me').then(function(d){ _writeMeCache(d && d.user); }).catch(function(){});
+        }
+        _mePromise = Promise.resolve(cached.user);
+        return _mePromise;
+      }
+    }
+    _mePromise = api('/api/auth/me').then(function(d){
+      var u = d && d.user ? d.user : null;
+      _writeMeCache(u);
+      return u;
+    }).catch(function(){ return null; });
     return _mePromise;
   }
 
@@ -35,6 +68,11 @@
   function logout(){
     return api('/api/auth/logout', {method:'POST', body:{}}).then(function(){
       _mePromise = null;
+      try {
+        sessionStorage.removeItem(ME_CACHE_KEY);
+        sessionStorage.removeItem('vbf_bootstrap_v1');
+        sessionStorage.removeItem('vbf_resultats_v1');
+      } catch (_) {}
       location.href = '/accueil';
     });
   }

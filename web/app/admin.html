@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
 <title>Administration · VEILLE BF</title>
 <link rel="icon" href="/assets/logo.svg">
 <link rel="stylesheet" href="/assets/app.css?v=20261202">
@@ -57,6 +58,13 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
 .ad-gate .es-ico{width:62px;height:62px;border-radius:17px;background:var(--danger-light);color:var(--danger);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
 .ad-gate strong{display:block;color:var(--ink);font-size:17px;margin-bottom:6px}
 </style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#059669">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="/assets/icons/icon-192.png">
+<script src="/assets/pwa.js?v=20261208b" defer></script>
 </head>
 <body>
 <div id="app" data-page="admin"></div>
@@ -114,7 +122,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
   function chip(ic,txt){ return '<span class="ad-chip"><i data-icon="'+ic+'" data-size="13"></i> '+esc(txt)+'</span>'; }
 
   function tabs(){
-    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['plans','Offres','layout-dashboard'],['coupons','Coupons','tag'],['messages','Messages','mail'],['support','Support','message-circle'],['securite','Sécurité','shield-alert']];
+    var t=[['users','Utilisateurs','users'],['subs','Abonnements','badge-check'],['pay','Paiements','receipt'],['plans','Offres','layout-dashboard'],['coupons','Coupons','tag'],['temoignages','Témoignages','star'],['messages','Messages','mail'],['support','Support','message-circle'],['securite','Sécurité','shield-alert']];
     return '<div class="ad-tabs">'+t.map(function(x){ return '<button class="ad-tab'+(ST.tab===x[0]?' active':'')+'" data-tab="'+x[0]+'"><i data-icon="'+x[2]+'" data-size="14"></i> '+x[1]+'</button>'; }).join('')+'<button class="button secondary-button" id="ad-export-csv" style="margin-left:auto;padding:6px 11px;font-size:12px;align-self:center"><i data-icon="download" data-size="13"></i> Exporter CSV</button></div>';
   }
 
@@ -353,19 +361,80 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
 
   // ---- Sécurité (anti-extraction) ----
   function renderSecurite(){
-    app.querySelector('#ad-body').innerHTML='<p class="muted" style="margin:0 0 12px;font-size:13px">Comptes ayant déclenché une sur-sollicitation ou une aspiration des données (rate-limit par compte dépassé).</p>'
-      +'<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Date</th><th>Compte</th><th>Type</th><th>Endpoint</th><th>Seuil</th><th>Fenêtre</th><th>IP</th></tr></thead><tbody id="ad-rows"><tr><td colspan="7" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
+    app.querySelector('#ad-body').innerHTML='<p class="muted" style="margin:0 0 12px;font-size:13px">Comptes ayant déclenché une sur-sollicitation, une aspiration ou un partage multi-IP.</p>'
+      +'<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Date</th><th>Compte</th><th>Type</th><th>Endpoint</th><th>Seuil</th><th>Fenêtre</th><th>IP</th></tr></thead><tbody id="ad-rows"><tr><td colspan="7" class="ad-empty">Chargement…</td></tr></tbody></table></div>'
+      +'<h3 style="margin:22px 0 8px;font-size:15px">Dernières connexions (login_logs)</h3>'
+      +'<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Date</th><th>Email</th><th>IP</th><th>Méthode</th><th>Statut</th><th>User-Agent</th></tr></thead><tbody id="ad-logins"><tr><td colspan="6" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
     V.api('/api/admin/securite').then(function(d){
       var rows=d.results||[], body=document.getElementById('ad-rows');
-      if(!rows.length){ body.innerHTML='<tr><td colspan="7" class="ad-empty">Aucune activité suspecte détectée.</td></tr>'; return; }
-      body.innerHTML=rows.map(function(r){
-        var compte=esc(r.compte_email||r.user_email||(r.user_id?('#'+r.user_id):'clé API'));
-        var plan=r.plan_id?' '+planBadge(r.plan_id):'';
-        var col=r.categorie==='aspiration'?'#c0392b':'#b8860b';
-        var typ='<b style="color:'+col+'">'+esc(r.categorie||'—')+'</b>';
-        return '<tr><td>'+fdate(r.cree_le)+'</td><td>'+compte+plan+'</td><td>'+typ+'</td><td><code>'+esc(r.chemin||'—')+'</code></td><td>'+esc(r.seuil!=null?r.seuil:'—')+'</td><td>'+esc(r.fenetre_sec!=null?(r.fenetre_sec+'s'):'—')+'</td><td><code>'+esc(r.ip||'—')+'</code></td></tr>';
-      }).join('');
+      if(!rows.length){ body.innerHTML='<tr><td colspan="7" class="ad-empty">Aucune activité suspecte détectée.</td></tr>'; }
+      else {
+        body.innerHTML=rows.map(function(r){
+          var compte=esc(r.compte_email||r.user_email||(r.user_id?('#'+r.user_id):'clé API'));
+          var plan=r.plan_id?' '+planBadge(r.plan_id):'';
+          var col=(r.categorie==='aspiration'||r.categorie==='multi_ip')?'#c0392b':'#b8860b';
+          var typ='<b style="color:'+col+'">'+esc(r.categorie||'—')+'</b>';
+          return '<tr><td>'+fdate(r.cree_le)+'</td><td>'+compte+plan+'</td><td>'+typ+'</td><td><code>'+esc(r.chemin||'—')+'</code></td><td>'+esc(r.seuil!=null?r.seuil:'—')+'</td><td>'+esc(r.fenetre_sec!=null?(r.fenetre_sec+'s'):'—')+'</td><td><code>'+esc(r.ip||'—')+'</code></td></tr>';
+        }).join('');
+      }
+      var logins=d.logins||[], lbody=document.getElementById('ad-logins');
+      if(lbody){
+        if(!logins.length){ lbody.innerHTML='<tr><td colspan="6" class="ad-empty">Aucune connexion enregistrée.</td></tr>'; }
+        else {
+          lbody.innerHTML=logins.map(function(l){
+            var ok=l.succes?'<span class="ad-badge actif">OK</span>':'<span class="ad-badge">Échec</span>';
+            return '<tr><td>'+fdate(l.cree_le)+'</td><td>'+esc(l.email||'—')+'</td><td><code>'+esc(l.ip||'—')+'</code></td><td>'+esc(l.methode||'—')+'</td><td>'+ok+'</td><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(l.user_agent||'')+'">'+esc(l.user_agent||'—')+'</td></tr>';
+          }).join('');
+        }
+      }
       window.renderIcons(body);
+    }).catch(err);
+  }
+
+  function renderTemoignages(){
+    app.querySelector('#ad-body').innerHTML=''
+      +'<div style="background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:18px;margin-bottom:16px">'
+      +'<h3 style="margin:0 0 12px;font-size:15px">Ajouter un témoignage client</h3>'
+      +'<div style="display:grid;grid-template-columns:1fr 1fr 90px;gap:10px;margin-bottom:10px">'
+      +'<input id="tm-nom" placeholder="Nom complet (ex : Ousmane Sawadogo)" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:9px">'
+      +'<input id="tm-role" placeholder="Poste & entreprise (ex : DG, Faso BTP SARL)" style="padding:9px 12px;border:1px solid #cbd5e1;border-radius:9px">'
+      +'<select id="tm-note" style="padding:9px;border:1px solid #cbd5e1;border-radius:9px"><option value="5">5 ★</option><option value="4">4 ★</option><option value="3">3 ★</option></select>'
+      +'</div>'
+      +'<textarea id="tm-cit" rows="3" placeholder="Texte du témoignage…" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;margin-bottom:10px"></textarea>'
+      +'<button class="button" id="tm-add"><i data-icon="plus" data-size="14"></i> Publier le témoignage</button>'
+      +'</div>'
+      +'<div class="ad-table-wrap"><table class="ad-table"><thead><tr><th>Auteur</th><th>Poste / Entreprise</th><th>Témoignage</th><th>Note</th><th>Statut</th><th>Actions</th></tr></thead><tbody id="ad-rows"><tr><td colspan="6" class="ad-empty">Chargement…</td></tr></tbody></table></div>';
+    window.renderIcons(app);
+    document.getElementById('tm-add').addEventListener('click',function(){
+      var nom=document.getElementById('tm-nom').value.trim();
+      var role=document.getElementById('tm-role').value.trim();
+      var cit=document.getElementById('tm-cit').value.trim();
+      var note=parseInt(document.getElementById('tm-note').value,10)||5;
+      if(!nom||!cit){ toast('Nom et témoignage requis'); return; }
+      V.api('/api/admin/temoignages',{body:{auteur_nom:nom,auteur_role:role,citation:cit,note:note}}).then(function(){
+        toast('Témoignage ajouté !');
+        renderTemoignages();
+      }).catch(err);
+    });
+    V.api('/api/admin/temoignages').then(function(d){
+      var tb=document.getElementById('ad-rows');
+      if(!d.results||!d.results.length){ tb.innerHTML='<tr><td colspan="6" class="ad-empty">Aucun témoignage.</td></tr>'; return; }
+      tb.innerHTML=d.results.map(function(x){
+        return '<tr><td><strong>'+esc(x.auteur_nom)+'</strong></td><td>'+esc(x.auteur_role)+'</td><td style="max-width:380px">'+esc(x.citation)+'</td><td>'+esc(x.note)+' ★</td><td>'+(x.actif?'<span class="ad-badge actif">Visible</span>':'<span class="ad-badge">Masqué</span>')+'</td><td style="white-space:nowrap">'
+          +'<button class="button ghost" data-tm-tog="'+x.id+'" data-tm-a="'+(x.actif?0:1)+'" style="padding:4px 9px;font-size:12px">'+(x.actif?'Masquer':'Afficher')+'</button> '
+          +'<button class="button ghost" data-tm-del="'+x.id+'" style="padding:4px 9px;font-size:12px;color:#b91c1c">Supprimer</button></td></tr>';
+      }).join('');
+      tb.querySelectorAll('[data-tm-tog]').forEach(function(b){
+        b.addEventListener('click',function(){
+          V.api('/api/admin/temoignages/'+this.getAttribute('data-tm-tog'),{method:'PATCH',body:{actif:parseInt(this.getAttribute('data-tm-a'),10)}}).then(function(){ renderTemoignages(); }).catch(err);
+        });
+      });
+      tb.querySelectorAll('[data-tm-del]').forEach(function(b){
+        b.addEventListener('click',function(){
+          if(!confirm('Supprimer ce témoignage ?')) return;
+          V.api('/api/admin/temoignages/'+this.getAttribute('data-tm-del'),{method:'DELETE'}).then(function(){ toast('Supprimé'); renderTemoignages(); }).catch(err);
+        });
+      });
     }).catch(err);
   }
 
@@ -375,6 +444,7 @@ table.ad-table{width:100%;border-collapse:collapse;font-size:13px}
     else if(ST.tab==='pay') renderPay();
     else if(ST.tab==='plans') renderPlans();
     else if(ST.tab==='coupons') renderCoupons();
+    else if(ST.tab==='temoignages') renderTemoignages();
     else if(ST.tab==='messages') renderMessages();
     else if(ST.tab==='securite') renderSecurite();
     else renderSupport();

@@ -224,25 +224,154 @@ def upsert_table(scur, pconn, pcur, table, where_sql, where_params, dry_run) -> 
     return ok
 
 
-def sync_bulletin(bulletin: str, dry_run: bool = False) -> int:
-    """Synchronise le bulletin. Renvoie le nb de lignes upsert. No-op (0) si
-    PG_DSN absent ou base SQLite introuvable."""
-    dsn = os.environ.get("PG_DSN", "").strip()
-    if not dsn:
-        print("[sync Supabase] PG_DSN absent — étape ignorée.")
+def _sqlite_pk(scur, table: str) -> List[str]:
+    scur.execute(f'PRAGMA table_info("{table}")')
+    pks = [(r[5], r[1]) for r in scur.fetchall() if r[5] > 0]
+    pks.sort()
+    return [name for _, name in pks]
+
+
+def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin: str, dry_run: bool) -> None:
+    """Supprime en prod REST les avis/résultats de ce bulletin absents de SQLite (fantômes regex/doublons)."""
+    import requests
+    get_hdrs = {"apikey": headers["apikey"], "Authorization": headers["Authorization"]}
+    specs = [
+        ("resultats_marches", "bulletin", [
+            ("resultats_soumissionnaires", "resultat_id"),
+            ("resultats_lots", "resultat_id"),
+            ("resultats_marches", "id"),
+        ]),
+        ("annonces_avis", "numero_bulletin", [
+            ("detail_lots", "annonce_id"),
+            ("annonces_avis", "id"),
+        ]),
+    ]
+    for main_tbl, bcol, del_targets in specs:
+        where_sql, where_params = filters[main_tbl]
+        local_ids = {r[0] for r in scur.execute(f'SELECT id FROM "{main_tbl}" WHERE {where_sql}', where_params).fetchall()}
+        try:
+            resp = requests.get(f"{sb_url}/rest/v1/{main_tbl}?{bcol}=ilike.*{bulletin}*&select=id&limit=1000", headers=get_hdrs, timeout=20)
+            if not resp.ok:
+                continue
+            prod_ids = {row["id"] for row in resp.json() if isinstance(row, dict) and row.get("id")}
+        except Exception:
+            continue
+        stale = sorted(prod_ids - local_ids)
+        if not stale:
+            continue
+        if dry_run:
+            print(f"  [{main_tbl}] {len(stale)} fantôme(s) à purger (dry-run).")
+            continue
+        purged = 0
+        for i in range(0, len(stale), 50):
+            in_expr = "(" + ",".join(stale[i : i + 50]) + ")"
+            for dtbl, fk_col in del_targets:
+                requests.delete(f"{sb_url}/rest/v1/{dtbl}?{fk_col}=in.{in_expr}", headers=get_hdrs, timeout=20)
+            purged += len(stale[i : i + 50])
+        print(f"  [{main_tbl}] {purged} fantôme(s) purgé(s) en prod (REST).")
+
+
+def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
+    """Fallback via Supabase PostgREST (IPv4 HTTPS) si PG_DSN direct échoue (ex. DNS IPv6)."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(BASE / ".env", override=True)
+    except Exception:
+        pass
+    sb_url = (os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").rstrip("/")
+    sb_key = (os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    if not sb_url or not sb_key:
+        print("[sync Supabase REST] SUPABASE_URL ou SUPABASE_SECRET_KEY absent — étape ignorée.")
         return 0
+    import requests
+    filters = compute_filters(scur, bulletin)
+    headers = {
+        "apikey": sb_key,
+        "Authorization": f"Bearer {sb_key}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates,return=minimal",
+    }
+    total = 0
+    print(f"[sync Supabase REST] bulletin {bulletin} ({'dry-run' if dry_run else 'écriture'}).")
+    _purge_stale_rest(sb_url, headers, scur, filters, bulletin, dry_run)
+    for table in CONTENT_ORDER:
+        cols = sqlite_cols(scur, table)
+        pk = _sqlite_pk(scur, table)
+        if not cols or not pk:
+            continue
+        where_sql, where_params = filters[table]
+        rows = scur.execute(
+            f'SELECT {",".join(chr(34)+c+chr(34) for c in cols)} FROM "{table}" WHERE {where_sql}',
+            where_params,
+        ).fetchall()
+        if not rows:
+            print(f"  [{table}] 0 ligne.")
+            continue
+        if dry_run:
+            print(f"  [{table}] {len(rows)} ligne(s) (dry-run, rien écrit).")
+            total += len(rows)
+            continue
+        payload = [{cols[i]: r[i] for i in range(len(cols))} for r in rows]
+        if table in ("resultats_lots", "detail_lots"):
+            import re as _re
+            for row in payload:
+                nl = row.get("numero_lot")
+                if isinstance(nl, str):
+                    m = _re.search(r"(\d+)", nl)
+                    row["numero_lot"] = int(m.group(1)) if m else 1
+                elif nl is not None and not isinstance(nl, int):
+                    try:
+                        row["numero_lot"] = int(nl)
+                    except (TypeError, ValueError):
+                        row["numero_lot"] = 1
+        url = f"{sb_url}/rest/v1/{table}?on_conflict={','.join(pk)}"
+        ok = 0
+        skip_cols: set = set()
+        for i in range(0, len(payload), 50):
+            batch = [{k: v for k, v in row.items() if k not in skip_cols} for row in payload[i : i + 50]]
+            for _attempt in range(5):
+                resp = requests.post(url, headers=headers, json=batch, timeout=30)
+                if resp.status_code in (200, 201, 204):
+                    ok += len(batch)
+                    break
+                if resp.status_code == 400 and "PGRST204" in resp.text and "Could not find the '" in resp.text:
+                    missing_col = resp.text.split("Could not find the '", 1)[1].split("'", 1)[0]
+                    skip_cols.add(missing_col)
+                    batch = [{k: v for k, v in row.items() if k not in skip_cols} for row in batch]
+                    continue
+                print(f"  [{table}] erreur REST {resp.status_code}: {resp.text[:160]}")
+                break
+        print(f"  [{table}] {ok}/{len(rows)} upsert (REST).")
+        total += ok
+    print(f"[sync Supabase REST] terminé : {total} ligne(s).")
+    return total
+
+
+def sync_bulletin(bulletin: str, dry_run: bool = False) -> int:
+    """Synchronise le bulletin. Renvoie le nb de lignes upsert. Bascule sur
+    Supabase REST (HTTPS) si PG_DSN est absent ou injoignable (ex. DNS IPv6)."""
     if not SQLITE_PATH.exists():
         print("[sync Supabase] base SQLite introuvable — étape ignorée.")
         return 0
-    try:
-        import psycopg2  # noqa: WPS433
-    except Exception:
-        print("[sync Supabase] psycopg2 requis -> pip install psycopg2-binary.")
-        return 0
-
+    dsn = os.environ.get("PG_DSN", "").strip()
     sconn = sqlite3.connect(str(SQLITE_PATH))
     scur = sconn.cursor()
-    pconn = psycopg2.connect(dsn)
+
+    pconn = None
+    if dsn:
+        try:
+            import psycopg2  # noqa: WPS433
+            pconn = psycopg2.connect(dsn)
+        except Exception as e:
+            print(f"[sync Supabase] PG_DSN indisponible ({e}), bascule vers REST HTTPS...")
+            pconn = None
+
+    if pconn is None:
+        try:
+            return _sync_via_rest(scur, bulletin, dry_run=dry_run)
+        finally:
+            sconn.close()
+
     pconn.autocommit = False
     pcur = pconn.cursor()
     total = 0

@@ -168,6 +168,15 @@ def main(bulletin: str | None = None):
                 contacts = ", ".join(parts)
 
         secteur = r["secteur_activite"] or classify_sector(r["objet_marche"], r["categorie_marche"], r["autorite_contractante"])
+        cat = r["categorie_marche"]
+        try:
+            from backend.doc_kind import COMMUNIQUE_CATEGORY, canonical_category, is_communique
+            if is_communique(r["type_procedure"], r["objet_marche"], cat):
+                cat = COMMUNIQUE_CATEGORY
+            else:
+                cat = canonical_category(cat) or cat
+        except Exception:
+            pass
 
         if (
             ref != r["reference_dossier"]
@@ -181,6 +190,7 @@ def main(bulletin: str | None = None):
             or fin != r["source_financement"]
             or contacts != r["contacts_renseignements"]
             or secteur != r["secteur_activite"]
+            or cat != r["categorie_marche"]
         ):
             cur.execute(
                 """
@@ -188,10 +198,10 @@ def main(bulletin: str | None = None):
                 SET reference_dossier = ?, budget_previsionnel_fcfa = ?, garantie_soumission_fcfa = ?,
                     cout_acquisition_dossier_fcfa = ?, date_limite_depot = ?, heure_limite_depot = ?,
                     delai_execution_jours = ?, delai_validite_offres_jours = ?, source_financement = ?,
-                    contacts_renseignements = ?, secteur_activite = ?
+                    contacts_renseignements = ?, secteur_activite = ?, categorie_marche = ?
                 WHERE id = ?
                 """,
-                (ref, budget, caution, cout_dao, dl, hl, delai_ex, delai_val, fin, contacts, secteur, r["id"]),
+                (ref, budget, caution, cout_dao, dl, hl, delai_ex, delai_val, fin, contacts, secteur, cat, r["id"]),
             )
             updated += 1
       except Exception as e:
