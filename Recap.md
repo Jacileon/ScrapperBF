@@ -1499,3 +1499,41 @@
 ## 2026-12-11 22:40 UTC — Séparation des bulletins doubles (10 & 11 déc.) dans le calendrier Dashboard
 - **Demande :** Corriger l'affichage sur le dashboard où le PDF du 10 et du 11 décembre étaient fusionnés sur une seule case.
 - **Action :** Mise à jour de `scratch/build_bulletins_index.py` pour détecter les parutions doubles (`10 & 11 décembre 2026`) et générer une entrée calendrier distincte pour chaque jour (`2026-12-10` et `2026-12-11`), libellée `Quotidien N°4550 (10 & 11 déc.)`.
+
+---
+### 2026-12-14 13:41 UTC — Vérification nouveau PDF (N°4552) & Simplification création de compte sur l'accueil
+- **Demande :** Vérifier s'il y a un nouveau PDF aujourd'hui, et simplifier au maximum le parcours de création de compte sur la page d'accueil pour que n'importe qui comprenne immédiatement comment créer un compte.
+- **Actions réalisées :**
+  1. Exécution de `python recuperer_nouveaux_pdf_quotidien.py --download-only` : détection et téléchargement du **Quotidien N°4552 – Lundi 14 décembre 2026** (ID `37`, `3.0 Mo`) vers `Quotidien N°4552.pdf`.
+  2. Modification de `web/app/accueil.html` :
+     - **Hero :** Bouton principal direct **« Créer mon compte gratuitement avec Google »** (`data-google-auth`) + mention explicite *« 1 clic avec votre compte Gmail / Google • Gratuit • Sans mot de passe à créer ni carte bancaire »*, et bouton secondaire *« Comment ça marche ? »*.
+     - **Section `#signup-express` :** Guide ultra-clair en 3 étapes concrètes (1. Cliquer sur le bouton Google, 2. Choisir son adresse Gmail, 3. Compte prêt), suppression du formulaire email caché qui prêtait à confusion, réduction de la hauteur de l'image (`h-44 sm:h-52`) pour rendre le gros bouton vert **« Créer mon compte avec Google (1 clic) »** immédiatement visible, et ajout d'un encadré **Astuce** explicite.
+
+---
+### 2026-12-14 17:25 UTC — Comparaison extraction Quotidien N°4552 : GitHub Actions vs local
+- **Demande :** lancer l'extraction sur GitHub Actions ET en local pour comparer et statuer sur la qualité (via API).
+- **Actions :** `gh workflow run veille-horaire.yml` (run `49329321378`) + `python recuperer_nouveaux_pdf_quotidien.py --reprocess 4552` en local.
+- **Constats :**
+  - GitHub : étape 4c/5 ignorée (`no such table: annonces_avis`, base vide en CI) ; 14 anciens bulletins (4537–4550) retraités inutilement.
+  - Local : étape 4c/5 ignorée (`LLM non configuré`) ; squelette seul : 42 avis, 2 résultats, 2 communiqués ; 0 budget, 0 date limite, 0 critère, 0 lot renseigné. Squelette synchronisé vers Supabase prod (52 lignes).
+- **Aucune extraction cognitive effective : qualité non validée.**
+
+---
+### 2026-12-15 12:20 UTC — Extraction cognitive locale du Quotidien N°4552 & Correctifs CI
+- **Actions :**
+  1. **CI GitHub Actions (commit `cdcb15d`) :** `R2_BUCKET` par défaut (`bulletins-pdf`), initialisation du schéma SQLite avant traitement (`init_database()`), fenêtre de traitement limitée aux 3 derniers jours (`VEILLE_FENETRE_JOURS=3`).
+  2. **Extraction cognitive locale N°4552 :** Extraction cognitive des 42 avis (`scratch/extract_4552/avis_001.json` à `avis_042.json`) validés via `validate_avis`, injectés dans `marches_publics_burkina.db` (`updated=42`, `lots_inserted=146`) avec le tag `[VALIDE_CERTIFIE_COGNITIF]`.
+  3. **Synchronisation :** `sync_bulletin_to_supabase.py 4552` vers Supabase prod + `export_db_to_front.py`.
+
+---
+### 2026-12-15 12:27 UTC — Mise à jour des secrets LLM GitHub Actions (`glm-5.3-flash`)
+- **Constat :** Le run `49491616421` a échoué sur l'étape `4c/5` avec `HTTP 402 (subscription_quota_exhausted)` sur `kamente.com`.
+- **Action :** Mise à jour des secrets `EXTRACT_LLM_API_KEY`, `EXTRACT_LLM_BASE_URL` (`https://www.kamente.com/v1`) et `EXTRACT_LLM_MODEL` (`glm-5.3-flash`) sur `Jacileon/ScrapperBF`.
+
+## 2026-12-15 18:03 — Configuration `deepseek-v4.1-flash`, parsing JSON & hook de suivi
+- **Demande** : Configurer `https://www.kamente.com/v1` avec `deepseek-v4.1-flash` et la nouvelle clé API, améliorer la robustesse JSON, ajouter un hook de suivi, et tester sur un PDF.
+- **Actions réalisées** :
+  - `llm_client.py` : amélioration de `_parse_json_robust` (suppression des virgules finales avant `}`/`]` et `strict=False`).
+  - `llm_extract_bulletin.py` : ajout du hook temps réel `_write_extract_hook` (`logs/extract_hook.json`) suivant l'état (`running`, `running_avis_done`, `done`, `error`), les compteurs et les anomalies.
+  - Test complet sur `Quotidien N°4552` (`--only avis --force --db scratch/test_api_4552.db`) : **42/42 avis extraits, 0 anomalies** (`375 979` tokens, 12m50s).
+  - Mise à jour des secrets GitHub Actions (`EXTRACT_LLM_API_KEY`, `EXTRACT_LLM_BASE_URL`, `EXTRACT_LLM_MODEL`) sur `Jacileon/ScrapperBF`.

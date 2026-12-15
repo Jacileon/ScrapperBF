@@ -91,18 +91,17 @@ def _parse_json_robust(content: str) -> Optional[Dict[str, Any]]:
     cleaned = _strip_json_fences(content)
     if not cleaned:
         return None
-    try:
-        data = json.loads(cleaned)
-        return data if isinstance(data, dict) else {"data": data}
-    except json.JSONDecodeError:
-        m = re.search(r"\{.*\}", cleaned, re.DOTALL)
-        if not m:
-            return None
+    for candidate in (cleaned, re.search(r"\{.*\}", cleaned, re.DOTALL).group(0) if re.search(r"\{.*\}", cleaned, re.DOTALL) else ""):
+        if not candidate:
+            continue
+        # Remove trailing commas before } or ]
+        repaired = re.sub(r",\s*([}\]])", r"\1", candidate)
         try:
-            data = json.loads(m.group(0))
+            data = json.loads(repaired, strict=False)
             return data if isinstance(data, dict) else {"data": data}
         except json.JSONDecodeError:
-            return None
+            continue
+    return None
 
 
 def chat_json(

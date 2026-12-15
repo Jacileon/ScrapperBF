@@ -716,6 +716,31 @@ def _extract_communiques_for_bulletin(
         stats["communiques_updated"] += 1
 
 
+def _write_extract_hook(
+    num_digits: str,
+    status: str,
+    stats: Dict[str, Any],
+    error: Optional[str] = None,
+) -> None:
+    """Hook de suivi en temps réel de l'état de l'extraction (logs/extract_hook.json)."""
+    try:
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        hook_path = LOGS_DIR / "extract_hook.json"
+        payload = {
+            "bulletin": num_digits,
+            "status": status,
+            "avis_updated": stats.get("avis_updated", 0),
+            "resultats_updated": stats.get("resultats_updated", 0),
+            "communiques_updated": stats.get("communiques_updated", 0),
+            "anomalies_count": len(stats.get("anomalies", [])),
+            "error": error,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        hook_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def extract_bulletin(
     num: str,
     force: bool = False,
@@ -752,21 +777,27 @@ def extract_bulletin(
 
     conn = sqlite3.connect(target_db, timeout=30)
     conn.row_factory = sqlite3.Row
+    _write_extract_hook(num_digits, "running", stats)
     try:
         if only in (None, "avis"):
             _extract_avis_for_bulletin(conn, num_digits, force, stats)
+            _write_extract_hook(num_digits, "running_avis_done", stats)
         if only in (None, "resultats"):
             _extract_resultats_for_bulletin(conn, num_digits, force, stats)
+            _write_extract_hook(num_digits, "running_resultats_done", stats)
         if only in (None, "communiques"):
             _extract_communiques_for_bulletin(conn, num_digits, force, stats)
+            _write_extract_hook(num_digits, "running_communiques_done", stats)
         conn.commit()
-    except Exception:
+    except Exception as exc:
         conn.rollback()
+        _write_extract_hook(num_digits, "error", stats, error=str(exc))
         raise
     finally:
         conn.close()
 
     stats["llm_usage"] = llm_client.get_stats()
+    _write_extract_hook(num_digits, "done", stats)
     LOGS_DIR.mkdir(parents=True, exist_ok=True)
     report_path = LOGS_DIR / f"llm_extract_{num_digits}.json"
     report_path.write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding="utf-8")
