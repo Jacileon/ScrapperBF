@@ -1,5 +1,37 @@
 [
   {
+    "num": "4553",
+    "label": "Quotidien N°4553",
+    "date": "2026-12-15",
+    "date_fr": "Mardi 15 décembre 2026",
+    "year": 2026,
+    "month": 12,
+    "day": 15,
+    "avis": 16,
+    "resultats": 5,
+    "total_actes": 21,
+    "budget_fcfa": 29822200,
+    "pdf_filename": "Quotidien N°4553.pdf",
+    "pdf_size_mo": 1.47,
+    "has_pdf": true
+  },
+  {
+    "num": "4552",
+    "label": "Quotidien N°4552",
+    "date": "2026-12-14",
+    "date_fr": "Lundi 14 décembre 2026",
+    "year": 2026,
+    "month": 12,
+    "day": 14,
+    "avis": 42,
+    "resultats": 2,
+    "total_actes": 44,
+    "budget_fcfa": 2644903910,
+    "pdf_filename": "Quotidien N°4552.pdf",
+    "pdf_size_mo": 3.0,
+    "has_pdf": true
+  },
+  {
     "num": "Quotidien",
     "label": "Quotidien N°Quotidien (10 & 11 déce.)",
     "date": "2026-12-11",
