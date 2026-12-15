@@ -55,9 +55,9 @@ _AVIS_SCHEMA_HINT = """
   "type_procedure": "string|null",
   "categorie_marche": "string|null",
   "secteur_activite": "string|null",
-  "budget_previsionnel_fcfa": 0,
-  "garantie_soumission_fcfa": 0,
-  "cout_acquisition_dossier_fcfa": 0,
+  "budget_previsionnel_fcfa": null,
+  "garantie_soumission_fcfa": null,
+  "cout_acquisition_dossier_fcfa": null,
   "source_financement": "string|null",
   "exercice_budgetaire": "string|null",
   "date_limite_depot": "JJ/MM/AAAA|null",
@@ -68,8 +68,8 @@ _AVIS_SCHEMA_HINT = """
   "lieu_depot_offres": "string|null",
   "date_heure_ouverture_plis": "string|null",
   "lieu_ouverture_plis": "string|null",
-  "delai_execution_jours": 0,
-  "delai_validite_offres_jours": 0,
+  "delai_execution_jours": null,
+  "delai_validite_offres_jours": null,
   "marche_reserve": "string|null",
   "qualifications_ou_agrement": "string|null",
   "criteres_eligibilite": "string|null",
@@ -77,7 +77,7 @@ _AVIS_SCHEMA_HINT = """
   "signataire_nom_fonction": "string|null",
   "remarque": "string|null",
   "lots": [
-    {"numero_lot": "Lot 1", "titre": "string", "description": "string|null", "montant_fcfa": 0, "caution_fcfa": 0}
+    {"numero_lot": "Lot 1", "titre": "string", "description": "string|null", "montant_fcfa": null, "caution_fcfa": null}
   ]
 }
 """
@@ -304,14 +304,39 @@ def _extract_avis_for_bulletin(
             stats["anomalies"].append({"id": row["id"], "type": "avis", "reason": "échec appel LLM"})
             continue
 
-        if data.get("est_communique") or is_communique(
-            data.get("type_procedure"), data.get("objet_marche"), data.get("categorie_marche")
+        if (
+            data.get("est_communique")
+            or bool(data.get("type_communique"))
+            or is_communique(
+                data.get("type_procedure"), data.get("objet_marche"), data.get("categorie_marche")
+            )
         ):
             _route_avis_to_communique(conn, row, data, num_digits)
             stats["avis_routed_communiques"] += 1
             continue
 
         lots = data.get("lots") if isinstance(data.get("lots"), list) else []
+        def _lots_valid(ls: List[Any]) -> bool:
+            if not ls:
+                return True
+            for item in ls:
+                if not isinstance(item, dict):
+                    return False
+                if not str(item.get("titre") or "").strip():
+                    return False
+                if any(str(k).startswith(">") or k in ("How", "type") for k in item.keys()):
+                    return False
+            return True
+
+        if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
+            retry_data = llm_client.chat_json(
+                system_prompt,
+                user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
+                _AVIS_SCHEMA_HINT,
+            )
+            if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
+                data = retry_data
+                lots = data["lots"]
         candidate = dict(row)
         for key in (
             "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
@@ -329,7 +354,7 @@ def _extract_avis_for_bulletin(
             "nombre_lots", "delai_execution_jours", "delai_validite_offres_jours",
         ):
             v = _to_int(data.get(ikey))
-            if v is not None:
+            if v is not None and not (ikey.endswith("_fcfa") and v == 0):
                 candidate[ikey] = v
         candidate["texte_integral"] = source_txt
 
@@ -348,6 +373,27 @@ def _extract_avis_for_bulletin(
             if retry_data:
                 data = retry_data
                 lots = data.get("lots") if isinstance(data.get("lots"), list) else []
+        def _lots_valid(ls: List[Any]) -> bool:
+            if not ls:
+                return True
+            for item in ls:
+                if not isinstance(item, dict):
+                    return False
+                if not str(item.get("titre") or "").strip():
+                    return False
+                if any(str(k).startswith(">") or k in ("How", "type") for k in item.keys()):
+                    return False
+            return True
+
+        if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
+            retry_data = llm_client.chat_json(
+                system_prompt,
+                user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
+                _AVIS_SCHEMA_HINT,
+            )
+            if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
+                data = retry_data
+                lots = data["lots"]
                 for key in (
                     "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
                     "type_procedure", "categorie_marche", "secteur_activite", "allotissement_type",
@@ -464,33 +510,11 @@ def _extract_avis_for_bulletin(
                         str(lot.get("numero_lot") or f"Lot {idx}"),
                         lot.get("titre"),
                         lot.get("description"),
-                        _to_int(lot.get("montant_fcfa")),
-                        _to_int(lot.get("caution_fcfa")),
+                        _to_int(lot.get("montant_fcfa")) or None,
+                        _to_int(lot.get("caution_fcfa")) or None,
                     ),
                 )
         stats["avis_updated"] += 1
-
-    # Dédoublonnage (numero_bulletin, reference_dossier) -> garder le plus petit id
-    dups = conn.execute(
-        """
-        SELECT a.id FROM annonces_avis a
-        JOIN (
-            SELECT numero_bulletin, reference_dossier, MIN(id) AS keep_id
-            FROM annonces_avis
-            WHERE (id LIKE ? OR numero_bulletin LIKE ?)
-              AND reference_dossier IS NOT NULL AND TRIM(reference_dossier) != ''
-            GROUP BY numero_bulletin, reference_dossier
-            HAVING COUNT(*) > 1
-        ) d ON a.numero_bulletin = d.numero_bulletin
-           AND a.reference_dossier = d.reference_dossier
-           AND a.id != d.keep_id
-        """,
-        (f"Quotidien_N{num_digits}_%", f"%{num_digits}%"),
-    ).fetchall()
-    for drow in dups:
-        conn.execute("DELETE FROM detail_lots WHERE annonce_id = ?", (drow["id"],))
-        conn.execute("DELETE FROM annonces_avis WHERE id = ?", (drow["id"],))
-        stats["avis_deduped"] += 1
 
 
 def _extract_resultats_for_bulletin(
@@ -653,6 +677,15 @@ def _extract_resultats_for_bulletin(
                     ),
                 )
         stats["resultats_updated"] += 1
+
+    if stats.get("resultats_updated", 0) > 0:
+        old_res = conn.execute(
+            "SELECT id FROM resultats_marches WHERE id LIKE ?",
+            (f"Quotidien_N_{num_digits}_res_%",),
+        ).fetchall()
+        for r_old in old_res:
+            conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (r_old[0],))
+            conn.execute("DELETE FROM resultats_marches WHERE id = ?", (r_old[0],))
 
 
 def _extract_communiques_for_bulletin(

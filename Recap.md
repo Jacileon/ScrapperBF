@@ -1537,3 +1537,38 @@
   - `llm_extract_bulletin.py` : ajout du hook temps réel `_write_extract_hook` (`logs/extract_hook.json`) suivant l'état (`running`, `running_avis_done`, `done`, `error`), les compteurs et les anomalies.
   - Test complet sur `Quotidien N°4552` (`--only avis --force --db scratch/test_api_4552.db`) : **42/42 avis extraits, 0 anomalies** (`375 979` tokens, 12m50s).
   - Mise à jour des secrets GitHub Actions (`EXTRACT_LLM_API_KEY`, `EXTRACT_LLM_BASE_URL`, `EXTRACT_LLM_MODEL`) sur `Jacileon/ScrapperBF`.
+
+## 2026-12-15 21:35 — Extraction cognitive complète du Quotidien N°4553
+- **Demande :** Extraction cognitive locale complète du bulletin **Quotidien N°4553** (16 avis dans `annonces_avis` et 5 résultats dans `resultats_marches`) dans `marches_publics_burkina.db` avec validation `validate_avis` et marquage `[VALIDE_CERTIFIE_COGNITIF]`.
+- **Actions effectuées :**
+  - Lecture des 16 fichiers `.md` d'avis (`telechargements_pdf/03_avis_decoupes/Quotidien N°4553/`) et validation via `backend.avis_validator.validate_avis` : 16/16 avis validés et insérés dans `annonces_avis` + 55 lots dans `detail_lots`.
+  - Exclusion du communiqué CHUR Ouahigouya (p. 24) de `Quotidien_N4553_avis_010` et routage vers `communiques` (`Quotidien_N4553_comm_001`).
+  - Lecture des 5 résultats (`N4553_RES_u004`, `u005`, `u007`, `u008`, `u011`) et mise à jour complète dans `resultats_marches` (5 lignes) et `resultats_lots` (6 lots) avec `[VALIDE_CERTIFIE_COGNITIF]`.
+
+## 2026-12-15 22:03 — Correctifs `llm_extract_bulletin.py` & Comparatif API vs Local (N°4552 & N°4553)
+- **Demande** : Supprimer le dédoublement par référence sur les avis, passer les montants absents à `NULL`, ajouter validation + retry sur `detail_lots`, et comparer API (`deepseek-v4.1-flash`) vs extraction locale sur N°4552 et N°4553.
+- **Actions réalisées** :
+  - `llm_extract_bulletin.py` : suppression du dédoublement SQL par `reference_dossier`, `null` dans `_AVIS_SCHEMA_HINT` + conversion `0` → `None` pour les montants, validation stricte + 1 retry sur `detail_lots`.
+  - **N°4552** : `42/42` avis (`avis_026` conservé), `146/146` lots (`avis_034` et `avis_038` corrigés à 100 %), `6` résultats API vs `2` local, `2/2` communiqués.
+  - **N°4553** : `16/16` avis, `50` lots API vs `55` local, `10` résultats API vs `5` local, `0` communiqué API vs `1` routé en local.
+
+## 2026-12-15 23:08 — Correctifs API lots multi-lots & routage communiqués
+- **Demande** : Corriger les écarts restants côté API (lots agrégés sur les marchés allotis et routage des communiqués/rectificatifs).
+- **Actions réalisées** :
+  - `llm_extract_bulletin.py` :
+    - Déclenchement du retry ciblé lorsque `nombre_lots > len(lots)` en demandant explicitement de lister chaque lot séparément.
+    - Routage vers `communiques` étendu à `bool(data.get("type_communique"))` en plus de `est_communique` et `is_communique(...)`.
+  - Vérification syntaxique (`python -m py_compile llm_extract_bulletin.py` -> OK).
+
+## 2026-12-15 23:26 — Push prod N°4552 & N°4553, purge des incomplets & correctif anti-doublons
+- **Demande** : Pousser en prod tout ce qui est propre, supprimer les anciens résultats incomplets, et ajouter un correctif pour éviter que cela ne se reproduise.
+- **Actions réalisées** :
+  - `marches_publics_burkina.db` : suppression des `2` anciens résultats incomplets de N°4552 et `5` de N°4553 ; insertion des `6` résultats complets de N°4552 et `10` de N°4553 ; remplissage de `date_parution_iso` sur N°4550 (`2026-12-10`) et N°4552 (`2026-12-14`).
+  - `llm_extract_bulletin.py` : ajout d'une purge automatique des anciens `Quotidien_N_{num}_res_%` dès que `resultats_updated > 0`.
+  - `link_avis_resultats.py` (`2798 / 6982` liés), `sync_bulletin_to_supabase.py` (`4552` : 2 fantômes purgés, `203` lignes ; `4553` : 5 fantômes purgés, `98` lignes) et `export_db_to_front.py` (`9 394` marchés, `9 245` lots, `837,0 Md FCFA`).
+
+## 2026-12-15 23:38 — Liaison des 5 résultats restants (4552/4553) & Push GitHub
+- **Demande** : Lier les 5 résultats restants de 4552/4553 à leurs avis, resynchroniser en prod, et pousser les correctifs sur `fork/main`.
+- **Actions réalisées** :
+  - Liaison en base (`RES_N4552_u002/u006/u007` et `RES_N4553_u005/u007`), resynchronisation Supabase (`4552` : 203 lignes, `4553` : 98 lignes) et `export_db_to_front.py`.
+  - Commit & push des correctifs (`llm_extract_bulletin.py`, `llm_client.py`, `Recap.md`) vers `fork/main`.
