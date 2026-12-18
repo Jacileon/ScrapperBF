@@ -1,5 +1,21 @@
 [
   {
+    "num": "4554",
+    "label": "Quotidien N°4554",
+    "date": "2026-12-16",
+    "date_fr": "Mercredi 16 décembre 2026",
+    "year": 2026,
+    "month": 12,
+    "day": 16,
+    "avis": 15,
+    "resultats": 9,
+    "total_actes": 24,
+    "budget_fcfa": 1001342521,
+    "pdf_filename": "Quotidien N°4554.pdf",
+    "pdf_size_mo": 4.4,
+    "has_pdf": true
+  },
+  {
     "num": "4553",
     "label": "Quotidien N°4553",
     "date": "2026-12-15",
@@ -8,9 +24,9 @@
     "month": 12,
     "day": 15,
     "avis": 16,
-    "resultats": 5,
-    "total_actes": 21,
-    "budget_fcfa": 29822200,
+    "resultats": 10,
+    "total_actes": 26,
+    "budget_fcfa": 26629718050,
     "pdf_filename": "Quotidien N°4553.pdf",
     "pdf_size_mo": 1.47,
     "has_pdf": true
@@ -24,9 +40,9 @@
     "month": 12,
     "day": 14,
     "avis": 42,
-    "resultats": 2,
-    "total_actes": 44,
-    "budget_fcfa": 2644903910,
+    "resultats": 6,
+    "total_actes": 48,
+    "budget_fcfa": 2700960896,
     "pdf_filename": "Quotidien N°4552.pdf",
     "pdf_size_mo": 3.0,
     "has_pdf": true

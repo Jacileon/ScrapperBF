@@ -716,6 +716,13 @@ def _extract_communiques_for_bulletin(
         if not data:
             stats["anomalies"].append({"id": row["id"], "type": "communique", "reason": "échec appel LLM"})
             continue
+        if (
+            not (data.get("autorite_emetteur") or "").strip()
+            and not (data.get("reference_marche_lie") or "").strip()
+            and not (data.get("signataire") or "").strip()
+        ):
+            conn.execute("DELETE FROM communiques WHERE id = ?", (row["id"],))
+            continue
         conn.execute(
             """
             UPDATE communiques SET

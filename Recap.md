@@ -1572,3 +1572,23 @@
 - **Actions réalisées** :
   - Liaison en base (`RES_N4552_u002/u006/u007` et `RES_N4553_u005/u007`), resynchronisation Supabase (`4552` : 203 lignes, `4553` : 98 lignes) et `export_db_to_front.py`.
   - Commit & push des correctifs (`llm_extract_bulletin.py`, `llm_client.py`, `Recap.md`) vers `fork/main`.
+
+## 2026-12-16 13:47 — Purge faux-positif communiqué N°4554 & garde-fou
+- **Demande** : Supprimer le faux-positif `Quotidien_N4554_com_002` et ajouter un correctif pour éviter qu'un fragment d'avis ne soit enregistré comme communiqué.
+- **Actions réalisées** :
+  - Suppression de `Quotidien_N4554_com_002` dans `marches_publics_burkina.db` et resynchronisation Supabase (`sync_bulletin_to_supabase.py --bulletin 4554`).
+  - `llm_extract_bulletin.py` : dans `_extract_communiques_for_bulletin`, suppression automatique si `autorite_emetteur`, `reference_marche_lie` et `signataire` sont tous vides.
+
+## 2026-12-18 13:34 — Correctif `ingest_bulletin.py` (GitHub Actions) & rattrapage N°4555/4556
+- **Demande** : Corriger `ModuleNotFoundError: No module named 'scratch'` dans `ingest_bulletin.py` pour GitHub Actions, lier `RES_N4556_u006`/`u015`, et rattraper N°4555.
+- **Actions réalisées** :
+  - `ingest_bulletin.py` : import optionnel de `scratch.ingest_all_week48_results` (`try/except ImportError`).
+  - Liaison de `RES_N4556_u006` → `Quotidien_N4546_avis_003` et `RES_N4556_u015` → `Quotidien_N4510_avis_004`.
+  - Push de `ingest_bulletin.py` et `Recap.md` vers `fork/main`.
+
+## 2026-12-18 14:24 — Patch anti faux-liens `link_avis_resultats.py` & nettoyage N°4556
+- **Demande** : Corriger les faux liens résultats ↔ avis (`RES_N4556_u001`, `RES_N4556_u019`), vérifier les communiqués N°4555, et patcher `link_avis_resultats.py`.
+- **Actions réalisées** :
+  - `Quotidien_N4555_com_001` : déjà purgé automatiquement par le garde-fou de `llm_extract_bulletin.py`.
+  - Suppression des 2 faux liens (`RES_N4556_u001`, `RES_N4556_u019`) et resynchronisation Supabase de N°4556.
+  - `link_avis_resultats.py` : ajout d'un contrôle de similarité sur l'objet (`SequenceMatcher >= 0.40`) lors du rapprochement par référence pour éviter de lier deux marchés d'objets incompatibles partageant une référence.
