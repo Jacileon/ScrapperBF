@@ -1605,3 +1605,9 @@
 - **Actions** :
   - [recuperer_nouveaux_pdf_quotidien.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/recuperer_nouveaux_pdf_quotidien.py) : `extraire_numero_bulletin` capture désormais `bis`, `ter`, `quater` avec ou sans parenthèses (normalisé en `4539_bis`), et `retraiter_bulletin` conserve ces suffixes au lieu de ne garder que les chiffres.
   - Syntaxe vérifiée via `python -m py_compile recuperer_nouveaux_pdf_quotidien.py`.
+
+## 2026-12-23 — 21:56 UTC
+- **Demande** : Récupérer tous les fichiers PDF rattachés à une même parution SECOP (ex: `Quotidien N°4559` et `Quotidien N°4559(bis)`, `4555(bis)`, `4552(bis)`).
+- **Actions** :
+  - [recuperer_nouveaux_pdf_quotidien.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/recuperer_nouveaux_pdf_quotidien.py) : `telecharger_un_bulletin` boucle désormais sur tout le tableau `item["pdfs"]` (`rang: 1, 2, ...`) et extrait le numéro depuis `pdf_info["nom"]` (avec fallback sur `titre` + `_part{rang}`).
+  - Syntaxe vérifiée via `python -m py_compile recuperer_nouveaux_pdf_quotidien.py`.

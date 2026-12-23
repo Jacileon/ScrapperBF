@@ -180,10 +180,10 @@ def extraire_numero_bulletin(titre: str) -> Optional[str]:
     return None
 
 
-def telecharger_un_bulletin(item: Dict) -> Optional[Tuple[str, Path, Path, datetime.date]]:
+def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.date]]:
     """
-    Télécharge et classe un bulletin SECOP s'il n'est pas déjà présent.
-    Retourne (numero, raw_path, classified_path, date_publication) ou None si déjà présent / échec.
+    Télécharge et classe tous les PDF d'une parution SECOP s'ils ne sont pas déjà présents.
+    Retourne la liste des (numero, raw_path, classified_path, date_publication) téléchargés.
     """
     pub_id = item.get("id")
     titre = item.get("titre", "").strip()
@@ -191,12 +191,7 @@ def telecharger_un_bulletin(item: Dict) -> Optional[Tuple[str, Path, Path, datet
     pdfs = item.get("pdfs", [])
     if not pdfs:
         logger.warning("Aucun fichier PDF rattaché à la parution : %s (ID: %s)", titre, pub_id)
-        return None
-
-    num = extraire_numero_bulletin(titre)
-    if not num:
-        logger.warning("Impossible d'extraire le numéro depuis le titre : '%s'", titre)
-        return None
+        return []
 
     # Date de parution
     dt = None
@@ -208,72 +203,75 @@ def telecharger_un_bulletin(item: Dict) -> Optional[Tuple[str, Path, Path, datet
     if not dt:
         dt = datetime.date.today()
 
-    nom_fichier = f"Quotidien N°{num}.pdf"
-    raw_path = DOWNLOAD_DIR / nom_fichier
-
-    # Dossier hiérarchique par Semaine ISO
     isocal = dt.isocalendar()
-    annee_str = str(dt.year)
-    mois_str = f"{dt.month:02d}"
-    semaine_str = f"Semaine_{isocal[1]:02d}"
-
-    dest_folder = CLASSES_DIR / annee_str / mois_str / semaine_str
+    dest_folder = CLASSES_DIR / str(dt.year) / f"{dt.month:02d}" / f"Semaine_{isocal[1]:02d}"
     dest_folder.mkdir(parents=True, exist_ok=True)
-    classified_path = dest_folder / nom_fichier
 
-    # Vérification d'existence sur disque
-    if raw_path.exists() and raw_path.stat().st_size > 50000:
-        # Fichier déjà présent, s'assurer que la copie classée existe
-        if not classified_path.exists():
-            shutil.copy2(str(raw_path), str(classified_path))
-        logger.debug("Quotidien N°%s déjà téléchargé (%s).", num, raw_path)
-        return None
-
-    # Dédup « sans état local » : en CI (runner éphémère, aucun PDF sur disque),
-    # on s'appuie sur R2 comme mémoire persistante. Si le PDF est déjà dans R2,
-    # le bulletin a déjà été traité lors d'une passe précédente -> on l'ignore
-    # (évite re-téléchargement, re-ingestion et re-appel LLM chaque heure).
-    _r2mod = _r2()
-    if _r2mod is not None and _r2mod.object_exists(nom_fichier):
-        logger.info("Quotidien N°%s déjà présent dans R2 — ignoré (dédup CI).", num)
-        return None
-
-    # Téléchargement depuis SECOP
-    rang = pdfs[0].get("rang", 1)
-    pdf_url = f"https://secop-gateway.finances.bf/api/revue/publications/quotidiens/{pub_id}/pdfs/{rang}?service=revue-ms"
-    logger.info("Nouveau Quotidien détecté : %s (Numéro: %s, ID: %s)", titre, num, pub_id)
-    logger.info("  Téléchargement en cours depuis %s...", pdf_url)
-
+    resultats: List[Tuple[str, Path, Path, datetime.date]] = []
     ctx = get_ssl_context()
-    req = urllib.request.Request(pdf_url, headers=HEADERS)
+    _r2mod = _r2()
+    base_num = extraire_numero_bulletin(titre)
 
-    for tentative in range(1, 4):
-        try:
-            with urllib.request.urlopen(req, context=ctx, timeout=120) as resp:
-                content = resp.read()
-                if len(content) < 10000:
-                    logger.warning("Fichier reçu trop petit (%d octets), nouvel essai...", len(content))
-                    time.sleep(3)
-                    continue
+    for pdf_info in pdfs:
+        rang = pdf_info.get("rang", 1)
+        pdf_nom = (pdf_info.get("nom") or "").strip()
+        num = extraire_numero_bulletin(pdf_nom) or base_num
+        if not num:
+            logger.warning("Impossible d'extraire le numéro depuis '%s' / '%s'", pdf_nom, titre)
+            continue
+        if rang > 1 and num == base_num:
+            num = f"{num}_part{rang}"
 
-                raw_path.write_bytes(content)
+        nom_fichier = f"Quotidien N°{num}.pdf"
+        raw_path = DOWNLOAD_DIR / nom_fichier
+        classified_path = dest_folder / nom_fichier
+
+        if raw_path.exists() and raw_path.stat().st_size > 50000:
+            if not classified_path.exists():
                 shutil.copy2(str(raw_path), str(classified_path))
-                taille_mo = round(len(content) / (1024 * 1024), 2)
-                logger.info(
-                    "  [OK] Quotidien N°%s téléchargé avec succès (%s Mo) -> %s",
-                    num,
-                    taille_mo,
-                    raw_path.name,
-                )
-                # Stockage R2 (no-op si non configuré).
-                _r2_upload_pdf(raw_path, classified_path, num)
-                return (num, raw_path, classified_path, dt)
-        except Exception as e:
-            logger.warning("Tentative %d/3 échouée pour Quotidien N°%s : %s", tentative, num, e)
-            time.sleep(4 * tentative)
+            logger.debug("Quotidien N°%s déjà téléchargé (%s).", num, raw_path)
+            continue
 
-    logger.error("Échec définitif du téléchargement pour %s après 3 tentatives.", titre)
-    return None
+        if _r2mod is not None and _r2mod.object_exists(nom_fichier):
+            logger.info("Quotidien N°%s déjà présent dans R2 — ignoré (dédup CI).", num)
+            continue
+
+        pdf_url = f"https://secop-gateway.finances.bf/api/revue/publications/quotidiens/{pub_id}/pdfs/{rang}?service=revue-ms"
+        logger.info("Nouveau Quotidien détecté : %s (Numéro: %s, ID: %s, rang: %s)", pdf_nom or titre, num, pub_id, rang)
+        logger.info("  Téléchargement en cours depuis %s...", pdf_url)
+
+        req = urllib.request.Request(pdf_url, headers=HEADERS)
+        downloaded = False
+        for tentative in range(1, 4):
+            try:
+                with urllib.request.urlopen(req, context=ctx, timeout=120) as resp:
+                    content = resp.read()
+                    if len(content) < 10000:
+                        logger.warning("Fichier reçu trop petit (%d octets), nouvel essai...", len(content))
+                        time.sleep(3)
+                        continue
+
+                    raw_path.write_bytes(content)
+                    shutil.copy2(str(raw_path), str(classified_path))
+                    taille_mo = round(len(content) / (1024 * 1024), 2)
+                    logger.info(
+                        "  [OK] Quotidien N°%s téléchargé avec succès (%s Mo) -> %s",
+                        num,
+                        taille_mo,
+                        raw_path.name,
+                    )
+                    _r2_upload_pdf(raw_path, classified_path, num)
+                    resultats.append((num, raw_path, classified_path, dt))
+                    downloaded = True
+                    break
+            except Exception as e:
+                logger.warning("Tentative %d/3 échouée pour Quotidien N°%s : %s", tentative, num, e)
+                time.sleep(4 * tentative)
+
+        if not downloaded:
+            logger.error("Échec définitif du téléchargement pour %s (rang %s) après 3 tentatives.", titre, rang)
+
+    return resultats
 
 
 def executer_script_pipeline(script_name: str, args: List[str] = None) -> bool:
@@ -553,9 +551,7 @@ def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) ->
 
     nouveaux: List[Tuple[str, Path, Path, datetime.date]] = []
     for item in items:
-        res = telecharger_un_bulletin(item)
-        if res:
-            nouveaux.append(res)
+        nouveaux.extend(telecharger_un_bulletin(item))
 
     if not nouveaux:
         logger.info("Aucun nouveau bulletin à télécharger (tous les bulletins récents sont déjà à jour).")
