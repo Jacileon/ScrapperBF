@@ -23,7 +23,10 @@ sys.path.insert(0, os.getcwd())
 
 from coherence_resultats import verifier_et_corriger_dossier
 from extract_and_load_resultats import DB_PATH, save_resultat_to_db
-from scratch.ingest_all_week48_results import parse_dossier_from_chunks
+try:
+    from scratch.ingest_all_week48_results import parse_dossier_from_chunks
+except ImportError:
+    parse_dossier_from_chunks = None
 from sector_classifier import classify_sector
 
 
@@ -132,6 +135,8 @@ def ingest_resultats(conn: sqlite3.Connection, num: str, date_fr: str, date_iso:
 
     bulletin_label = f"Quotidien N°{num}"
     total = 0
+    if parse_dossier_from_chunks is None:
+        return 0
     for d_key, d_files in sorted(groups.items()):
         try:
             data, u0 = parse_dossier_from_chunks(d_files)
