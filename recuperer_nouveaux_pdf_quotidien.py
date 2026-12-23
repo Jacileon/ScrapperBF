@@ -167,12 +167,13 @@ def interrogater_secop(taille_page: int = 15) -> List[Dict]:
 
 
 def extraire_numero_bulletin(titre: str) -> Optional[str]:
-    """Extrait le numéro de quotidien depuis le titre (ex: 'Quotidien n° 4539' -> '4539')."""
+    """Extrait le numéro de quotidien depuis le titre (ex: 'Quotidien n° 4539 bis' -> '4539_bis')."""
     if not titre:
         return None
-    m = re.search(r"[Nn][°o\s]+(\d{3,4}(?:\s*\(bis\))?)", titre)
+    m = re.search(r"[Nn][°o\s]+(\d{3,4}(?:\s*\(?(?:bis|ter|quater)\)?)?)", titre, re.IGNORECASE)
     if m:
-        return m.group(1).replace(" ", "")
+        val = re.sub(r"[\s()]+", "_", m.group(1)).strip("_").lower()
+        return val
     m2 = re.search(r"\b(\d{4})\b", titre)
     if m2:
         return m2.group(1)
@@ -522,17 +523,17 @@ def publier_front() -> None:
 
 def retraiter_bulletin(num: str) -> None:
     """Relance le traitement complet + synchronisation sur un bulletin déjà téléchargé (local ou R2)."""
-    num_digits = re.sub(r"[^\d]", "", num) or num
-    pdf_path = DOWNLOAD_DIR / f"Quotidien N°{num_digits}.pdf"
+    num_clean = re.sub(r"[^\dA-Za-z_]", "", num.replace(" ", "_")).strip("_") or num
+    pdf_path = DOWNLOAD_DIR / f"Quotidien N°{num_clean}.pdf"
     if not pdf_path.exists():
         r2 = _r2()
         if r2 is not None and hasattr(r2, "download_file"):
             DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
             r2.download_file(pdf_path.name, pdf_path)
     if not pdf_path.exists():
-        raise FileNotFoundError(f"PDF introuvable pour le bulletin N°{num_digits} : {pdf_path}")
+        raise FileNotFoundError(f"PDF introuvable pour le bulletin N°{num_clean} : {pdf_path}")
     dt = datetime.date.today()
-    traiter_nouveau_bulletin(num_digits, pdf_path, dt)
+    traiter_nouveau_bulletin(num_clean, pdf_path, dt)
     synchroniser_plateforme()
 
 

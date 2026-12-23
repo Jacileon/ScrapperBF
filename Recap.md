@@ -1592,3 +1592,16 @@
   - `Quotidien_N4555_com_001` : déjà purgé automatiquement par le garde-fou de `llm_extract_bulletin.py`.
   - Suppression des 2 faux liens (`RES_N4556_u001`, `RES_N4556_u019`) et resynchronisation Supabase de N°4556.
   - `link_avis_resultats.py` : ajout d'un contrôle de similarité sur l'objet (`SequenceMatcher >= 0.40`) lors du rapprochement par référence pour éviter de lier deux marchés d'objets incompatibles partageant une référence.
+
+## 2026-12-23 — 14:04 UTC
+- **Demande** : Corriger `ingest_bulletin.py` sur CI (`ModuleNotFoundError: No module named 'scratch'`), vérifier la gestion des bulletins `bis`, et relancer `4557`, `4558`, `4559`.
+- **Actions** :
+  - `ingest_bulletin.py` : import `scratch.ingest_all_week48_results.parse_dossier_from_chunks` protégé par `try/except ImportError` (`None` en fallback) + garde dans le traitement.
+  - Vérifié `recuperer_nouveaux_pdf_quotidien.py` : le pattern `[Nn][°o\s]+(\d{3,4}(?:\s*\(bis\))?)` gère déjà les numéros `(bis)`.
+  - Commit `5938a73` poussé sur `fork/main`.
+
+## 2026-12-23 — 14:08 UTC
+- **Demande** : Gérer plusieurs PDF pour une même date, y compris les numéros `bis` / `ter` / `quater` (avec ou sans parenthèses).
+- **Actions** :
+  - [recuperer_nouveaux_pdf_quotidien.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/recuperer_nouveaux_pdf_quotidien.py) : `extraire_numero_bulletin` capture désormais `bis`, `ter`, `quater` avec ou sans parenthèses (normalisé en `4539_bis`), et `retraiter_bulletin` conserve ces suffixes au lieu de ne garder que les chiffres.
+  - Syntaxe vérifiée via `python -m py_compile recuperer_nouveaux_pdf_quotidien.py`.
