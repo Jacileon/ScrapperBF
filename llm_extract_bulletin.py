@@ -824,6 +824,15 @@ def extract_bulletin(
             _write_extract_hook(num_digits, "running_avis_done", stats)
         if only in (None, "resultats"):
             _extract_resultats_for_bulletin(conn, num_digits, force, stats)
+            row_dp = conn.execute(
+                "SELECT date_parution FROM annonces_avis WHERE bulletin_num = ? AND date_parution IS NOT NULL AND date_parution != '' LIMIT 1",
+                (num_digits,),
+            ).fetchone()
+            fallback_dp = (row_dp[0] if row_dp else None) or datetime.date.today().strftime("%d/%m/%Y")
+            conn.execute(
+                "UPDATE resultats_marches SET date_parution = ? WHERE id LIKE ? AND (date_parution IS NULL OR date_parution = '')",
+                (fallback_dp, f"RES_N{num_digits}_%"),
+            )
             _write_extract_hook(num_digits, "running_resultats_done", stats)
         if only in (None, "communiques"):
             _extract_communiques_for_bulletin(conn, num_digits, force, stats)
