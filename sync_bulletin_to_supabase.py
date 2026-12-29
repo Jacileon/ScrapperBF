@@ -339,6 +339,18 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
                     skip_cols.add(missing_col)
                     batch = [{k: v for k, v in row.items() if k not in skip_cols} for row in batch]
                     continue
+                if resp.status_code == 409 and "23503" in resp.text and table == "resultats_marches":
+                    # Fallback ligne par ligne si un annonce_avis_id est absent en prod
+                    for single in batch:
+                        r1 = requests.post(url, headers=headers, json=[single], timeout=30)
+                        if r1.status_code in (200, 201, 204):
+                            ok += 1
+                        elif r1.status_code == 409 and "23503" in r1.text and single.get("annonce_avis_id"):
+                            single_no_fk = {**single, "annonce_avis_id": None}
+                            r2 = requests.post(url, headers=headers, json=[single_no_fk], timeout=30)
+                            if r2.status_code in (200, 201, 204):
+                                ok += 1
+                    break
                 print(f"  [{table}] erreur REST {resp.status_code}: {resp.text[:160]}")
                 break
         print(f"  [{table}] {ok}/{len(rows)} upsert (REST).")

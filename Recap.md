@@ -1611,3 +1611,21 @@
 - **Actions** :
   - [recuperer_nouveaux_pdf_quotidien.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/recuperer_nouveaux_pdf_quotidien.py) : `telecharger_un_bulletin` boucle désormais sur tout le tableau `item["pdfs"]` (`rang: 1, 2, ...`) et extrait le numéro depuis `pdf_info["nom"]` (avec fallback sur `titre` + `_part{rang}`).
   - Syntaxe vérifiée via `python -m py_compile recuperer_nouveaux_pdf_quotidien.py`.
+
+## 2026-12-24 — 11:01 UTC
+- **Demande** : Corriger le passage de `_bis` dans `recuperer_nouveaux_pdf_quotidien.py`, ré-ingérer `4552_bis` (89 avis), corriger `date_parution` sur `resultats_marches` (`4557`-`4559`), et lier les 2 résultats `4559` manquants.
+- **Actions** :
+  - [recuperer_nouveaux_pdf_quotidien.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/recuperer_nouveaux_pdf_quotidien.py#L358) : `traiter_nouveau_bulletin` conserve désormais `_bis`/`_ter`/`_quater` dans `num_digits` au lieu de ne garder que les chiffres.
+  - Backfill `date_parution` sur `resultats_marches` (`4557`, `4558`, `4559`) et liaison de `RES_N4559_u005` / `RES_N4559_u006`.
+
+## 2026-12-24 — 11:06 UTC
+- **Demande** : Patch préventif pour éviter que `date_parution` soit `NULL` sur `resultats_marches` lors des prochaines extractions.
+- **Actions** :
+  - [llm_extract_bulletin.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/llm_extract_bulletin.py#L826-L836) : ajout d'un backfill automatique de `date_parution` sur `resultats_marches` depuis `annonces_avis.date_parution` (ou date du jour) après `_extract_resultats_for_bulletin`.
+  - Syntaxe vérifiée via `python -m py_compile llm_extract_bulletin.py`.
+
+## 2026-12-29 — 00:40 UTC
+- **Demande** : Corriger définitivement l'erreur REST `409` (`23503`) lors de la synchro Supabase sur GitHub Actions.
+- **Actions** :
+  - [sync_bulletin_to_supabase.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/sync_bulletin_to_supabase.py#L342-L353) : ajout d'un fallback ligne par ligne sur `resultats_marches` en cas d'erreur `409` (`23503`), réessayant la ligne avec `annonce_avis_id=None` si l'avis lié n'existe pas encore en prod, évitant de bloquer tout le lot et les tables dépendantes (`resultats_lots`, `resultats_soumissionnaires`).
+  - Syntaxe vérifiée via `python -m py_compile sync_bulletin_to_supabase.py`.
