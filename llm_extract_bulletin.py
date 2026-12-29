@@ -821,6 +821,21 @@ def extract_bulletin(
     try:
         if only in (None, "avis"):
             _extract_avis_for_bulletin(conn, num_digits, force, stats)
+            # Par défaut, si date_limite_depot est absente, fixer à +21 jours (3 semaines)
+            rows_no_dl = conn.execute(
+                "SELECT id, date_parution_iso FROM annonces_avis WHERE id LIKE ? AND (date_limite_depot IS NULL OR date_limite_depot = '')",
+                (f"Quotidien_N{num_digits}_%",),
+            ).fetchall()
+            for aid, dp_iso in rows_no_dl:
+                try:
+                    base_dt = datetime.date.fromisoformat(dp_iso[:10]) if dp_iso else datetime.date.today()
+                except ValueError:
+                    base_dt = datetime.date.today()
+                dl_dt = base_dt + datetime.timedelta(days=21)
+                conn.execute(
+                    "UPDATE annonces_avis SET date_limite_depot = ?, date_limite_depot_iso = ? WHERE id = ?",
+                    (dl_dt.strftime("%d/%m/%Y"), dl_dt.isoformat(), aid),
+                )
             _write_extract_hook(num_digits, "running_avis_done", stats)
         if only in (None, "resultats"):
             _extract_resultats_for_bulletin(conn, num_digits, force, stats)

@@ -1629,3 +1629,10 @@
 - **Actions** :
   - [sync_bulletin_to_supabase.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/sync_bulletin_to_supabase.py#L342-L353) : ajout d'un fallback ligne par ligne sur `resultats_marches` en cas d'erreur `409` (`23503`), réessayant la ligne avec `annonce_avis_id=None` si l'avis lié n'existe pas encore en prod, évitant de bloquer tout le lot et les tables dépendantes (`resultats_lots`, `resultats_soumissionnaires`).
   - Syntaxe vérifiée via `python -m py_compile sync_bulletin_to_supabase.py`.
+
+## 2026-12-29 — 00:55 UTC
+- **Demande** : Par défaut, si `date_limite_depot` est absente d'un avis, la fixer à **+3 semaines (+21 jours)** depuis `date_parution_iso`.
+- **Actions** :
+  - Backfill de `636` avis existants dans `marches_publics_burkina.db` (`date_limite_depot` + `date_limite_depot_iso` = `date_parution_iso + 21 jours`).
+  - [llm_extract_bulletin.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/llm_extract_bulletin.py#L823-L840) : ajout du fallback automatique `+21 jours` après `_extract_avis_for_bulletin`.
+  - Syntaxe vérifiée via `python -m py_compile llm_extract_bulletin.py`.
