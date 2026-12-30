@@ -1667,3 +1667,78 @@
   - `backend/main.py` : retrait de `STEALTH_ADMIN_SLUG` de `/robots.txt`.
   - `web/app/assets/shell.js` : appel à `window.VBF.logout()` à la déconnexion.
   - `tests/test_pipeline_simulation.py` : suite de 20 simulations exécutée avec succès (**20/20 OK**).
+
+## 2026-12-30 — 14:55 UTC
+- **Demande** : Corriger tous les bugs potentiels identifiés dans l'audit du pipeline d'extraction (10 points).
+- **Actions** :
+  1. **Années codées en dur (prêt pour 2027)** :
+     - `agent_extraction_md.py` : `--annee` accepte `all` ou toute année à 4 chiffres ; `all` = `range(2025, date.today().year + 1)`.
+     - `extract_and_load_resultats.py` : `file_centralisee_active()` scanne dynamiquement `2025..année courante`.
+     - `export_db_to_front.py` : remplacement de `pub_iso[:4] in ("2024", "2025")` par `pub_iso[:4] < str(date.today().year - 1)`.
+     - `ingest_bulletin.py` : `--year` utilise `date.today().year` par défaut.
+  2. **Identifiants de bulletins (`_bis`, doubles)** :
+     - `agent_extracteur_communiques.py` : `--bulletin` passé en `type=str`, ajout de `_normalize_bulletin_key()`, `discover_pdfs()` indexé en `Dict[str, str]` gérant `_bis`/`_ter`/`_quater`/`4560_4561`.
+     - `llm_extract_bulletin.py`, `sync_bulletin_to_supabase.py`, `recuperer_nouveaux_pdf_quotidien.py`, `extract_criteres_llm.py` : remplacement des requêtes `LIKE '%num%'` / `ilike.*num*` par des correspondances exactes (`_bulletin_exact_variants()` + bornes sur préfixes d'ID), empêchant toute collision entre `4552` et `4552_bis` ou `45520`.
+  3. **Timeouts & journalisation** :
+     - `recuperer_nouveaux_pdf_quotidien.py` : timeout sous-processus porté de `600s` à `PIPELINE_STEP_TIMEOUT` (défaut `2400s`), gestion explicite de `subprocess.TimeoutExpired`.
+     - Ajout de logs explicites (`logger`/`log`/`print`) sur les blocs `except Exception:` silencieux dans `recuperer_nouveaux_pdf_quotidien.py`, `llm_extract_bulletin.py`, `sync_bulletin_to_supabase.py`, `agent_extracteur_communiques.py`, `agent_structureur_communiques.py`, `extract_and_load_resultats.py`, `export_db_to_front.py`.
+  4. **Suivi d'état léger (`pipeline_bulletins`)** :
+     - `recuperer_nouveaux_pdf_quotidien.py` : création et mise à jour de la table `pipeline_bulletins(bulletin, stage, avis, resultats, error, attempts, updated_at)` aux étapes `downloaded` / `extracted` / `synced` / `failed`, avec reprise automatique des bulletins non synchronisés (< 3 tentatives).
+  5. **Alertes & résumé GitHub Actions** :
+     - `.github/workflows/veille-horaire.yml` : ajout de `permissions: issues: write`, étape `Résumé du run` (`if: always()` vers `$GITHUB_STEP_SUMMARY`) et étape `Alerte en cas d'échec` (`if: failure()` créant une issue via `gh issue create`).
+  6. **Critères LLM** :
+     - `extract_criteres_llm.py` : repli automatique vers `EXTRACT_LLM_API_KEY`, `EXTRACT_LLM_BASE_URL`, `EXTRACT_LLM_MODEL` si `CRITERES_LLM_*` est absent.
+  7. **Script d'index hors `scratch/`** :
+     - Copie de `scratch/build_bulletins_index.py` vers `scripts/build_bulletins_index.py` (avec années dynamiques et correspondance exacte sur les bulletins), mise à jour des références dans `recuperer_nouveaux_pdf_quotidien.py` et `scripts/patch_and_verify_bulletins.py`.
+- **Vérifications** :
+  - `python -m py_compile` sur les 12 fichiers Python modifiés : **OK**.
+  - `python -m unittest tests/test_pipeline_simulation.py -v` : **20/20 OK (2.368s)**.
+  - `python agent_extracteur_communiques.py --help` : **OK** (`--bulletin` chaîne).
+  - Test SQLite synthétique (`4552` vs `4552_bis` vs `45520`) : ensembles strictement disjoints (**OK**).
+  - Comptages réels vérifiés : `4552` (42 avis, 6 rés., 2 com.), `4560` (12 avis, 9 rés., 0 com.), `4564` (17 avis, 8 rés., 1 com.).
+  - Test repli `extract_criteres_llm` sur `EXTRACT_LLM_*` : **OK**.
+- **Note** : Push Git / déploiement différé tant que la tâche locale `task-19366` (extraction `N°4564`/`N°4563`) est en cours.
+
+## 2026-12-30 — 15:33 UTC
+- **Demande** : Basculer l'extraction LLM vers GLM (`glm-5.3-flash`), vérifier la fiabilité JSON, lancer un auditeur R2 indépendant et appliquer tous les correctifs R2 + blocage des faux succès LLM.
+- **Actions** :
+  1. **Configuration GLM (`glm-5.3-flash`)** :
+     - Clé validée sur `https://www.kamente.com/v1` (HTTP `200`).
+     - `.env` local (gitignoré) et les 3 secrets GitHub Actions `EXTRACT_LLM_API_KEY`, `EXTRACT_LLM_BASE_URL`, `EXTRACT_LLM_MODEL` sur `Jacileon/ScrapperBF` mis à jour.
+     - Relance en arrière-plan (`task-19624`) de `4563,4564` : `N°4563` a déjà validé 16/16 critères LLM et 16/16 avis (0 anomalie, 0 erreur JSON) ; extraction des 71 chunks résultats en cours.
+  2. **Audit R2 indépendant (`c7eabb22-...`)** : a détecté une faille critique de lecture arbitraire via `/bulletins_pdf/{filename:path}` (double `unquote()`, absence de filtre `/` et `.pdf`), le risque d'écrasement sur `pull()` non-404, les sidecars `-wal`/`-shm` non purgés, le manque de `PRAGMA quick_check` et de vérification `wal_checkpoint(TRUNCATE)`, `download_file()` non atomique, `routes_data.py` tronquant les suffixes `_bis`/`_part2`, l'absence d'upload R2 en boucle de reprise `pending`, et l'échec silencieux de `_r2_upload_pdf()`.
+  3. **Correctifs R2 & faux succès LLM appliqués** :
+     - `backend/r2_storage.py` : `R2_READ_TIMEOUT` (défaut `120s`), ajout de `object_status()` (`exists` / `missing` / `error`), comparaison de taille avant/après `upload_file()`, téléchargement atomique `.tmp` + `expect_pdf=True` dans `download_file()`, docstring corrigée.
+     - `scripts/ci_state.py` : `pull()` sans `object_exists()`, téléchargement atomique `.tmp`, tolérance `404`/`NoSuchKey`/`NotFound` uniquement (sinon `-1`), `PRAGMA quick_check`, purge des `-wal`/`-shm` résiduels ; `_checkpoint_and_check_db()` vérifie `busy == 0` et `quick_check == 'ok'` ; backup distant `state/backups/...` avant écrasement dans `push()`.
+     - `backend/main.py` : SigV4 `quote(key_name.lstrip("/"), safe="/")`, suppression du double `unquote()`, blocage strict en 404 des chemins contenant `/`, `\`, `..` ou ne finissant pas par `.pdf`, vérification `object_status()` avant redirection R2, `Cache-Control: private, no-store`.
+     - `backend/routes_data.py` : regex étendue pour préserver `_bis`/`_ter`/`_quater`/`_partN` dans `resolve_bulletin_pdf_url()` et suppression du double import `r2_configured`.
+     - `recuperer_nouveaux_pdf_quotidien.py` : `_r2_upload_pdf()` retourne `bool` et logue en `ERROR` si `flat_ok=False` ; dédup R2 via `object_status()` (ne saute pas sur erreur réseau) ; vérification du retour de `download_file(..., expect_pdf=True)` ; upload R2 en boucle `pending` ; garde-fou anti faux-succès LLM si `0` avis/résultat extrait avec anomalies.
+     - `tests/test_pipeline_simulation.py` : `test_05` adapté au téléchargement atomique `.tmp`.
+- **Vérifications** :
+  - `python -m py_compile` sur les 5 fichiers Python modifiés : **OK**.
+  - 6 contrôles ciblés R2 (`object_status`, `download_file expect_pdf`, SigV4 `/`, blocage `state/marches_publics_burkina.db`, `resolve_bulletin_pdf_url` `_bis`/`_part2`, `ci_state.pull` 404 vs 403) : **6/6 OK**.
+  - `python -m unittest tests/test_pipeline_simulation.py -v` : **20/20 OK (2.037s)**.
+- **Note** : Push Git différé tant que `task-19624` (extraction GLM `4563,4564`) est en cours.
+
+## 2026-12-30 — 21:39 UTC
+- **Demande** : Fin de la tâche d'extraction locale GLM `glm-5.3-flash` pour `N°4563` et `N°4564` (`task-19624`) et vérification des comptages.
+- **Résultats en base locale & Supabase (REST)** :
+  - **`N°4563`** (`pipeline_bulletins: synced`, **265 lignes** synchronisées sur Supabase prod) :
+    - `annonces_avis` : `16/16` (`VALIDE_AUTO_LLM`), `detail_lots` : `93`, `resultats_marches` : `9`, `resultats_lots` : `24`, `resultats_soumissionnaires` : `122`, `communiques` : `1/1` (`VALIDE_AUTO_LLM`).
+    - `logs/llm_extract_4563.json` : 5 unités résultats en timeout réseau (`N4563_u001`, `u006`, `u010`, `u013`, `u014`), **0 erreur JSON sur les avis** (232 014 tokens).
+  - **`N°4564`** (**259 lignes** synchronisées sur Supabase prod) :
+    - `annonces_avis` : `17/17` (`VALIDE_AUTO_LLM`), `detail_lots` : `116`, `resultats_marches` : `8`, `resultats_lots` : `35`, `entreprises` : `35`, `resultats_soumissionnaires` : `47`, `communiques` : `1/1` (`VALIDE_AUTO_LLM`).
+    - `logs/llm_extract_4564.json` : **0 anomalie** (343 585 tokens).
+    - Statut `pipeline_bulletins: failed (ingest_bulletin.py)` uniquement à cause d'un timeout de `2400s` déclenché pendant la mise en veille du PC (`16:11` → `21:27`).
+  - Exports front (`scripts/build_bulletins_index.py`, `export_resultats_to_front.py`, `export_db_to_front.py`) : **OK**.
+- **Suite** : Prêt pour commit/push des correctifs audit + R2 vers `fork/main` et déploiement Vercel si souhaité (et reprise ciblée éventuelle des 5 unités résultats `N°4563`).
+
+## 2026-12-30 — 22:57 UTC
+- **Demande** : Marquer `N°4564` `synced`, relancer les 5 unités résultats en timeout de `N°4563`, synchroniser sur Supabase, pusher les correctifs sur `fork/main` et déployer sur Vercel.
+- **Actions** :
+  - `pipeline_bulletins` : `N°4564` passé à `synced` (`error=NULL`).
+  - Reprise ciblée `N°4563` via GLM (`glm-5.3-flash`, `timeout=180s`) sur `u001`, `u006`, `u010`, `u013`, `u014` : **3/5 récupérées** (`u001`, `u013`, `u014`) ; `u006` et `u010` toujours en échec LLM (102 458 tokens).
+  - `link_avis_resultats.py` : `+1` lien par référence (`2856 / 7075` liés).
+  - `sync_bulletin_to_supabase.py --bulletin 4563` : **424 lignes** synchronisées (REST) : `16/16` avis, `93/93` lots avis, `12/12` résultats, `33/33` lots rés., `92/92` entreprises, `177/177` soumissionnaires, `1/1` communiqué.
+  - Exports front régénérés : `9514` marchés, `10046` lots, `387` bulletins, `7075` résultats, `24609` entreprises.
+  - Commit & push des correctifs (audit pipeline + années 2027 + R2 + `scripts/build_bulletins_index.py` + `tests/test_pipeline_simulation.py` + `data*` + `Recap.md`) sur `fork/main` et déploiement Vercel prod.

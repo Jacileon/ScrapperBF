@@ -28,11 +28,14 @@ import re
 import sys
 import json
 import glob
+import logging
 import time
 import sqlite3
 import argparse
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
+
+log = logging.getLogger("agent_extracteur_communiques")
 
 import pypdfium2 as pdfium
 import pdfplumber
@@ -134,10 +137,15 @@ def date_fr_du_bulletin(num_bulletin) -> str:
                 key = _re.sub(r"\D", "", str(e.get("num", "")))
                 if key:
                     _CALENDRIER_CACHE[key] = e.get("date_fr") or ""
-        except Exception:
+        except Exception as e:
+            log.warning("Calendrier communiqués illisible (%s).", e)
             _CALENDRIER_CACHE = {}
-    key = _re.sub(r"\D", "", str(num_bulletin or ""))
-    return _CALENDRIER_CACHE.get(key, "")
+    raw = str(num_bulletin or "").strip()
+    key = _re.sub(r"[\s()]+", "_", raw).strip("_").lower()
+    if key in _CALENDRIER_CACHE:
+        return _CALENDRIER_CACHE[key]
+    digits = _re.sub(r"\D", "", raw)
+    return _CALENDRIER_CACHE.get(digits, "")
 
 
 def extraire_date_parution(pdf_path: str, first_page_text: str) -> str:
@@ -238,12 +246,21 @@ def segment_text_communiques(lines: List[str]) -> List[str]:
     return blocks
 
 
-def extract_communiques_from_pdf(pdf_path: str, num_bulletin: int) -> List[Dict[str, Any]]:
+def _normalize_bulletin_key(raw: str) -> str:
+    """Normalise un identifiant de bulletin (ex: '4552 (bis)' -> '4552_bis', '4560_4561' -> '4560_4561')."""
+    val = re.sub(r"[\s()]+", "_", str(raw or "").strip()).strip("_").lower()
+    val = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", val, flags=re.I)
+    return val
+
+
+def extract_communiques_from_pdf(pdf_path: str, num_bulletin) -> List[Dict[str, Any]]:
     """
     Extrait tous les communiqués d'un bulletin PDF donné en combinant :
     - Pré-filtrage rapide pypdfium2
     - Inspection géométrique (encarts crème) et extraction textuelle pdfplumber
     """
+    num_key = _normalize_bulletin_key(str(num_bulletin))
+    bulletin_num_val = int(num_key) if num_key.isdigit() else num_key
     results = []
 
     # 1. Passe rapide pypdfium2 pour trouver les pages candidates et la date de parution
@@ -298,8 +315,8 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin: int) -> List[Dict[
                         if fp not in seen_fingerprints:
                             seen_fingerprints.add(fp)
                             results.append({
-                                "numero_bulletin": f"Quotidien N°{num_bulletin}",
-                                "bulletin_num": num_bulletin,
+                                "numero_bulletin": f"Quotidien N°{num_key}",
+                                "bulletin_num": bulletin_num_val,
                                 "date_parution": date_parution,
                                 "page": p_num,
                                 "methode_detection": "ENCART_CREME",
@@ -309,8 +326,8 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin: int) -> List[Dict[
                                 "source_file": pdf_path,
                             })
                             extracted_from_creme = True
-                except Exception:
-                    pass
+                except Exception as e:
+                    log.debug("Crop encart crème p.%s ignoré (%s).", p_num, e)
 
             # 2b. Extraction textuelle structurée par Regex via pdfplumber
             if not extracted_from_creme:
@@ -322,8 +339,8 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin: int) -> List[Dict[
                     if fp not in seen_fingerprints:
                         seen_fingerprints.add(fp)
                         results.append({
-                            "numero_bulletin": f"Quotidien N°{num_bulletin}",
-                            "bulletin_num": num_bulletin,
+                            "numero_bulletin": f"Quotidien N°{num_key}",
+                            "bulletin_num": bulletin_num_val,
                             "date_parution": date_parution,
                             "page": p_num,
                             "methode_detection": "REGEX_BLOC",
@@ -336,24 +353,32 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin: int) -> List[Dict[
     # Numérotation séquentielle par bulletin
     for ordre, item in enumerate(results, start=1):
         item["numero_ordre"] = ordre
-        item["id"] = f"Quotidien_N{num_bulletin}_com_{ordre:03d}"
+        item["id"] = f"Quotidien_N{num_key}_com_{ordre:03d}"
 
     return results
 
 
-def discover_pdfs() -> Dict[int, str]:
-    """Recense tous les bulletins PDF uniques indexés par numéro."""
-    pdf_dict = {}
+def discover_pdfs() -> Dict[str, str]:
+    """Recense tous les bulletins PDF uniques indexés par identifiant (ex: '4552', '4552_bis', '4560_4561')."""
+    pdf_dict: Dict[str, str] = {}
     for pattern in ["telechargements_pdf_classes/**/*.pdf", "bulletins_pdf/*.pdf", "*.pdf"]:
         for p in glob.glob(pattern, recursive=True):
             if "01_sections_pdf" in p:
                 continue
             fname = os.path.basename(p)
-            m = re.search(r"(?:N°?|n°?|\s)(\d{4})", fname, re.I)
+            m = re.search(
+                r"(?:N°?|n°?|\s)(\d{3,4}(?:[_\s]*(?:\d{3,4}|bis|ter|quater|part\d+))?)(?=\b|\.pdf|[_\s(])",
+                fname,
+                re.I,
+            )
             if m:
-                num = int(m.group(1))
-                if num not in pdf_dict:
-                    pdf_dict[num] = os.path.abspath(p)
+                key = _normalize_bulletin_key(m.group(1))
+                # Inclure '(bis)' éventuel juste après les chiffres
+                if key.isdigit() and re.search(rf"{re.escape(key)}\s*\(?\s*(bis|ter|quater)\s*\)?", fname, re.I):
+                    m_suf = re.search(rf"{re.escape(key)}\s*\(?\s*(bis|ter|quater)\s*\)?", fname, re.I)
+                    key = f"{key}_{m_suf.group(1).lower()}"
+                if key not in pdf_dict:
+                    pdf_dict[key] = os.path.abspath(p)
     return pdf_dict
 
 
@@ -390,7 +415,7 @@ def main():
     parser = argparse.ArgumentParser(description="Super Agent 1 : Extracteur & Numéroteur de Communiqués (pdfplumber + Regex)")
     parser.add_argument("--all", action="store_true", help="Traiter tous les PDF disponibles")
     parser.add_argument("--limit", type=int, default=0, help="Limiter le nombre de bulletins récents à traiter")
-    parser.add_argument("--bulletin", type=int, default=0, help="Traiter un numéro de bulletin précis")
+    parser.add_argument("--bulletin", type=str, default="", help="Traiter un identifiant de bulletin précis (ex: 4552, 4552_bis, 4560_4561)")
     args = parser.parse_args()
 
     if not DB_PATH.exists():
@@ -401,10 +426,11 @@ def main():
     sorted_nums = sorted(pdf_dict.keys())
 
     if args.bulletin:
-        if args.bulletin not in pdf_dict:
-            print(f"[ERREUR] Bulletin N°{args.bulletin} introuvable.")
+        target_key = _normalize_bulletin_key(args.bulletin)
+        if target_key not in pdf_dict:
+            print(f"[ERREUR] Bulletin N°{target_key} introuvable.")
             sys.exit(1)
-        targets = [args.bulletin]
+        targets = [target_key]
     elif args.limit > 0:
         targets = sorted_nums[-args.limit:]
     else:

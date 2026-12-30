@@ -13,9 +13,9 @@ clé est renseignée, l'extraction LLM s'active automatiquement, sans autre
 changement de code.
 
 Variables d'environnement :
-    CRITERES_LLM_API_KEY    (REQUISE pour activer) clé API du fournisseur.
-    CRITERES_LLM_BASE_URL   défaut: https://api.openai.com/v1
-    CRITERES_LLM_MODEL      défaut: gpt-4o-mini
+    CRITERES_LLM_API_KEY    clé API (repli automatique : EXTRACT_LLM_API_KEY).
+    CRITERES_LLM_BASE_URL   repli : EXTRACT_LLM_BASE_URL, puis https://api.openai.com/v1
+    CRITERES_LLM_MODEL      repli : EXTRACT_LLM_MODEL, puis gpt-4o-mini
     CRITERES_LLM_MAX        nb max d'avis traités par passe (défaut: 60)
 
 Sécurité : la clé n'est JAMAIS codée en dur ni journalisée ; lue uniquement
@@ -40,9 +40,21 @@ from typing import List, Optional
 BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "marches_publics_burkina.db"
 
-API_KEY = os.getenv("CRITERES_LLM_API_KEY", "").strip()
-BASE_URL = os.getenv("CRITERES_LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-MODEL = os.getenv("CRITERES_LLM_MODEL", "gpt-4o-mini").strip()
+API_KEY = (
+    os.getenv("CRITERES_LLM_API_KEY")
+    or os.getenv("EXTRACT_LLM_API_KEY")
+    or ""
+).strip()
+BASE_URL = (
+    os.getenv("CRITERES_LLM_BASE_URL")
+    or os.getenv("EXTRACT_LLM_BASE_URL")
+    or "https://api.openai.com/v1"
+).rstrip("/")
+MODEL = (
+    os.getenv("CRITERES_LLM_MODEL")
+    or os.getenv("EXTRACT_LLM_MODEL")
+    or "gpt-4o-mini"
+).strip()
 MAX_PER_PASS = int(os.getenv("CRITERES_LLM_MAX", "60"))
 
 _PROMPT = (
@@ -126,7 +138,7 @@ def extract_for_bulletin(bulletin: str, force: bool = False) -> int:
     """Extrait et stocke les critères des avis du bulletin. Renvoie le nb mis à
     jour. No-op (0) si aucune clé API n'est configurée."""
     if not available():
-        print("[critères LLM] aucune clé API (CRITERES_LLM_API_KEY) — étape ignorée.")
+        print("[critères LLM] aucune clé API (CRITERES_LLM_API_KEY ni EXTRACT_LLM_API_KEY) — étape ignorée.")
         return 0
     if not DB_PATH.exists():
         print("[critères LLM] base SQLite introuvable — étape ignorée.")
@@ -144,12 +156,29 @@ def extract_for_bulletin(bulletin: str, force: bool = False) -> int:
         " AND (criteres_eligibilite IS NULL OR criteres_eligibilite = ''"
         " OR criteres_eligibilite = '[]')"
     )
+    b_clean = str(bulletin).strip()
+    candidates = [
+        f"Quotidien N°{b_clean}",
+        f"Quotidien N° {b_clean}",
+        f"Quotidien n°{b_clean}",
+        f"Quotidien n° {b_clean}",
+        b_clean,
+    ]
+    if b_clean.lower().endswith("_bis"):
+        b_base = b_clean[:-4]
+        candidates.extend([
+            f"Quotidien N°{b_base} (bis)",
+            f"Quotidien N°{b_base}(bis)",
+            f"Quotidien N°{b_base} bis",
+            f"Quotidien N° {b_base} (bis)",
+        ])
+    marks = ",".join("?" for _ in candidates)
     sql = (
-        "SELECT rowid, source_file FROM annonces_avis "
-        "WHERE numero_bulletin LIKE ? AND source_file IS NOT NULL "
-        "AND source_file != ''" + cond + " LIMIT ?"
+        f"SELECT rowid, source_file FROM annonces_avis "
+        f"WHERE numero_bulletin IN ({marks}) AND source_file IS NOT NULL "
+        f"AND source_file != ''" + cond + " LIMIT ?"
     )
-    rows = cur.execute(sql, (f"%{bulletin}%", MAX_PER_PASS)).fetchall()
+    rows = cur.execute(sql, (*candidates, MAX_PER_PASS)).fetchall()
     print(f"[critères LLM] {len(rows)} avis à traiter (bulletin {bulletin}, modèle {MODEL}).")
 
     updated = 0

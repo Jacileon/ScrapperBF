@@ -103,23 +103,26 @@ def _r2():
         return None
 
 
-def _r2_upload_pdf(raw_path: Path, classified_path: Path, num: str) -> None:
+def _r2_upload_pdf(raw_path: Path, classified_path: Path, num: str) -> bool:
     """Téléverse le PDF d'un bulletin dans R2 : clé plate (servie en prod) +
-    clé classée (archive miroir de l'arborescence locale). No-op si R2 off."""
+    clé classée (archive miroir de l'arborescence locale). Retourne True si la
+    clé plate est bien téléversée (ou si R2 est désactivé)."""
     r2 = _r2()
     if r2 is None:
-        return
+        return True
     try:
-        # 1) Clé plate = nom de fichier -> compatible resolver /bulletins_pdf et
-        #    les 417 PDF déjà présents.
         flat_ok = r2.upload_file(raw_path, raw_path.name)
-        # 2) Clé classée = chemin relatif à telechargements_pdf_classes/.
         ckey = r2.classified_key(classified_path, CLASSES_DIR)
         class_ok = r2.upload_file(classified_path, ckey) if ckey else False
-        logger.info("R2: PDF Quotidien N°%s -> plate=%s, classée=%s",
-                    num, "OK" if flat_ok else "KO", "OK" if class_ok else "KO")
+        if not flat_ok:
+            logger.error("R2: ÉCHEC upload clé plate PDF Quotidien N°%s (%s) !", num, raw_path.name)
+        else:
+            logger.info("R2: PDF Quotidien N°%s -> plate=OK, classée=%s",
+                        num, "OK" if class_ok else "KO")
+        return bool(flat_ok)
     except Exception as e:  # noqa: BLE001
-        logger.warning("R2: upload PDF ignoré (%s).", e)
+        logger.error("R2: upload PDF en erreur pour N°%s (%s).", num, e)
+        return False
 
 
 def _r2_upload_md(num: str, pdf_path: Path, dt: datetime.date) -> None:
@@ -198,8 +201,8 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
     if date_pub_str:
         try:
             dt = datetime.datetime.fromisoformat(date_pub_str.split("T")[0]).date()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("Date de publication SECOP invalide (%r) pour '%s' : %s", date_pub_str, titre, e)
     if not dt:
         dt = datetime.date.today()
 
@@ -232,9 +235,15 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
             logger.debug("Quotidien N°%s déjà téléchargé (%s).", num, raw_path)
             continue
 
-        if _r2mod is not None and _r2mod.object_exists(nom_fichier):
-            logger.info("Quotidien N°%s déjà présent dans R2 — ignoré (dédup CI).", num)
-            continue
+        if _r2mod is not None:
+            r2_st = _r2mod.object_status(nom_fichier) if hasattr(_r2mod, "object_status") else (
+                "exists" if _r2mod.object_exists(nom_fichier) else "missing"
+            )
+            if r2_st == "exists":
+                logger.info("Quotidien N°%s déjà présent dans R2 — ignoré (dédup CI).", num)
+                continue
+            if r2_st == "error":
+                logger.warning("R2: statut inconnu pour %s (erreur réseau/droits) — dédup ignorée par prudence.", nom_fichier)
 
         pdf_url = f"https://secop-gateway.finances.bf/api/revue/publications/quotidiens/{pub_id}/pdfs/{rang}?service=revue-ms"
         logger.info("Nouveau Quotidien détecté : %s (Numéro: %s, ID: %s, rang: %s)", pdf_nom or titre, num, pub_id, rang)
@@ -286,8 +295,9 @@ def executer_script_pipeline(script_name: str, args: List[str] = None) -> bool:
         logger.error("Script introuvable : %s", script_path)
         return False
 
+    step_timeout = int(os.getenv("PIPELINE_STEP_TIMEOUT", "2400"))
     cmd = [sys.executable, str(script_path)] + (args or [])
-    logger.info("Exécution du sous-processus : %s", " ".join(cmd))
+    logger.info("Exécution du sous-processus : %s (timeout=%ds)", " ".join(cmd), step_timeout)
     try:
         res = subprocess.run(
             cmd,
@@ -297,7 +307,7 @@ def executer_script_pipeline(script_name: str, args: List[str] = None) -> bool:
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=600,
+            timeout=step_timeout,
         )
         if res.returncode == 0:
             logger.info("  [OK] %s terminé avec succès.", script_name)
@@ -305,6 +315,9 @@ def executer_script_pipeline(script_name: str, args: List[str] = None) -> bool:
         else:
             logger.warning("  [WARN] %s code sortie %d : %s", script_name, res.returncode, res.stdout[-400:])
             return False
+    except subprocess.TimeoutExpired:
+        logger.error("ERREUR CRITIQUE : %s a dépassé le timeout de %ds.", script_name, step_timeout)
+        return False
     except Exception as e:
         logger.error("Erreur lors de l'exécution de %s : %s", script_name, e)
         return False
@@ -320,7 +333,119 @@ def _date_fr(dt: "datetime.date") -> str:
     return f"{_JOURS_FR[dt.weekday()].capitalize()} {dt.day:02d} {_MOIS_FR[dt.month - 1]} {dt.year}"
 
 
-def _redater_communiques_du_bulletin(num_digits: str, dt: "datetime.date") -> None:
+def _bulletin_exact_variants(num: str) -> List[str]:
+    """Variantes exactes du libellé de bulletin (empêche 4552 de matcher 4552_bis ou 45520)."""
+    s = re.sub(r"[\s()]+", "_", str(num or "").strip()).strip("_")
+    s = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"[^\dA-Za-z_]", "", s) or str(num).strip()
+    variants = [
+        f"Quotidien N°{s}",
+        f"Quotidien N° {s}",
+        f"Quotidien n°{s}",
+        f"Quotidien n° {s}",
+        s,
+    ]
+    m_bis = re.match(r"^(\d+)_(bis|ter|quater)$", s, re.IGNORECASE)
+    if m_bis:
+        base, suf = m_bis.group(1), m_bis.group(2).lower()
+        variants.extend([
+            f"Quotidien N°{base} ({suf})",
+            f"Quotidien N°{base}({suf})",
+            f"Quotidien N°{base} {suf}",
+            f"Quotidien N° {base} ({suf})",
+            f"Quotidien N° {base} {suf}",
+        ])
+    return list(dict.fromkeys(variants))
+
+
+def _init_state_table(conn) -> None:
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS pipeline_bulletins (
+            bulletin TEXT PRIMARY KEY,
+            stage TEXT NOT NULL,
+            avis INT DEFAULT 0,
+            resultats INT DEFAULT 0,
+            error TEXT,
+            attempts INT DEFAULT 0,
+            updated_at TEXT
+        )
+        """
+    )
+
+
+def _record_bulletin_state(
+    bulletin: str,
+    stage: str,
+    avis: Optional[int] = None,
+    resultats: Optional[int] = None,
+    error: Optional[str] = None,
+    inc_attempt: bool = False,
+) -> None:
+    """Enregistre l'avancement d'un bulletin dans pipeline_bulletins (non bloquant)."""
+    try:
+        import sqlite3 as _sq
+        db_path = BASE_DIR / "marches_publics_burkina.db"
+        if not db_path.exists():
+            return
+        now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        conn = _sq.connect(db_path, timeout=10)
+        try:
+            _init_state_table(conn)
+            cur_row = conn.execute(
+                "SELECT avis, resultats, attempts FROM pipeline_bulletins WHERE bulletin = ?",
+                (bulletin,),
+            ).fetchone()
+            prev_avis = cur_row[0] if cur_row else 0
+            prev_res = cur_row[1] if cur_row else 0
+            prev_att = cur_row[2] if cur_row else 0
+            new_avis = avis if avis is not None else prev_avis
+            new_res = resultats if resultats is not None else prev_res
+            new_att = (prev_att + 1) if inc_attempt else prev_att
+            conn.execute(
+                """
+                INSERT INTO pipeline_bulletins (bulletin, stage, avis, resultats, error, attempts, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(bulletin) DO UPDATE SET
+                    stage=excluded.stage,
+                    avis=excluded.avis,
+                    resultats=excluded.resultats,
+                    error=excluded.error,
+                    attempts=excluded.attempts,
+                    updated_at=excluded.updated_at
+                """,
+                (bulletin, stage, new_avis, new_res, error, new_att, now_iso),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("pipeline_bulletins (%s -> %s) non mis à jour : %s", bulletin, stage, e)
+
+
+def _get_pending_bulletins(max_attempts: int = 3) -> List[str]:
+    """Retourne les bulletins non 'synced' ayant encore des tentatives disponibles."""
+    try:
+        import sqlite3 as _sq
+        db_path = BASE_DIR / "marches_publics_burkina.db"
+        if not db_path.exists():
+            return []
+        conn = _sq.connect(db_path, timeout=10)
+        try:
+            _init_state_table(conn)
+            rows = conn.execute(
+                "SELECT bulletin FROM pipeline_bulletins WHERE stage != 'synced' AND COALESCE(attempts, 0) < ? ORDER BY updated_at ASC",
+                (max_attempts,),
+            ).fetchall()
+            return [r[0] for r in rows if r and r[0]]
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Lecture pipeline_bulletins ignorée : %s", e)
+        return []
+
+
+def _redater_communiques_du_bulletin(num_key: str, dt: "datetime.date") -> None:
     """Force la date de parution des communiqués d'un bulletin à la date connue
     du bulletin (filet anti « lundi 04 Mars 2024 »). Non bloquant : toute erreur
     est seulement journalisée."""
@@ -333,24 +458,26 @@ def _redater_communiques_du_bulletin(num_digits: str, dt: "datetime.date") -> No
         cols = set()
         try:
             cols = {r[1] for r in c.execute("PRAGMA table_info(communiques)").fetchall()}
-        except Exception:
+        except Exception as e:
+            logger.warning("4b/5. PRAGMA table_info(communiques) échoué : %s", e)
             cols = set()
-        like = f"%{num_digits}%"
-        c.execute("UPDATE communiques SET date_parution=? WHERE numero_bulletin LIKE ?",
-                  (date_fr, like))
+        bvars = _bulletin_exact_variants(num_key)
+        marks = ",".join("?" for _ in bvars)
+        c.execute(f"UPDATE communiques SET date_parution=? WHERE numero_bulletin IN ({marks})",
+                  (date_fr, *bvars))
         if "date_parution_iso" in cols:
-            c.execute("UPDATE communiques SET date_parution_iso=? WHERE numero_bulletin LIKE ?",
-                      (date_iso, like))
+            c.execute(f"UPDATE communiques SET date_parution_iso=? WHERE numero_bulletin IN ({marks})",
+                      (date_iso, *bvars))
         try:
             conn.commit()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("4b/5. Commit re-datation communiqués échoué : %s", e)
         try:
             conn.close()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("4b/5. Fermeture connexion communiqués : %s", e)
         logger.info("4b/5. Dates des communiqués du bulletin %s fixées à « %s ».",
-                    num_digits, date_fr)
+                    num_key, date_fr)
     except Exception as e:  # noqa: BLE001 — filet non bloquant
         logger.warning("4b/5. Re-datation des communiqués ignorée (%s).", e)
 
@@ -361,8 +488,12 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
     logger.info("=== Traitement automatique du Quotidien N°%s (%s) ===", num, dt)
     annee_str = str(dt.year)
     date_iso = dt.strftime("%Y-%m-%d")
-    num_digits = re.sub(r"[^\d]", "", num) or num
+    num_key = re.sub(r"[^\dA-Za-z_]", "", str(num).replace(" ", "_")).strip("_") or str(num)
+    num_digits = re.sub(r"[^\d]", "", num_key) or num_key
     erreurs_critiques: List[str] = []
+    avis_count = 0
+    res_count = 0
+    _record_bulletin_state(num_key, "downloaded", inc_attempt=True)
 
     # 1. Découpage des Avis d'appels d'offres
     logger.info("1/5. Découpage des Avis...")
@@ -395,37 +526,39 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
     # est assurée cognitivement par l'API LLM à l'étape 4c (llm_extract_bulletin.py).
 
     # 3c. Critères d'éligibilité par LLM (no-op tant que CRITERES_LLM_API_KEY
-    # n'est pas renseignée ; il suffit d'ajouter la clé pour activer).
+    # et EXTRACT_LLM_API_KEY ne sont pas renseignées).
     try:
         from extract_criteres_llm import extract_for_bulletin as _extract_crit
         logger.info("3c/5. Extraction des critères d'éligibilité (LLM)...")
-        _extract_crit(num_digits)
+        _extract_crit(num_key)
     except Exception as e:  # noqa: BLE001 — filet non bloquant
         logger.warning("3c/5. Extraction critères LLM ignorée (%s).", e)
 
     # 4. Extraction et structuration des Communiqués
     logger.info("4/5. Extraction et structuration des Communiqués...")
-    executer_script_pipeline("agent_extracteur_communiques.py", ["--bulletin", num_digits])
+    executer_script_pipeline("agent_extracteur_communiques.py", ["--bulletin", num_key])
     executer_script_pipeline("agent_structureur_communiques.py", ["--only-brut"])
 
     # 4b. Filet de sécurité « ceinture + bretelles » sur les dates de communiqués.
-    # L'extracteur dérive déjà la date du n° de bulletin (en ignorant la ligne
-    # template figée « …04 Mars 2024 »). Par prudence, on force ici la date des
-    # communiqués de CE bulletin à la date connue du bulletin (`dt`, fournie à
-    # l'ingestion), qui est la source la plus fiable. Ainsi aucun communiqué ne
-    # peut rester avec la fausse date template, même si un futur PDF déjouait le
-    # parsing du pied de page.
-    _redater_communiques_du_bulletin(num_digits, dt)
+    _redater_communiques_du_bulletin(num_key, dt)
 
     # 4c. Extraction cognitive via API LLM compatible OpenAI (no-op si clé absente).
     try:
         from llm_extract_bulletin import extract_bulletin as _extract_llm
         logger.info("4c/5. Extraction cognitive API (avis, résultats, communiqués)...")
-        llm_report = _extract_llm(num_digits)
+        llm_report = _extract_llm(num_key)
+        avis_count = int(llm_report.get("avis_updated") or 0) + int(llm_report.get("avis_skipped") or 0)
+        res_count = int(llm_report.get("resultats_updated") or 0) + int(llm_report.get("resultats_skipped") or 0)
         anomalies = llm_report.get("anomalies") or []
         if anomalies:
-            logger.warning("4c/5. %d anomalie(s) détectée(s) lors de l'extraction LLM N°%s.", len(anomalies), num_digits)
-            _notifier_admins_anomalies_llm(num_digits, anomalies)
+            logger.warning("4c/5. %d anomalie(s) détectée(s) lors de l'extraction LLM N°%s.", len(anomalies), num_key)
+            _notifier_admins_anomalies_llm(num_key, anomalies)
+        if not llm_report.get("skipped_no_llm") and avis_count == 0 and res_count == 0 and anomalies:
+            msg_fail = f"0 avis/résultat extrait avec {len(anomalies)} anomalie(s) (quota 402/429 ou panne LLM)"
+            logger.error("4c/5. FAUX SUCCÈS BLOQUÉ N°%s : %s", num_key, msg_fail)
+            erreurs_critiques.append(f"llm_extract_bulletin({msg_fail})")
+        else:
+            _record_bulletin_state(num_key, "extracted", avis=avis_count, resultats=res_count)
     except Exception as e:  # noqa: BLE001
         logger.error("4c/5. Échec extraction cognitive API : %s", e)
         erreurs_critiques.append(f"llm_extract_bulletin({e})")
@@ -439,14 +572,17 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
     try:
         from sync_bulletin_to_supabase import sync_bulletin as _sync_sb
         logger.info("6/6. Synchronisation du bulletin vers Supabase (prod)...")
-        _sync_sb(num_digits)
+        _sync_sb(num_key)
     except Exception as e:  # noqa: BLE001
         logger.error("6/6. Échec Sync Supabase : %s", e)
         erreurs_critiques.append(f"sync_bulletin_to_supabase({e})")
 
     if erreurs_critiques:
-        logger.error("=== Traitement Quotidien N°%s EN ÉCHEC (%s) ===", num, ", ".join(erreurs_critiques))
+        err_msg = ", ".join(erreurs_critiques)
+        _record_bulletin_state(num_key, "failed", avis=avis_count, resultats=res_count, error=err_msg)
+        logger.error("=== Traitement Quotidien N°%s EN ÉCHEC (%s) ===", num, err_msg)
         return False
+    _record_bulletin_state(num_key, "synced", avis=avis_count, resultats=res_count, error=None)
     logger.info("=== Fin du traitement pour Quotidien N°%s ===", num)
     return True
 
@@ -461,7 +597,7 @@ def synchroniser_plateforme() -> None:
 
     # 2. Indexation du calendrier et des PDFs
     logger.info("2. Régénération du calendrier interactif des bulletins...")
-    executer_script_pipeline("scratch/build_bulletins_index.py")
+    executer_script_pipeline("scripts/build_bulletins_index.py")
 
     # 3. Export des résultats
     logger.info("3. Export des résultats pour le front-end...")
@@ -550,7 +686,8 @@ def retraiter_bulletin(num: str) -> None:
             r2 = _r2()
             if r2 is not None and hasattr(r2, "download_file"):
                 DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-                r2.download_file(pdf_path.name, pdf_path)
+                if not r2.download_file(pdf_path.name, pdf_path, expect_pdf=True):
+                    logger.error("Échec téléchargement R2 pour retraitement N°%s.", num_clean)
         if not pdf_path.exists():
             raise FileNotFoundError(f"PDF introuvable pour le bulletin N°{num_clean} : {pdf_path}")
         dt = datetime.date.today()
@@ -582,6 +719,28 @@ def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) ->
 
     if not nouveaux:
         logger.info("Aucun nouveau bulletin à télécharger (tous les bulletins récents sont déjà à jour).")
+        # Vérifier s'il reste des bulletins en attente/échoués à rejouer (max 3 tentatives)
+        if not download_only:
+            pending = _get_pending_bulletins(max_attempts=3)
+            if pending:
+                logger.info("Reprise automatique de %d bulletin(s) non synchronisé(s) : %s", len(pending), pending)
+                retraites_ok = 0
+                for p_num in pending:
+                    pdf_path = DOWNLOAD_DIR / f"Quotidien N°{p_num}.pdf"
+                    if not pdf_path.exists():
+                        r2 = _r2()
+                        if r2 is not None and hasattr(r2, "download_file"):
+                            if not r2.download_file(pdf_path.name, pdf_path, expect_pdf=True):
+                                logger.error("Échec téléchargement R2 pour reprise N°%s.", p_num)
+                                continue
+                    if not pdf_path.exists():
+                        logger.warning("PDF introuvable pour reprise N°%s (%s).", p_num, pdf_path)
+                        continue
+                    if traiter_nouveau_bulletin(p_num, pdf_path, datetime.date.today()):
+                        _r2_upload_pdf(pdf_path, pdf_path, p_num)
+                        retraites_ok += 1
+                if retraites_ok:
+                    synchroniser_plateforme()
         return 0
 
     logger.info("%d nouveau(x) bulletin(s) téléchargé(s) avec succès : %s", len(nouveaux), [n[0] for n in nouveaux])

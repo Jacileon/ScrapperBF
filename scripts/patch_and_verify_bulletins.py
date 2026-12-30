@@ -196,7 +196,7 @@ def main():
     # 3. Synchronisation Frontend
     print("\n--- Synchronisation des fichiers front-end ---")
     os.system("python export_db_to_front.py")
-    os.system("python scratch/build_bulletins_index.py")
+    os.system("python scripts/build_bulletins_index.py")
 
     print("\n[SUCCÈS] Vérification terminée et patch appliqué avec succès.")
 

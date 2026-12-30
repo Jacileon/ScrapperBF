@@ -216,7 +216,8 @@ def extract_json_from_text(text: str) -> Optional[dict]:
         if isinstance(data, list):
             data = data[0] if data and isinstance(data[0], dict) else {}
         return data if isinstance(data, dict) else None
-    except Exception:
+    except Exception as e:
+        logger.debug("Parse JSON direct échoué (%s), tentative de récupération.", e)
         start = s.find("{")
         end = s.rfind("}")
         if start != -1 and end != -1 and end > start:
@@ -225,7 +226,8 @@ def extract_json_from_text(text: str) -> Optional[dict]:
                 if isinstance(data, list):
                     data = data[0] if data and isinstance(data[0], dict) else {}
                 return data if isinstance(data, dict) else None
-            except Exception:
+            except Exception as e2:
+                logger.debug("Parse JSON extrait échoué (%s), tentative de réparation de suffixe.", e2)
                 candidate = s[start:]
                 for suffix in [']}', '"}', '"]}', '}]}', '}}', '"}]}', '"]}]}']:
                     try:
@@ -234,7 +236,7 @@ def extract_json_from_text(text: str) -> Optional[dict]:
                             data = data[0] if data and isinstance(data[0], dict) else {}
                         return data if isinstance(data, dict) else None
                     except Exception:
-                        pass
+                        continue
         elif start != -1:
             candidate = s[start:]
             for suffix in [']}', '"}', '"]}', '}]}', '}}', '"}]}', '"]}]}']:
@@ -244,7 +246,8 @@ def extract_json_from_text(text: str) -> Optional[dict]:
                         data = data[0] if data and isinstance(data[0], dict) else {}
                     return data if isinstance(data, dict) else None
                 except Exception:
-                    pass
+                    continue
+        logger.warning("Impossible de parser la réponse JSON LLM (%d car.).", len(s))
     return None
 
 
@@ -311,8 +314,8 @@ def call_freellm_api(prompt: str, system_prompt: str = RESULTATS_SYSTEM_PROMPT,
                     c_db.execute("DELETE FROM rate_limit_cooldowns WHERE platform IN ('google', 'groq')")
                     c_db.commit()
                     c_db.close()
-                except Exception:
-                    pass
+                except Exception as db_exc:
+                    logger.warning("Reset cooldown freellmapi ignoré : %s", db_exc)
             time.sleep(3 * attempt)
 
     logger.error("Échec de tous les essais auprès de OpenRouter et FreeLLMAPI.")
@@ -821,10 +824,10 @@ def save_resultat_to_db(conn: sqlite3.Connection, data: dict, unit: dict,
 # ==============================================================================
 
 def file_centralisee_active() -> int:
-    """Nombre de fichiers .md en attente dans la file centralisée (2025 + 2026)."""
+    """Nombre de fichiers .md en attente dans la file centralisée (2025..année courante)."""
     total = 0
     racine = Path(__file__).resolve().parent / "resultats_decoupes_md"
-    for annee in ("2025", "2026"):
+    for annee in (str(y) for y in range(2025, datetime.now().year + 1)):
         d = racine / annee / "en_attente"
         if d.is_dir():
             total += sum(1 for p in d.glob("*.md"))

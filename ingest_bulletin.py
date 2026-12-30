@@ -17,6 +17,7 @@ import shutil
 import sqlite3
 import sys
 from collections import defaultdict
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, os.getcwd())
@@ -171,7 +172,7 @@ def main():
     parser.add_argument("--bulletin", required=True, help="Numéro du bulletin (ex: 4541)")
     parser.add_argument("--date-fr", default="", help="Date parution en français")
     parser.add_argument("--date-iso", default="", help="Date ISO YYYY-MM-DD")
-    parser.add_argument("--year", type=int, default=2026, help="Année du bulletin")
+    parser.add_argument("--year", type=int, default=date.today().year, help="Année du bulletin")
     args = parser.parse_args()
 
     num = re.sub(r"[^\d]", "", args.bulletin) or args.bulletin

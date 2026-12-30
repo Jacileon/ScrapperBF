@@ -35,6 +35,7 @@ concurrency:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   veille:
@@ -100,3 +101,26 @@ jobs:
       - name: Sauvegarder l'état (base SQLite) dans R2
         if: always() && steps.ci_pull.outcome == 'success'
         run: python scripts/ci_state.py push
+
+      - name: Résumé du run
+        if: always()
+        run: |
+          echo "### Résumé de la veille ($(date -u '+%Y-%m-%d %H:%M UTC'))" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f logs/extract_hook.json ]; then
+            echo '```json' >> "$GITHUB_STEP_SUMMARY"
+            cat logs/extract_hook.json >> "$GITHUB_STEP_SUMMARY"
+            echo '' >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "_Aucun fichier logs/extract_hook.json généré sur ce run._" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Alerte en cas d'échec
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "> **Échec du pipeline de veille** — run #${{ github.run_number }} (${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})" >> "$GITHUB_STEP_SUMMARY"
+          TITLE="[Veille CI] Échec du pipeline - $(date -u '+%Y-%m-%d %H:%M UTC')"
+          BODY="Le workflow **Veille horaire (bulletins BF)** a échoué.\n\n- Run : ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n- Commit : ${{ github.sha }}\n- Retraitement demandé : \`${{ inputs.reprocess || 'aucun' }}\`"
+          gh issue create --title "$TITLE" --body "$(printf '%b' "$BODY")" || echo "Création d'issue ignorée (droits ou erreur gh)."

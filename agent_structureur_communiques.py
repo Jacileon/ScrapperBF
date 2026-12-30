@@ -18,6 +18,7 @@ Usage :
 
 import re
 import json
+import logging
 import time
 import sqlite3
 import argparse
@@ -25,6 +26,8 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 
 import requests
+
+log = logging.getLogger("agent_structureur_communiques")
 
 DB_PATH = Path("marches_publics_burkina.db")
 SCHEMA_PATH = Path("schema_communiques.json")
@@ -177,9 +180,11 @@ def call_llm_batch(prompt: str, models: List[tuple]) -> Optional[Dict[str, Dict[
                                     by_id[it["id"]] = it
                             if by_id:
                                 return {"model": model_slug, "items": by_id}
-                    except Exception:
+                    except Exception as e_cand:
+                        log.debug("Candidat JSON communiqué invalide (%s).", e_cand)
                         continue
-        except Exception:
+        except Exception as e_llm:
+            log.warning("Appel LLM communiqué échoué (%s) : %s", model_slug, e_llm)
             continue
     return None
 

@@ -11,9 +11,12 @@ Synchronise et exporte l'intégralité des données réelles de la base SQLite
 import os
 import re
 import json
+import logging
 import sqlite3
 from datetime import datetime, date, timedelta
 from pathlib import Path
+
+log = logging.getLogger("export_db_to_front")
 
 DB_PATH = Path("marches_publics_burkina.db")
 OUTPUT_JS = Path("web/app/assets/data.js")
@@ -47,8 +50,8 @@ def parse_date_to_iso(date_str: str) -> str | None:
         j, mth, a = m.groups()
         try:
             return f"{int(a):04d}-{int(mth):02d}-{int(j):02d}"
-        except Exception:
-            pass
+        except Exception as e:
+            log.debug("Date JJ/MM/AAAA invalide '%s' : %s", s, e)
 
     # 2. Format ISO standard : AAAA-MM-JJ
     m_iso = re.search(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s)
@@ -56,8 +59,8 @@ def parse_date_to_iso(date_str: str) -> str | None:
         a, mth, j = m_iso.groups()
         try:
             return f"{int(a):04d}-{int(mth):02d}-{int(j):02d}"
-        except Exception:
-            pass
+        except Exception as e:
+            log.debug("Date ISO invalide '%s' : %s", s, e)
 
     # 3. Format texte français : ex: "Vendredi 20 novembre 2026", "29 octobre 2026", "04 mars 2024"
     clean_s = s.lower().replace("é", "e").replace("û", "u")
@@ -69,8 +72,8 @@ def parse_date_to_iso(date_str: str) -> str | None:
         if m_num:
             try:
                 return f"{int(a):04d}-{int(m_num):02d}-{int(j):02d}"
-            except Exception:
-                pass
+            except Exception as e:
+                log.debug("Date texte FR invalide '%s' : %s", s, e)
 
     return None
 
@@ -193,7 +196,8 @@ def _tok(kind: str, val: str | None) -> str | None:
     try:
         from backend.security import encode_opaque_id
         return encode_opaque_id(kind, val)
-    except Exception:
+    except Exception as e:
+        log.warning("encode_opaque_id(%s) échoué : %s", kind, e)
         return None
 
 
@@ -205,7 +209,8 @@ def _com_teaser(texte_full: str | None):
     try:
         from backend.text_clean import teaser
         return teaser(texte_full, 220)
-    except Exception:
+    except Exception as e:
+        log.debug("backend.text_clean.teaser indisponible : %s", e)
         return texte_full[:220]
 
 
@@ -247,7 +252,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "SELECT DISTINCT annonce_avis_id FROM resultats_marches WHERE annonce_avis_id IS NOT NULL AND TRIM(annonce_avis_id) != ''"
         ).fetchall():
             linked_result_ids.add(str(lr[0]))
-    except Exception:
+    except Exception as e:
+        log.warning("Impossible de charger linked_result_ids : %s", e)
         linked_result_ids = set()
 
     c.execute("SELECT * FROM annonces_avis WHERE COALESCE(categorie_marche, '') <> 'Communiqué' ORDER BY id ASC")
@@ -290,8 +296,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             from sector_classifier import classify_sector, LISTE_SECTEURS
             if sector not in LISTE_SECTEURS:
                 sector = classify_sector(r["objet_marche"] or "", sector)
-        except Exception:
-            pass
+        except Exception as e:
+            log.warning("Reclassification sectorielle ignorée pour %s : %s", aid, e)
         if "sécurité" in sector.lower() and any(w in obj_lower for w in ["barrage", "eau", "forage", "hydraulique"]):
             sector = "Eau, Forages & Assainissement"
         
@@ -304,7 +310,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
         if not deadline_iso and pub_iso:
             try:
                 implicit_deadline = (date.fromisoformat(pub_iso) + timedelta(days=14)).isoformat()
-            except Exception:
+            except Exception as e:
+                log.debug("pub_iso invalide '%s' pour %s : %s", pub_iso, aid, e)
                 implicit_deadline = None
         effective_deadline = deadline_iso or implicit_deadline
         deadline_full = f"{effective_deadline}T{time_iso}" if effective_deadline else None
@@ -327,14 +334,14 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
                         delai_soumission_qualif = "Délai moyen (15 à 30 jours)"
                     else:
                         delai_soumission_qualif = "Délai réglementaire standard (≥ 30 jours)"
-            except Exception:
-                pass
+            except Exception as e:
+                log.debug("Calcul délai soumission échoué pour %s : %s", aid, e)
 
         has_linked_result = str(aid) in linked_result_ids
         if type_code == "RP" or has_linked_result:
             status = "result"
             awarded_count += 1
-        elif (pub_iso and pub_iso[:4] in ("2024", "2025")) or (effective_deadline and effective_deadline < today_iso):
+        elif (pub_iso and pub_iso[:4] < str(date.today().year - 1)) or (effective_deadline and effective_deadline < today_iso):
             status = "closed"
         else:
             status = "open"
@@ -419,10 +426,12 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
                     _parsed = json.loads(_crit_raw) if isinstance(_crit_raw, str) else _crit_raw
                     if isinstance(_parsed, list):
                         crit_list = [str(x).strip() for x in _parsed if str(x).strip()]
-                except Exception:
+                except Exception as e:
+                    log.debug("criteres_eligibilite non JSON pour %s : %s", aid, e)
                     if isinstance(_crit_raw, str):
                         crit_list = [s.strip() for s in _crit_raw.replace("\n", ";").split(";") if len(s.strip()) >= 4]
-        except Exception:
+        except Exception as e:
+            log.warning("Lecture criteres_eligibilite échouée pour %s : %s", aid, e)
             crit_list = []
 
         _doc_terms = (
@@ -573,7 +582,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
     # 3. Charger tous les communiqués
     try:
         from sector_classifier import classify_sector
-    except Exception:
+    except Exception as e:
+        log.warning("sector_classifier indisponible pour communiqués : %s", e)
         classify_sector = None
 
     annonces_by_ref = {}
@@ -610,7 +620,8 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             """
         )
         communique_rows = c.fetchall()
-    except Exception:
+    except Exception as e:
+        log.warning("Lecture table communiques échouée : %s", e)
         communique_rows = []
     for idx_c, rc in enumerate(communique_rows, 1):
             raw_ct = (rc["type_communique"] or "COMMUNIQUE").strip().upper()

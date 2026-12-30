@@ -186,12 +186,38 @@ def _lot_int(val: Any, default: int = 1) -> int:
 
 
 def _bulletin_digits(num: str) -> str:
-    return re.sub(r"[^\d]", "", str(num)) or str(num)
+    """Normalise l'identifiant du bulletin en préservant les suffixes (_bis, _4561, etc.)."""
+    s = re.sub(r"[\s()]+", "_", str(num or "").strip()).strip("_")
+    s = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", s, flags=re.IGNORECASE)
+    return re.sub(r"[^\dA-Za-z_]", "", s) or str(num)
+
+
+def _bulletin_exact_variants(num: str) -> List[str]:
+    """Variantes exactes du libellé de bulletin (empêche 4552 de matcher 4552_bis ou 45520)."""
+    s = _bulletin_digits(num)
+    variants = [
+        f"Quotidien N°{s}",
+        f"Quotidien N° {s}",
+        f"Quotidien n°{s}",
+        f"Quotidien n° {s}",
+        s,
+    ]
+    m_bis = re.match(r"^(\d+)_(bis|ter|quater)$", s, re.IGNORECASE)
+    if m_bis:
+        base, suf = m_bis.group(1), m_bis.group(2).lower()
+        variants.extend([
+            f"Quotidien N°{base} ({suf})",
+            f"Quotidien N°{base}({suf})",
+            f"Quotidien N°{base} {suf}",
+            f"Quotidien N° {base} ({suf})",
+            f"Quotidien N° {base} {suf}",
+        ])
+    return list(dict.fromkeys(variants))
 
 
 def _bulletin_patterns(num: str) -> List[str]:
     d = _bulletin_digits(num)
-    return [f"%{d}%"]
+    return _bulletin_exact_variants(d)
 
 
 def _read_avis_source(row: sqlite3.Row) -> str:
@@ -284,9 +310,11 @@ def _extract_avis_for_bulletin(
         "- Si le texte est uniquement un communiqué (visite de site, prorogation, annulation, additif sans nouveau DAO), mets `\"est_communique\": true`."
     )
 
+    _bvars = _bulletin_exact_variants(num_digits)
+    _bmarks = ",".join("?" for _ in _bvars)
     rows = conn.execute(
-        "SELECT * FROM annonces_avis WHERE id LIKE ? OR numero_bulletin LIKE ? ORDER BY id",
-        (f"Quotidien_N{num_digits}_%", f"%{num_digits}%"),
+        f"SELECT * FROM annonces_avis WHERE id LIKE ? OR numero_bulletin IN ({_bmarks}) ORDER BY id",
+        (f"Quotidien_N{num_digits}_avis_%", *_bvars),
     ).fetchall()
 
     for row in rows:
@@ -537,9 +565,11 @@ def _extract_resultats_for_bulletin(
     force: bool,
     stats: Dict[str, Any],
 ) -> None:
+    _bvars = _bulletin_exact_variants(num_digits)
+    _bmarks = ",".join("?" for _ in _bvars)
     existing = conn.execute(
-        "SELECT id, audit_statut FROM resultats_marches WHERE bulletin LIKE ?",
-        (f"%{num_digits}%",),
+        f"SELECT id, audit_statut FROM resultats_marches WHERE bulletin IN ({_bmarks})",
+        tuple(_bvars),
     ).fetchall()
     if existing and not force and all(
         r["audit_statut"] in ("VALIDE_AUTO_LLM", "VALIDE_CERTIFIE_COGNITIF") for r in existing
@@ -707,10 +737,22 @@ def _extract_communiques_for_bulletin(
     force: bool,
     stats: Dict[str, Any],
 ) -> None:
-    rows = conn.execute(
-        "SELECT * FROM communiques WHERE bulletin_num = ? OR numero_bulletin LIKE ? ORDER BY id",
-        (int(num_digits) if num_digits.isdigit() else -1, f"%{num_digits}%"),
-    ).fetchall()
+    _bvars = _bulletin_exact_variants(num_digits)
+    _bmarks = ",".join("?" for _ in _bvars)
+    if num_digits.isdigit():
+        rows = conn.execute(
+            f"SELECT * FROM communiques WHERE numero_bulletin IN ({_bmarks}) "
+            f"OR (bulletin_num = ? AND (numero_bulletin IS NULL OR numero_bulletin = '' "
+            f"OR (LOWER(numero_bulletin) NOT LIKE '%bis%' AND LOWER(numero_bulletin) NOT LIKE '%ter%' "
+            f"AND LOWER(numero_bulletin) NOT LIKE '%quater%' AND numero_bulletin NOT LIKE '%\\_%' ESCAPE '\\'))) "
+            f"ORDER BY id",
+            (*_bvars, int(num_digits)),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            f"SELECT * FROM communiques WHERE numero_bulletin IN ({_bmarks}) ORDER BY id",
+            tuple(_bvars),
+        ).fetchall()
     if not rows:
         return
 
@@ -790,8 +832,8 @@ def _write_extract_hook(
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
         hook_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    except Exception:
-        pass
+    except Exception as e:
+        logger.warning("Écriture extract_hook.json ignorée (%s).", e)
 
 
 def extract_bulletin(
@@ -837,7 +879,7 @@ def extract_bulletin(
             # Par défaut, si date_limite_depot est absente, fixer à +21 jours (3 semaines)
             rows_no_dl = conn.execute(
                 "SELECT id, date_parution_iso FROM annonces_avis WHERE id LIKE ? AND (date_limite_depot IS NULL OR date_limite_depot = '')",
-                (f"Quotidien_N{num_digits}_%",),
+                (f"Quotidien_N{num_digits}_avis_%",),
             ).fetchall()
             for aid, dp_iso in rows_no_dl:
                 try:
@@ -854,7 +896,7 @@ def extract_bulletin(
             _extract_resultats_for_bulletin(conn, num_digits, force, stats)
             row_dp = conn.execute(
                 "SELECT date_parution, date_parution_iso FROM annonces_avis WHERE id LIKE ? AND date_parution IS NOT NULL AND date_parution != '' LIMIT 1",
-                (f"Quotidien_N{num_digits}_%",),
+                (f"Quotidien_N{num_digits}_avis_%",),
             ).fetchone()
             fallback_dp = (row_dp[0] if row_dp else None) or date.today().strftime("%d/%m/%Y")
             fallback_iso = (row_dp[1] if (row_dp and row_dp[1]) else None)
@@ -862,8 +904,8 @@ def extract_bulletin(
                 m_sl = re.search(r"(\d{2})/(\d{2})/(\d{4})", fallback_dp)
                 fallback_iso = f"{m_sl.group(3)}-{m_sl.group(2)}-{m_sl.group(1)}" if m_sl else date.today().isoformat()
             conn.execute(
-                "UPDATE resultats_marches SET date_parution = COALESCE(NULLIF(date_parution, ''), ?), date_iso = COALESCE(NULLIF(date_iso, ''), ?) WHERE id LIKE ?",
-                (fallback_dp, fallback_iso, f"RES_N{num_digits}_%"),
+                "UPDATE resultats_marches SET date_parution = COALESCE(NULLIF(date_parution, ''), ?), date_iso = COALESCE(NULLIF(date_iso, ''), ?) WHERE id LIKE ? OR id LIKE ?",
+                (fallback_dp, fallback_iso, f"RES_N{num_digits}_u%", f"Quotidien_N_{num_digits}_res_%"),
             )
             _write_extract_hook(num_digits, "running_resultats_done", stats)
         if only in (None, "communiques"):

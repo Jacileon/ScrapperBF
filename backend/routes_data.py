@@ -97,37 +97,31 @@ def resolve_bulletin_pdf_url(numero_bulletin: str | None) -> str | None:
             return "/bulletins_pdf/" + quote(exact.name)
     except Exception:
         pass
-    # 2) résolution par numéro de bulletin
-    m = _re.search(r"(\d{3,5})", num)
+    # 2) résolution par numéro de bulletin (préserve suffixes bis/ter/quater/partN)
+    m = _re.search(r"(\d{3,5}(?:[_\s]?(?:bis|ter|quater|part\d+))?)", num, _re.IGNORECASE)
     if m:
-        digits = m.group(1)
-        fname = _pdf_index().get(digits)
+        raw_token = _re.sub(r"\s+", "_", m.group(1).strip()).lower()
+        digits = _re.match(r"(\d{3,5})", raw_token).group(1)
+        fname = _pdf_index().get(raw_token) or (
+            _pdf_index().get(digits) if raw_token == digits else None
+        )
+        remote_ok = False
+        try:
+            from backend.config import r2_configured
+            remote_ok = r2_configured()
+        except Exception:
+            remote_ok = False
         # Repli « automatisation » : un bulletin tout juste publié n'est pas
         # encore dans le manifeste committé. Comme le pipeline téléverse son PDF
-        # dans R2 sous la clé déterministe « Quotidien N°<num>.pdf », on la
-        # construit directement quand R2 est configuré (aucun redéploiement
-        # nécessaire pour que le bouton de téléchargement apparaisse en prod).
-        if not fname:
-            try:
-                from backend.config import r2_configured as _r2c
-                if _r2c():
-                    fname = f"Quotidien N°{digits}.pdf"
-            except Exception:
-                fname = None
+        # dans R2 sous la clé déterministe « Quotidien N°<token>.pdf », on la
+        # construit directement quand R2 est configuré.
+        if not fname and remote_ok:
+            fname = f"Quotidien N°{raw_token}.pdf"
         if fname:
-            # Le fichier est servable s'il est présent en local (dev) OU si le
-            # stockage distant est configuré (prod : Supabase Storage). Sinon on
-            # renvoie None pour ne PAS afficher un bouton qui ferait 404.
             try:
                 local_ok = (_PDF_DIR / fname).is_file()
             except Exception:
                 local_ok = False
-            remote_ok = False
-            try:
-                from backend.config import r2_configured
-                remote_ok = r2_configured()
-            except Exception:
-                remote_ok = False
             if local_ok or remote_ok:
                 return "/bulletins_pdf/" + quote(fname)
     return None

@@ -405,7 +405,7 @@ def _r2_presigned_url(key_name: str, expires: int | None = None) -> str | None:
     amz_date = now.strftime("%Y%m%dT%H%M%SZ")
     datestamp = now.strftime("%Y%m%d")
     # URI canonique : /<bucket>/<clé>, chaque segment encodé (slashs préservés).
-    canonical_uri = "/" + urllib.parse.quote(R2_BUCKET, safe="") + "/" + urllib.parse.quote(key_name, safe="")
+    canonical_uri = "/" + urllib.parse.quote(R2_BUCKET, safe="") + "/" + urllib.parse.quote(key_name.lstrip("/"), safe="/")
     scope = f"{datestamp}/{region}/{service}/aws4_request"
     qp = {
         "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
@@ -452,12 +452,21 @@ def serve_bulletin_pdf(filename: str, request: Request):
             detail="Connexion requise pour consulter les bulletins PDF officiels.",
         )
 
-    clean_fn = unquote(filename).strip()
+    # FastAPI décode déjà `filename` : ne pas double-décoder avec unquote().
+    clean_fn = filename.strip()
+    if (
+        not clean_fn
+        or "/" in clean_fn
+        or "\\" in clean_fn
+        or ".." in clean_fn
+        or not clean_fn.lower().endswith(".pdf")
+    ):
+        raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
     pdf_path = (PDF_DIR / clean_fn).resolve()
 
     # Contrôle de sécurité contre le directory traversal (sans exiger que le
-    # fichier existe en local : en prod il est servi depuis Supabase Storage).
-    if ".." in clean_fn or not pdf_path.is_relative_to(PDF_DIR.resolve()):
+    # fichier existe en local : en prod il est servi depuis Cloudflare R2).
+    if not pdf_path.is_relative_to(PDF_DIR.resolve()):
         raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
 
     b_year, b_month, b_date = _lookup_bulletin_date(clean_fn)
@@ -504,9 +513,24 @@ def serve_bulletin_pdf(filename: str, request: Request):
             content_disposition_type="inline",
         )
 
+    try:
+        from backend import r2_storage as _r2_mod
+        if _r2_mod.available():
+            st = _r2_mod.object_status(clean_fn)
+            if st == "missing":
+                raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
+    except HTTPException:
+        raise
+    except Exception:
+        pass
+
     signed = _r2_presigned_url(clean_fn)
     if signed:
-        return RedirectResponse(url=signed, status_code=307)
+        return RedirectResponse(
+            url=signed,
+            status_code=307,
+            headers={"Cache-Control": "private, no-store"},
+        )
 
     raise HTTPException(status_code=404, detail="Bulletin PDF introuvable.")
 

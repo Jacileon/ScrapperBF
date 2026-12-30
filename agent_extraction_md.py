@@ -27,6 +27,7 @@ import sqlite3
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
 from pathlib import Path
 from typing import Optional
 
@@ -204,13 +205,15 @@ def worker_loop(worker_id: int, annee: str, providers: list,
 
 def main():
     parser = argparse.ArgumentParser(description="Agent extraction résultats MD → DB")
-    parser.add_argument("--annee", required=True, choices=["2025", "2026", "all"],
-                        help="Année à traiter (2025, 2026, ou all)")
+    parser.add_argument("--annee", required=True,
+                        help="Année à traiter (ex: 2025, 2026, 2027, ou all)")
     parser.add_argument("--workers", type=int, default=8,
                         help="Nombre de workers parallèles (défaut: 8)")
     parser.add_argument("--max-attempts", type=int, default=2,
                         help="Tentatives LLM par fichier (défaut: 2)")
     args = parser.parse_args()
+    if args.annee != "all" and not re.fullmatch(r"\d{4}", args.annee):
+        parser.error("--annee doit être 'all' ou une année à 4 chiffres (ex: 2026, 2027)")
 
     # Vérifier la configuration LLM
     config.load_dotenv()
@@ -228,7 +231,7 @@ def main():
         print(f"    • {p['name']}  [{p['model']}] {('@' + base) if base else ''}")
     print(f"{'='*60}\n")
 
-    annees = ["2025", "2026"] if args.annee == "all" else [args.annee]
+    annees = [str(y) for y in range(2025, date.today().year + 1)] if args.annee == "all" else [args.annee]
 
     for annee in annees:
         en_attente = Path("resultats_decoupes_md") / annee / "en_attente"

@@ -117,8 +117,35 @@ def sqlite_cols(scur, table) -> List[str]:
 def _ids(scur, sql, params) -> List:
     try:
         return [r[0] for r in scur.execute(sql, params).fetchall()]
-    except Exception:
+    except Exception as e:
+        print(f"  [sync Supabase] erreur requête _ids ({sql[:60]}...) : {e}")
         return []
+
+
+def _bulletin_exact_variants(bulletin: str) -> List[str]:
+    """Variantes exactes du libellé de bulletin (empêche 4552 de matcher 4552_bis ou 45520)."""
+    import re
+    s = re.sub(r"[\s()]+", "_", str(bulletin or "").strip()).strip("_")
+    s = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"[^\dA-Za-z_]", "", s) or str(bulletin).strip()
+    variants = [
+        f"Quotidien N°{s}",
+        f"Quotidien N° {s}",
+        f"Quotidien n°{s}",
+        f"Quotidien n° {s}",
+        s,
+    ]
+    m_bis = re.match(r"^(\d+)_(bis|ter|quater)$", s, re.IGNORECASE)
+    if m_bis:
+        base, suf = m_bis.group(1), m_bis.group(2).lower()
+        variants.extend([
+            f"Quotidien N°{base} ({suf})",
+            f"Quotidien N°{base}({suf})",
+            f"Quotidien N°{base} {suf}",
+            f"Quotidien N° {base} ({suf})",
+            f"Quotidien N° {base} {suf}",
+        ])
+    return list(dict.fromkeys(variants))
 
 
 def _in_clause(col: str, values: List) -> Tuple[str, list]:
@@ -130,10 +157,12 @@ def _in_clause(col: str, values: List) -> Tuple[str, list]:
 
 
 def compute_filters(scur, bulletin: str) -> Dict[str, Tuple[str, list]]:
-    """WHERE SQLite par table pour ne retenir que les lignes du bulletin."""
-    like = f"%{bulletin}%"
-    annonce_ids = _ids(scur, "SELECT id FROM annonces_avis WHERE numero_bulletin LIKE ?", (like,))
-    res_by_bull = _ids(scur, "SELECT id FROM resultats_marches WHERE bulletin LIKE ?", (like,))
+    """WHERE SQLite par table pour ne retenir que les lignes exactes du bulletin."""
+    bvars = _bulletin_exact_variants(bulletin)
+    b_sql, b_params = _in_clause("numero_bulletin", bvars)
+    r_sql, r_params = _in_clause("bulletin", bvars)
+    annonce_ids = _ids(scur, f"SELECT id FROM annonces_avis WHERE {b_sql}", tuple(b_params))
+    res_by_bull = _ids(scur, f"SELECT id FROM resultats_marches WHERE {r_sql}", tuple(r_params))
     res_by_fk = _ids(
         scur,
         "SELECT id FROM resultats_marches WHERE " + _in_clause("annonce_avis_id", annonce_ids)[0],
@@ -150,13 +179,13 @@ def compute_filters(scur, bulletin: str) -> Dict[str, Tuple[str, list]]:
     ent_names = [n for n in ent_names if n]
 
     f: Dict[str, Tuple[str, list]] = {}
-    f["annonces_avis"] = ("numero_bulletin LIKE ?", [like])
+    f["annonces_avis"] = (b_sql, b_params)
     f["detail_lots"] = _in_clause("annonce_id", annonce_ids)
     f["resultats_marches"] = _in_clause("id", resultat_ids)
     f["resultats_lots"] = _in_clause("resultat_id", resultat_ids)
     f["resultats_soumissionnaires"] = _in_clause("resultat_id", resultat_ids)
     f["entreprises"] = _in_clause("nom_canonique", ent_names)
-    f["communiques"] = ("numero_bulletin LIKE ?", [like])
+    f["communiques"] = (b_sql, b_params)
     return f
 
 
@@ -218,8 +247,8 @@ def upsert_table(scur, pconn, pcur, table, where_sql, where_params, dry_run) -> 
                 f"GREATEST((SELECT COALESCE(MAX(\"{idcol}\"),1) FROM \"{table}\"),1))",
                 (idcol,),
             )
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"  [{table}] réalignement séquence '{idcol}' ignoré : {e}")
     print(f"  [{table}] {ok}/{len(rows)} upsert.")
     return ok
 
@@ -250,11 +279,15 @@ def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin:
         where_sql, where_params = filters[main_tbl]
         local_ids = {r[0] for r in scur.execute(f'SELECT id FROM "{main_tbl}" WHERE {where_sql}', where_params).fetchall()}
         try:
-            resp = requests.get(f"{sb_url}/rest/v1/{main_tbl}?{bcol}=ilike.*{bulletin}*&select=id&limit=1000", headers=get_hdrs, timeout=20)
+            bvars = _bulletin_exact_variants(bulletin)
+            in_b = "(" + ",".join(f'"{v}"' for v in bvars) + ")"
+            resp = requests.get(f"{sb_url}/rest/v1/{main_tbl}?{bcol}=in.{in_b}&select=id&limit=1000", headers=get_hdrs, timeout=20)
             if not resp.ok:
+                print(f"  [purge REST] {main_tbl} GET HTTP {resp.status_code}: {resp.text[:120]}")
                 continue
             prod_ids = {row["id"] for row in resp.json() if isinstance(row, dict) and row.get("id")}
-        except Exception:
+        except Exception as e:
+            print(f"  [purge REST] {main_tbl} erreur GET: {e}")
             continue
         stale = sorted(prod_ids - local_ids)
         if not stale:
@@ -281,8 +314,8 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
     try:
         from dotenv import load_dotenv
         load_dotenv(BASE / ".env", override=True)
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[sync Supabase REST] dotenv non chargé ({e}).")
     sb_url = (os.environ.get("SUPABASE_URL") or os.environ.get("NEXT_PUBLIC_SUPABASE_URL") or "").rstrip("/")
     sb_key = (os.environ.get("SUPABASE_SECRET_KEY") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
     if not sb_url or not sb_key:
@@ -432,8 +465,8 @@ def sync_bulletin(bulletin: str, dry_run: bool = False) -> int:
     finally:
         try:
             pconn.close()
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[sync Supabase] fermeture connexion ignorée ({e}).")
         sconn.close()
     print(f"[sync Supabase] terminé : {total} ligne(s).")
     return total

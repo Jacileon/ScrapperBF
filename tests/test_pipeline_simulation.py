@@ -326,7 +326,7 @@ class TestPipelineSimulation(unittest.TestCase):
             self.assertTrue(dest.is_file())
             self.assertEqual(dest.read_bytes(), payload)
             fake_s3.download_file.assert_called_once_with(
-                "test-bucket", "Quotidien N°9999.pdf", str(dest)
+                "test-bucket", "Quotidien N°9999.pdf", str(dest) + ".tmp"
             )
 
     # ------------------------------------------------------------------ 6
