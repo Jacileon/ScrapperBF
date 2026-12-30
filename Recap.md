@@ -1636,3 +1636,11 @@
   - Backfill de `636` avis existants dans `marches_publics_burkina.db` (`date_limite_depot` + `date_limite_depot_iso` = `date_parution_iso + 21 jours`).
   - [llm_extract_bulletin.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/llm_extract_bulletin.py#L823-L840) : ajout du fallback automatique `+21 jours` après `_extract_avis_for_bulletin`.
   - Syntaxe vérifiée via `python -m py_compile llm_extract_bulletin.py`.
+
+## 2026-12-30 — 14:32 UTC
+- **Demande** : Vérifier l'extraction de `N°4563` et `N°4564` et corriger les erreurs qui ont bloqué l'extraction LLM sur CI.
+- **Actions** :
+  - [llm_extract_bulletin.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/llm_extract_bulletin.py) :
+    - Import de `date` et `timedelta` depuis `datetime` (corrige `'method_descriptor' object has no attribute 'today'`).
+    - Correction de `WHERE bulletin_num = ?` en `WHERE id LIKE ?` sur `annonces_avis` (corrige `no such column: bulletin_num`).
+  - Syntaxe vérifiée via `python -m py_compile llm_extract_bulletin.py`.

@@ -22,7 +22,7 @@ import logging
 import re
 import sqlite3
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -828,10 +828,10 @@ def extract_bulletin(
             ).fetchall()
             for aid, dp_iso in rows_no_dl:
                 try:
-                    base_dt = datetime.date.fromisoformat(dp_iso[:10]) if dp_iso else datetime.date.today()
+                    base_dt = date.fromisoformat(dp_iso[:10]) if dp_iso else date.today()
                 except ValueError:
-                    base_dt = datetime.date.today()
-                dl_dt = base_dt + datetime.timedelta(days=21)
+                    base_dt = date.today()
+                dl_dt = base_dt + timedelta(days=21)
                 conn.execute(
                     "UPDATE annonces_avis SET date_limite_depot = ?, date_limite_depot_iso = ? WHERE id = ?",
                     (dl_dt.strftime("%d/%m/%Y"), dl_dt.isoformat(), aid),
@@ -840,10 +840,10 @@ def extract_bulletin(
         if only in (None, "resultats"):
             _extract_resultats_for_bulletin(conn, num_digits, force, stats)
             row_dp = conn.execute(
-                "SELECT date_parution FROM annonces_avis WHERE bulletin_num = ? AND date_parution IS NOT NULL AND date_parution != '' LIMIT 1",
-                (num_digits,),
+                "SELECT date_parution FROM annonces_avis WHERE id LIKE ? AND date_parution IS NOT NULL AND date_parution != '' LIMIT 1",
+                (f"Quotidien_N{num_digits}_%",),
             ).fetchone()
-            fallback_dp = (row_dp[0] if row_dp else None) or datetime.date.today().strftime("%d/%m/%Y")
+            fallback_dp = (row_dp[0] if row_dp else None) or date.today().strftime("%d/%m/%Y")
             conn.execute(
                 "UPDATE resultats_marches SET date_parution = ? WHERE id LIKE ? AND (date_parution IS NULL OR date_parution = '')",
                 (fallback_dp, f"RES_N{num_digits}_%"),
