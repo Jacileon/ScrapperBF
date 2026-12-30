@@ -23,9 +23,12 @@ Clés d'objet R2 :
 """
 from __future__ import annotations
 
+import logging
 import mimetypes
 from pathlib import Path
 from typing import Optional
+
+_log = logging.getLogger(__name__)
 
 try:  # import paresseux : le module reste importable même hors contexte backend
     from backend import config as _cfg
@@ -64,7 +67,11 @@ def _client():
         aws_access_key_id=_cfg.R2_ACCESS_KEY_ID,
         aws_secret_access_key=_cfg.R2_SECRET_ACCESS_KEY,
         region_name="auto",
-        config=Config(retries={"max_attempts": 3, "mode": "standard"}),
+        config=Config(
+            connect_timeout=10,
+            read_timeout=30,
+            retries={"max_attempts": 3, "mode": "standard"},
+        ),
     )
     return _CLIENT
 
@@ -77,7 +84,13 @@ def object_exists(key: str) -> bool:
     try:
         s3.head_object(Bucket=_cfg.R2_BUCKET, Key=key)
         return True
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        code = ""
+        resp = getattr(exc, "response", None)
+        if isinstance(resp, dict):
+            code = str((resp.get("Error") or {}).get("Code") or "")
+        if code not in ("404", "NoSuchKey", "NotFound"):
+            _log.warning("r2_storage.object_exists(%s): %s", key, exc)
         return False
 
 
@@ -112,7 +125,23 @@ def upload_file(local_path, key: str, *, force: bool = False) -> bool:
             ExtraArgs={"ContentType": _content_type(p)},
         )
         return True
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("r2_storage.upload_file(%s -> %s): %s", p, key, exc)
+        return False
+
+
+def download_file(key: str, dest_path) -> bool:
+    """Télécharge l'objet R2 ``key`` vers ``dest_path``. Renvoie True en cas de succès."""
+    s3 = _client()
+    if s3 is None:
+        return False
+    dest = Path(dest_path)
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        s3.download_file(_cfg.R2_BUCKET, key, str(dest))
+        return dest.is_file() and dest.stat().st_size > 0
+    except Exception as exc:  # noqa: BLE001
+        _log.warning("r2_storage.download_file(%s -> %s): %s", key, dest, exc)
         return False
 
 

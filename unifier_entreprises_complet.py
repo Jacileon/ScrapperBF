@@ -12,6 +12,7 @@ Algorithme de déduplication strict et haute précision :
 - Détection des acronymes stricts entre parenthèses (excluant les entités légales tierces).
 """
 
+import functools
 import sqlite3
 import re
 import json
@@ -100,12 +101,15 @@ def clean_company_name(name: str) -> str:
 
     # Supprimer les mentions IFU / RCCM collées en fin de nom
     s = re.sub(r"(?i)\s*[-–/:,]?\s*(?:IFU|RCCM)\s*[:.]?\s*[A-Z0-9\s\-./]+$", "", s)
-    # Supprimer les numéros de téléphone BF (8 chiffres) collés en fin de nom
-    s = re.sub(
-        r"(?i)(?:\s*[-–/:,]?\s*(?:t[ée]l(?:ephone|[ée]phone)?\s*[:.]?\s*)?(?:\+?226[\s.-]*)?(?:0[1-7]|2[0-7]|5[0-8]|6\d|7\d)(?:[\s.-]?\d{2}){3})+$",
-        "",
-        s,
+    # Supprimer les numéros de téléphone BF (8 chiffres) collés en fin de nom (sans quantifieur imbriqué anti-ReDoS)
+    _tel_tail_re = re.compile(
+        r"(?i)(?:\s*[-–/:,]?\s*(?:t[ée]l(?:ephone|[ée]phone)?\s*[:.]?\s*)?(?:\+?226[\s.-]*)?(?:0[1-7]|2[0-7]|5[0-8]|6\d|7\d)(?:[\s.-]?\d{2}){3})$"
     )
+    for _ in range(4):
+        s_new = _tel_tail_re.sub("", s)
+        if s_new == s:
+            break
+        s = s_new
     s = re.sub(r"[\s\-–/:,]+$", "", s)
 
     return re.sub(r"\s+", " ", s).strip()
@@ -122,12 +126,19 @@ def get_core_tokens(name: str):
     return [t for t in tokens if t not in all_stop and len(t) > 1 and not t.isdigit()]
 
 
+_STOP_RE = None
+
+
+@functools.lru_cache(maxsize=None)
 def compact_key(name: str) -> str:
+    global _STOP_RE
+    if _STOP_RE is None:
+        all_words = sorted(LEGAL_WORDS | GENERIC_FILLERS, key=len, reverse=True)
+        _STOP_RE = re.compile(r"\b(?:" + "|".join(re.escape(w) for w in all_words) + r")\b")
     s = strip_accents(name.upper())
     s = re.sub(r"\s*&\s*", " ", s)
     s = re.sub(r"\bET\b", " ", s)
-    for w in (LEGAL_WORDS | GENERIC_FILLERS):
-        s = re.sub(r"\b" + w + r"\b", "", s)
+    s = _STOP_RE.sub("", s)
     s = re.sub(r"[^A-Z0-9]", "", s)
     return s
 
@@ -292,7 +303,9 @@ def main():
         print(f"Base {DB_PATH} introuvable.")
         return
 
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=60)
+    con.execute("PRAGMA journal_mode=WAL;")
+    con.execute("PRAGMA busy_timeout=60000;")
     cur = con.cursor()
 
     print("1. Chargement des soumissionnaires depuis la source brute...")

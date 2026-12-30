@@ -73,6 +73,7 @@ jobs:
           pip install -r requirements.txt -r requirements-pipeline.txt boto3
 
       - name: Restaurer l'état (base SQLite) depuis R2
+        id: ci_pull
         run: python scripts/ci_state.py pull
 
       - name: Passe de veille (ou retraitement ciblé)
@@ -90,11 +91,12 @@ jobs:
           git add -f web/app/assets/data.js web/app/assets/data.json web/app/assets/data_resultats.js 2>/dev/null || true
           if ! git diff --cached --quiet; then
             git commit -m "chore(data): MAJ auto $(date -u +%F_%H%M)"
+            git pull --rebase --autostash origin main
             git push
           else
             echo "Aucune modification front-end à publier."
           fi
 
       - name: Sauvegarder l'état (base SQLite) dans R2
-        if: always()
+        if: always() && steps.ci_pull.outcome == 'success'
         run: python scripts/ci_state.py push

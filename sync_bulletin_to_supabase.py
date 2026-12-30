@@ -266,7 +266,12 @@ def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin:
         for i in range(0, len(stale), 50):
             in_expr = "(" + ",".join(stale[i : i + 50]) + ")"
             for dtbl, fk_col in del_targets:
-                requests.delete(f"{sb_url}/rest/v1/{dtbl}?{fk_col}=in.{in_expr}", headers=get_hdrs, timeout=20)
+                try:
+                    rd = requests.delete(f"{sb_url}/rest/v1/{dtbl}?{fk_col}=in.{in_expr}", headers=get_hdrs, timeout=20)
+                    if not rd.ok:
+                        print(f"  [purge REST] {dtbl} HTTP {rd.status_code}: {rd.text[:120]}")
+                except requests.RequestException as exc:
+                    print(f"  [purge REST] {dtbl} erreur réseau: {exc}")
             purged += len(stale[i : i + 50])
         print(f"  [{main_tbl}] {purged} fantôme(s) purgé(s) en prod (REST).")
 
@@ -327,12 +332,28 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
         url = f"{sb_url}/rest/v1/{table}?on_conflict={','.join(pk)}"
         ok = 0
         skip_cols: set = set()
+        max_attempts = max(10, len(cols) + 5)
         for i in range(0, len(payload), 50):
             batch = [{k: v for k, v in row.items() if k not in skip_cols} for row in payload[i : i + 50]]
-            for _attempt in range(5):
-                resp = requests.post(url, headers=headers, json=batch, timeout=30)
+            for _attempt in range(max_attempts):
+                try:
+                    resp = requests.post(url, headers=headers, json=batch, timeout=30)
+                except requests.RequestException as exc:
+                    import time as _t
+                    if _attempt < max_attempts - 1:
+                        _t.sleep(min(10, 2 ** min(_attempt, 3)))
+                        continue
+                    print(f"  [{table}] erreur réseau REST définitive: {exc}")
+                    break
                 if resp.status_code in (200, 201, 204):
                     ok += len(batch)
+                    break
+                if resp.status_code in (429, 500, 502, 503, 504):
+                    import time as _t
+                    if _attempt < max_attempts - 1:
+                        _t.sleep(min(10, 2 ** min(_attempt, 3)))
+                        continue
+                    print(f"  [{table}] erreur REST {resp.status_code} après retries: {resp.text[:160]}")
                     break
                 if resp.status_code == 400 and "PGRST204" in resp.text and "Could not find the '" in resp.text:
                     missing_col = resp.text.split("Could not find the '", 1)[1].split("'", 1)[0]
@@ -342,14 +363,21 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
                 if resp.status_code == 409 and "23503" in resp.text and table == "resultats_marches":
                     # Fallback ligne par ligne si un annonce_avis_id est absent en prod
                     for single in batch:
-                        r1 = requests.post(url, headers=headers, json=[single], timeout=30)
+                        try:
+                            r1 = requests.post(url, headers=headers, json=[single], timeout=30)
+                        except requests.RequestException as exc:
+                            print(f"  [{table}] erreur réseau ligne {single.get('id')}: {exc}")
+                            continue
                         if r1.status_code in (200, 201, 204):
                             ok += 1
                         elif r1.status_code == 409 and "23503" in r1.text and single.get("annonce_avis_id"):
                             single_no_fk = {**single, "annonce_avis_id": None}
-                            r2 = requests.post(url, headers=headers, json=[single_no_fk], timeout=30)
-                            if r2.status_code in (200, 201, 204):
-                                ok += 1
+                            try:
+                                r2 = requests.post(url, headers=headers, json=[single_no_fk], timeout=30)
+                                if r2.status_code in (200, 201, 204):
+                                    ok += 1
+                            except requests.RequestException as exc:
+                                print(f"  [{table}] erreur réseau fallback FK {single.get('id')}: {exc}")
                     break
                 print(f"  [{table}] erreur REST {resp.status_code}: {resp.text[:160]}")
                 break

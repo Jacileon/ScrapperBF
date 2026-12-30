@@ -1644,3 +1644,26 @@
     - Import de `date` et `timedelta` depuis `datetime` (corrige `'method_descriptor' object has no attribute 'today'`).
     - Correction de `WHERE bulletin_num = ?` en `WHERE id LIKE ?` sur `annonces_avis` (corrige `no such column: bulletin_num`).
   - Syntaxe vérifiée via `python -m py_compile llm_extract_bulletin.py`.
+
+## 2026-12-30 — 14:43
+- **Demande** : Écrire et exécuter une suite complète de 20 tests/simulations unitaires et d'intégration dans `tests/test_pipeline_simulation.py` (hermétiques, sans API LLM réelle, sans prod Supabase, sans modification de `marches_publics_burkina.db`).
+- **Actions** :
+  - Création de [tests/test_pipeline_simulation.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/tests/test_pipeline_simulation.py) couvrant les 20 scénarios obligatoires (`ci_state`, `backend/r2_storage`, `recuperer_nouveaux_pdf_quotidien`, `resultats_md_splitter`, `llm_extract_bulletin`, `sync_bulletin_to_supabase`, `unifier_entreprises_complet`, `sector_classifier`, `backend/main.py` `/robots.txt`).
+  - Exécution de `python -m unittest tests/test_pipeline_simulation.py -v` : **19/20 OK**, **1 FAIL** sur `test_20` révélant **2 bugs réels** dans [sector_classifier.py](file:///c:/Users/DANIEL/Documents/Mes%20projets/ScrapperBF/sector_classifier.py) (aucun code applicatif modifié) :
+    1. `"Construction d'un château d'eau"` classé `'BTP, Génie Civil & Construction'` au lieu de `'Eau, Forages & Assainissement'` (`normalize_text()` remplace `'` par espace `' '`, mais les regex de `SECTOR_CONFIG` exigent une apostrophe `[\'’]`).
+    2. `"Maîtrise d'œuvre bâtiment"` classé `'BTP, Génie Civil & Construction'` au lieu de `'Études, Audit & Conseil'` (`normalize_text()` ne convertit pas la ligature `œ` en `oe`).
+
+## 2026-12-30 — 14:44 UTC
+- **Demande** : Blindage complet des failles critiques du pipeline + simulation de 20 scénarios + audit architectural.
+- **Actions** :
+  - `backend/r2_storage.py` : ajout de `download_file()`, timeouts `10s/30s`, logs d'erreurs non-404.
+  - `scripts/ci_state.py` + `.github/workflows/veille-horaire.yml` : retour `-1` sur échec `pull`/`push`, `PRAGMA wal_checkpoint(TRUNCATE)`, refus de `push` si `annonces_avis` vide/absente, `push` conditionné à `steps.ci_pull.outcome == 'success'`, `git pull --rebase --autostash` avant `git push`.
+  - `recuperer_nouveaux_pdf_quotidien.py` : validation `%PDF-`, upload R2 différé après succès du traitement, `publier_front(..., force=True)`, propagation des erreurs critiques, support multi-bulletins `--reprocess` + `init_database()`.
+  - `resultats_md_splitter.py` : import `datetime`, suppression de `"2025"` codé en dur (`--annee` / année courante).
+  - `llm_extract_bulletin.py` : correction bug d'indentation sur la relance de validation (`_apply_and_revalidate`), helper `_to_str()` JSON pour `list`/`dict`, suppression des anciens résultats uniquement après succès LLM, purge `resultats_soumissionnaires` orphelins, backfill `date_parution` + `date_iso`.
+  - `sync_bulletin_to_supabase.py` : helper REST résilient (retries/backoff sur `RequestException` et HTTP `429`/`5xx`, limite `PGRST204` dynamique, logs sur `DELETE` de purge).
+  - `unifier_entreprises_complet.py` : `_STOP_RE` pré-compilé + `@lru_cache` sur `compact_key`, regex téléphone anti-ReDoS, SQLite `WAL` + `timeout=60` / `busy_timeout=60000`.
+  - `sector_classifier.py` : normalisation ligatures (`œ`/`Œ`/`æ`/`Æ`) et apostrophes (`[\s'’]`), correction accent `electronique`.
+  - `backend/main.py` : retrait de `STEALTH_ADMIN_SLUG` de `/robots.txt`.
+  - `web/app/assets/shell.js` : appel à `window.VBF.logout()` à la déconnexion.
+  - `tests/test_pipeline_simulation.py` : suite de 20 simulations exécutée avec succès (**20/20 OK**).

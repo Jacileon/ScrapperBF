@@ -15,9 +15,11 @@ from typing import Optional
 def normalize_text(text: Optional[str]) -> str:
     if not text:
         return ""
-    text = unicodedata.normalize('NFD', str(text))
-    text = ''.join(c for c in text if unicodedata.category(c) != 'Mn')
-    return text.lower()
+    s = str(text).replace("œ", "oe").replace("Œ", "OE").replace("æ", "ae").replace("Æ", "AE")
+    s = unicodedata.normalize('NFD', s)
+    s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
+    s = re.sub(r"[\u2019']", " ", s)
+    return re.sub(r"\s+", " ", s).lower()
 
 SECTOR_CONFIG = [
     {
@@ -84,7 +86,7 @@ SECTOR_CONFIG = [
         "name": "Gardiennage & Sécurité",
         "patterns": [
             r'gardiennage', r't[eé]l[eé]surveillance', r'vid[eé]osurveillance',
-            r'surveillance\s+(?:des\s+locaux|et\s+gardiennage|électronique)',
+            r'surveillance\s+(?:des\s+locaux|et\s+gardiennage|electronique)',
             r's[eé]curit[eé]\s+(?:incendie|des\s+locaux|et\s+gardiennage|du\s+b[aâ]timent)',
             r'mat[eé]riels?\s+de\s+s[eé]curit[eé]', r'contr[oô]le\s+d[\'’]acc[eè]s',
             r'vigiles?', r'extincteur', r's[eé]curisation'
@@ -210,7 +212,8 @@ def classify_sector(objet: Optional[str], categorie: Optional[str] = None, autor
         for p in sec["patterns"]:
             if p in _AUTH_ONLY:
                 continue
-            if re.search(r'\b' + p, norm_title):
+            p_norm = p.replace(r"[\'’]", r"[\s'’]")
+            if re.search(r'\b' + p_norm, norm_title):
                 return sec["name"]
 
     # Priorité 2 : Catégorie officielle si l'objet seul n'a rien donné

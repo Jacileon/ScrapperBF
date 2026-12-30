@@ -216,7 +216,7 @@ def robots_txt(request: Request):
     disallow = sorted({f"/{slug}" for slug in PROTECTED_ROUTES})
     disallow += [
         "/admin", "/connexion", "/inscription", "/mot-de-passe-oublie", "/auth-callback",
-        f"/{STEALTH_ADMIN_SLUG}", "/api/", "/assets/data", "/bulletins_pdf/",
+        "/api/", "/assets/data", "/bulletins_pdf/",
     ]
     disallow = sorted(set(disallow))
     allow_public = [

@@ -159,6 +159,15 @@ def _read_rule(path: Path, fallback: str) -> str:
     return fallback
 
 
+def _to_str(val: Any) -> Optional[str]:
+    if val is None:
+        return None
+    if isinstance(val, (list, dict)):
+        return json.dumps(val, ensure_ascii=False)
+    s = str(val)
+    return s if s != "" else None
+
+
 def _to_int(val: Any) -> Optional[int]:
     if val is None or isinstance(val, bool):
         return None
@@ -362,17 +371,6 @@ def _extract_avis_for_bulletin(
         extra_errs = _check_extra_invariants(candidate, lots)
         all_errs = list(val_res.get("errors") or []) + extra_errs
 
-        # Une tentative de relance LLM en cas d'erreur de validation
-        if all_errs:
-            retry_msg = (
-                f"{user_msg}\n\n"
-                f"CORRECTION REQUISE — ta précédente extraction contenait ces erreurs :\n"
-                + "\n".join(f"- {e}" for e in all_errs)
-            )
-            retry_data = llm_client.chat_json(system_prompt, retry_msg, _AVIS_SCHEMA_HINT)
-            if retry_data:
-                data = retry_data
-                lots = data.get("lots") if isinstance(data.get("lots"), list) else []
         def _lots_valid(ls: List[Any]) -> bool:
             if not ls:
                 return True
@@ -385,6 +383,44 @@ def _extract_avis_for_bulletin(
                     return False
             return True
 
+        def _apply_and_revalidate(new_data: Dict[str, Any], new_lots: List[Any]) -> None:
+            nonlocal data, lots, val_res, extra_errs, all_errs
+            data = new_data
+            lots = new_lots
+            for key in (
+                "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
+                "type_procedure", "categorie_marche", "secteur_activite", "allotissement_type",
+                "source_financement", "exercice_budgetaire", "date_limite_depot",
+                "date_limite_depot_iso", "heure_limite_depot", "lieu_depot_offres",
+                "date_heure_ouverture_plis", "lieu_ouverture_plis", "marche_reserve",
+                "qualifications_ou_agrement", "criteres_eligibilite", "contacts_renseignements",
+                "signataire_nom_fonction", "remarque",
+            ):
+                if data.get(key) not in (None, ""):
+                    candidate[key] = data[key]
+            for ikey in (
+                "budget_previsionnel_fcfa", "garantie_soumission_fcfa", "cout_acquisition_dossier_fcfa",
+                "nombre_lots", "delai_execution_jours", "delai_validite_offres_jours",
+            ):
+                v = _to_int(data.get(ikey))
+                if v is not None and not (ikey.endswith("_fcfa") and v == 0):
+                    candidate[ikey] = v
+            val_res = validate_avis(candidate, lots)
+            extra_errs = _check_extra_invariants(candidate, lots)
+            all_errs = list(val_res.get("errors") or []) + extra_errs
+
+        # Une tentative de relance LLM en cas d'erreur de validation
+        if all_errs:
+            retry_msg = (
+                f"{user_msg}\n\n"
+                f"CORRECTION REQUISE — ta précédente extraction contenait ces erreurs :\n"
+                + "\n".join(f"- {e}" for e in all_errs)
+            )
+            retry_data = llm_client.chat_json(system_prompt, retry_msg, _AVIS_SCHEMA_HINT)
+            if retry_data:
+                new_lots = retry_data.get("lots") if isinstance(retry_data.get("lots"), list) else []
+                _apply_and_revalidate(retry_data, new_lots)
+
         if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
             retry_data = llm_client.chat_json(
                 system_prompt,
@@ -392,29 +428,7 @@ def _extract_avis_for_bulletin(
                 _AVIS_SCHEMA_HINT,
             )
             if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
-                data = retry_data
-                lots = data["lots"]
-                for key in (
-                    "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
-                    "type_procedure", "categorie_marche", "secteur_activite", "allotissement_type",
-                    "source_financement", "exercice_budgetaire", "date_limite_depot",
-                    "date_limite_depot_iso", "heure_limite_depot", "lieu_depot_offres",
-                    "date_heure_ouverture_plis", "lieu_ouverture_plis", "marche_reserve",
-                    "qualifications_ou_agrement", "criteres_eligibilite", "contacts_renseignements",
-                    "signataire_nom_fonction", "remarque",
-                ):
-                    if data.get(key) not in (None, ""):
-                        candidate[key] = data[key]
-                for ikey in (
-                    "budget_previsionnel_fcfa", "garantie_soumission_fcfa", "cout_acquisition_dossier_fcfa",
-                    "nombre_lots", "delai_execution_jours", "delai_validite_offres_jours",
-                ):
-                    v = _to_int(data.get(ikey))
-                    if v is not None:
-                        candidate[ikey] = v
-                val_res = validate_avis(candidate, lots)
-                extra_errs = _check_extra_invariants(candidate, lots)
-                all_errs = list(val_res.get("errors") or []) + extra_errs
+                _apply_and_revalidate(retry_data, retry_data["lots"])
 
         sanitized = val_res.get("sanitized") or candidate
         rem_text = str(sanitized.get("remarque") or "").strip()
@@ -462,33 +476,33 @@ def _extract_avis_for_bulletin(
             WHERE id = ?
             """,
             (
-                sanitized.get("reference_dossier") or None,
-                sanitized.get("objet_marche") or None,
-                sanitized.get("autorite_contractante") or None,
-                sanitized.get("ministere_tutelle") or None,
-                sanitized.get("type_procedure") or None,
-                sanitized.get("categorie_marche") or None,
-                sanitized.get("secteur_activite") or None,
-                sanitized.get("allotissement_type") or None,
+                _to_str(sanitized.get("reference_dossier")),
+                _to_str(sanitized.get("objet_marche")),
+                _to_str(sanitized.get("autorite_contractante")),
+                _to_str(sanitized.get("ministere_tutelle")),
+                _to_str(sanitized.get("type_procedure")),
+                _to_str(sanitized.get("categorie_marche")),
+                _to_str(sanitized.get("secteur_activite")),
+                _to_str(sanitized.get("allotissement_type")),
                 _to_int(sanitized.get("nombre_lots")),
                 _to_int(sanitized.get("budget_previsionnel_fcfa")),
                 _to_int(sanitized.get("garantie_soumission_fcfa")),
                 _to_int(sanitized.get("cout_acquisition_dossier_fcfa")),
-                sanitized.get("source_financement") or None,
-                sanitized.get("exercice_budgetaire") or None,
-                sanitized.get("date_limite_depot") or None,
-                sanitized.get("date_limite_depot_iso") or None,
-                sanitized.get("heure_limite_depot") or None,
+                _to_str(sanitized.get("source_financement")),
+                _to_str(sanitized.get("exercice_budgetaire")),
+                _to_str(sanitized.get("date_limite_depot")),
+                _to_str(sanitized.get("date_limite_depot_iso")),
+                _to_str(sanitized.get("heure_limite_depot")),
                 _to_int(sanitized.get("delai_execution_jours")),
                 _to_int(sanitized.get("delai_validite_offres_jours")),
-                sanitized.get("lieu_depot_offres") or None,
-                sanitized.get("date_heure_ouverture_plis") or None,
-                sanitized.get("lieu_ouverture_plis") or None,
-                sanitized.get("marche_reserve") or None,
-                sanitized.get("qualifications_ou_agrement") or None,
-                sanitized.get("criteres_eligibilite") or None,
-                sanitized.get("contacts_renseignements") or None,
-                sanitized.get("signataire_nom_fonction") or None,
+                _to_str(sanitized.get("lieu_depot_offres")),
+                _to_str(sanitized.get("date_heure_ouverture_plis")),
+                _to_str(sanitized.get("lieu_ouverture_plis")),
+                _to_str(sanitized.get("marche_reserve")),
+                _to_str(sanitized.get("qualifications_ou_agrement")),
+                _to_str(sanitized.get("criteres_eligibilite")),
+                _to_str(sanitized.get("contacts_renseignements")),
+                _to_str(sanitized.get("signataire_nom_fonction")),
                 rem_text,
                 json.dumps(data, ensure_ascii=False),
                 row["id"],
@@ -555,12 +569,6 @@ def _extract_resultats_for_bulletin(
     )
 
     bulletin_label = f"Quotidien N°{num_digits}"
-    existing_ids = [r["id"] for r in existing]
-    if existing_ids:
-        ph = ",".join("?" for _ in existing_ids)
-        conn.execute(f"DELETE FROM resultats_soumissionnaires WHERE resultat_id IN ({ph})", existing_ids)
-        conn.execute(f"DELETE FROM resultats_lots WHERE resultat_id IN ({ph})", existing_ids)
-        conn.execute(f"DELETE FROM resultats_marches WHERE id IN ({ph})", existing_ids)
 
     for ukey, files in sorted(groups.items()):
         combined = "\n\n---\n\n".join(
@@ -575,6 +583,10 @@ def _extract_resultats_for_bulletin(
         marche = data["marche"]
         lots = data.get("lots") if isinstance(data.get("lots"), list) else []
         res_id = f"RES_N{num_digits}_{ukey}"
+        # Supprimer les anciens enregistrements UNIQUEMENT après succès de l'extraction LLM
+        conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (res_id,))
+        conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (res_id,))
+        conn.execute("DELETE FROM resultats_marches WHERE id = ?", (res_id,))
 
         conn.execute(
             """
@@ -684,6 +696,7 @@ def _extract_resultats_for_bulletin(
             (f"Quotidien_N_{num_digits}_res_%",),
         ).fetchall()
         for r_old in old_res:
+            conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (r_old[0],))
             conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (r_old[0],))
             conn.execute("DELETE FROM resultats_marches WHERE id = ?", (r_old[0],))
 
@@ -840,13 +853,17 @@ def extract_bulletin(
         if only in (None, "resultats"):
             _extract_resultats_for_bulletin(conn, num_digits, force, stats)
             row_dp = conn.execute(
-                "SELECT date_parution FROM annonces_avis WHERE id LIKE ? AND date_parution IS NOT NULL AND date_parution != '' LIMIT 1",
+                "SELECT date_parution, date_parution_iso FROM annonces_avis WHERE id LIKE ? AND date_parution IS NOT NULL AND date_parution != '' LIMIT 1",
                 (f"Quotidien_N{num_digits}_%",),
             ).fetchone()
             fallback_dp = (row_dp[0] if row_dp else None) or date.today().strftime("%d/%m/%Y")
+            fallback_iso = (row_dp[1] if (row_dp and row_dp[1]) else None)
+            if not fallback_iso:
+                m_sl = re.search(r"(\d{2})/(\d{2})/(\d{4})", fallback_dp)
+                fallback_iso = f"{m_sl.group(3)}-{m_sl.group(2)}-{m_sl.group(1)}" if m_sl else date.today().isoformat()
             conn.execute(
-                "UPDATE resultats_marches SET date_parution = ? WHERE id LIKE ? AND (date_parution IS NULL OR date_parution = '')",
-                (fallback_dp, f"RES_N{num_digits}_%"),
+                "UPDATE resultats_marches SET date_parution = COALESCE(NULLIF(date_parution, ''), ?), date_iso = COALESCE(NULLIF(date_iso, ''), ?) WHERE id LIKE ?",
+                (fallback_dp, fallback_iso, f"RES_N{num_digits}_%"),
             )
             _write_extract_hook(num_digits, "running_resultats_done", stats)
         if only in (None, "communiques"):

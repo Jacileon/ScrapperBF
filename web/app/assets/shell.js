@@ -276,7 +276,12 @@
     document.addEventListener('click', function(e){ if(!slot.contains(e.target)) dd.classList.remove('open'); });
     var lo = slot.querySelector('#logout-btn');
     if(lo) lo.addEventListener('click', function(){
-      fetch('/api/auth/logout', {method:'POST', credentials:'include'}).then(function(){ location.href='/accueil'; });
+      if(window.VBF && typeof window.VBF.logout === 'function'){
+        window.VBF.logout();
+      } else {
+        try { sessionStorage.removeItem('vbf_me_v1'); sessionStorage.removeItem('vbf_bootstrap_v1'); sessionStorage.removeItem('vbf_resultats_v1'); } catch(_){}
+        fetch('/api/auth/logout', {method:'POST', credentials:'include'}).then(function(){ location.href='/accueil'; });
+      }
     });
   }
 

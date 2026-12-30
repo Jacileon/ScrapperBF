@@ -13,6 +13,7 @@ Avantage pour le parallélisme multi-agents :
 """
 
 import argparse
+import datetime
 import json
 import os
 import re
@@ -485,7 +486,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Découpe les PDF de résultats en fichiers .md unitaires (1 lot/dossier par .md).")
     parser.add_argument("--pdf", help="Chemin d'un PDF unique à découper en .md")
     parser.add_argument("--source-folders", action="store_true", help="Découper directement depuis telechargements_pdf_classes/2025 et 2026")
-    parser.add_argument("--annee", default="all", choices=["2025", "2026", "all"], help="Année à découper")
+    parser.add_argument("--annee", default="all", help="Année à découper (ex: 2026, all)")
     parser.add_argument("--bulletin", default=None, help="Nom du bulletin (si --pdf)")
     parser.add_argument("--include-existing", action="store_true", help="Découper même les bulletins déjà en base")
     parser.add_argument("--workers", type=int, default=6, help="Nombre de workers parallèles")
@@ -493,7 +494,11 @@ if __name__ == "__main__":
 
     if args.pdf:
         b_nom = args.bulletin or Path(args.pdf).stem
-        yr = "2026" if "2026" in args.pdf else "2025"
+        if args.annee and args.annee != "all":
+            yr = str(args.annee)
+        else:
+            m_yr = re.search(r"\b(20\d{2})\b", args.pdf)
+            yr = m_yr.group(1) if m_yr else str(datetime.date.today().year)
         out = split_pdf_to_md(args.pdf, bulletin_nom=b_nom, annee=yr)
         print(f"OK — {len(out)} fichiers .md créés dans resultats_decoupes_md/{yr}/en_attente/")
     elif args.source_folders:

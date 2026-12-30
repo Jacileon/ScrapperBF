@@ -250,6 +250,10 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
                         logger.warning("Fichier reçu trop petit (%d octets), nouvel essai...", len(content))
                         time.sleep(3)
                         continue
+                    if not content.startswith(b"%PDF-"):
+                        logger.warning("Contenu reçu invalide (en-tête %r != %%PDF-), nouvel essai...", content[:16])
+                        time.sleep(3)
+                        continue
 
                     raw_path.write_bytes(content)
                     shutil.copy2(str(raw_path), str(classified_path))
@@ -260,7 +264,8 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
                         taille_mo,
                         raw_path.name,
                     )
-                    _r2_upload_pdf(raw_path, classified_path, num)
+                    # L'upload R2 (clé de dédup CI) est effectué APRÈS le succès du traitement
+                    # afin qu'un crash ne fasse jamais ignorer définitivement le bulletin.
                     resultats.append((num, raw_path, classified_path, dt))
                     downloaded = True
                     break
@@ -350,36 +355,41 @@ def _redater_communiques_du_bulletin(num_digits: str, dt: "datetime.date") -> No
         logger.warning("4b/5. Re-datation des communiqués ignorée (%s).", e)
 
 
-def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> None:
-    """Découpe et ingère automatiquement les Avis, Résultats et Communiqués d'un nouveau bulletin."""
+def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> bool:
+    """Découpe et ingère automatiquement les Avis, Résultats et Communiqués d'un nouveau bulletin.
+    Retourne True si toutes les étapes critiques ont réussi, False sinon."""
     logger.info("=== Traitement automatique du Quotidien N°%s (%s) ===", num, dt)
     annee_str = str(dt.year)
     date_iso = dt.strftime("%Y-%m-%d")
     num_digits = re.sub(r"[^\d]", "", num) or num
+    erreurs_critiques: List[str] = []
 
     # 1. Découpage des Avis d'appels d'offres
     logger.info("1/5. Découpage des Avis...")
-    executer_script_pipeline(
+    if not executer_script_pipeline(
         "segment_and_crop_avis.py",
         ["--pdf", str(pdf_path)],
-    )
+    ):
+        erreurs_critiques.append("segment_and_crop_avis.py")
 
     # 1b. Archivage R2 des .md « page source » des avis (no-op si R2 off).
     _r2_upload_md(num, pdf_path, dt)
 
     # 2. Découpage unitaire des Résultats
     logger.info("2/5. Découpage unitaire des Résultats...")
-    executer_script_pipeline(
+    if not executer_script_pipeline(
         "resultats_md_splitter.py",
-        ["--pdf", str(pdf_path)],
-    )
+        ["--pdf", str(pdf_path), "--annee", annee_str],
+    ):
+        erreurs_critiques.append("resultats_md_splitter.py")
 
     # 3. Ingestion initiale (squelette + texte_integral des avis ; aucune extraction métier regex).
     logger.info("3/5. Ingestion squelette des avis...")
-    executer_script_pipeline(
+    if not executer_script_pipeline(
         "ingest_bulletin.py",
         ["--bulletin", num_digits, "--date-iso", date_iso, "--year", annee_str],
-    )
+    ):
+        erreurs_critiques.append("ingest_bulletin.py")
     # NOTE : enrich_avis_from_md.py (regex) est définitivement supprimé du pipeline.
     # Toute l'extraction métier (avis, lots, résultats, soumissionnaires, communiqués)
     # est assurée cognitivement par l'API LLM à l'étape 4c (llm_extract_bulletin.py).
@@ -416,8 +426,9 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
         if anomalies:
             logger.warning("4c/5. %d anomalie(s) détectée(s) lors de l'extraction LLM N°%s.", len(anomalies), num_digits)
             _notifier_admins_anomalies_llm(num_digits, anomalies)
-    except Exception as e:  # noqa: BLE001 — filet non bloquant
-        logger.warning("4c/5. Extraction cognitive API ignorée (%s).", e)
+    except Exception as e:  # noqa: BLE001
+        logger.error("4c/5. Échec extraction cognitive API : %s", e)
+        erreurs_critiques.append(f"llm_extract_bulletin({e})")
 
     # 5. Rapprochement résultats <-> avis
     logger.info("5/5. Rapprochement automatique résultats <-> avis...")
@@ -429,10 +440,15 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> Non
         from sync_bulletin_to_supabase import sync_bulletin as _sync_sb
         logger.info("6/6. Synchronisation du bulletin vers Supabase (prod)...")
         _sync_sb(num_digits)
-    except Exception as e:  # noqa: BLE001 — filet non bloquant
-        logger.warning("6/6. Sync Supabase ignorée (%s).", e)
+    except Exception as e:  # noqa: BLE001
+        logger.error("6/6. Échec Sync Supabase : %s", e)
+        erreurs_critiques.append(f"sync_bulletin_to_supabase({e})")
 
+    if erreurs_critiques:
+        logger.error("=== Traitement Quotidien N°%s EN ÉCHEC (%s) ===", num, ", ".join(erreurs_critiques))
+        return False
     logger.info("=== Fin du traitement pour Quotidien N°%s ===", num)
+    return True
 
 
 def synchroniser_plateforme() -> None:
@@ -512,7 +528,7 @@ def publier_front() -> None:
         fpath = assets_dir / fname
         if fpath.exists():
             try:
-                if r2.upload_file(fpath, f"front/{fname}"):
+                if r2.upload_file(fpath, f"front/{fname}", force=True):
                     uploaded += 1
             except Exception as exc:  # noqa: BLE001
                 logger.warning("publier_front: échec upload R2 front/%s (%s).", fname, exc)
@@ -520,19 +536,30 @@ def publier_front() -> None:
 
 
 def retraiter_bulletin(num: str) -> None:
-    """Relance le traitement complet + synchronisation sur un bulletin déjà téléchargé (local ou R2)."""
-    num_clean = re.sub(r"[^\dA-Za-z_]", "", num.replace(" ", "_")).strip("_") or num
-    pdf_path = DOWNLOAD_DIR / f"Quotidien N°{num_clean}.pdf"
-    if not pdf_path.exists():
-        r2 = _r2()
-        if r2 is not None and hasattr(r2, "download_file"):
-            DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-            r2.download_file(pdf_path.name, pdf_path)
-    if not pdf_path.exists():
-        raise FileNotFoundError(f"PDF introuvable pour le bulletin N°{num_clean} : {pdf_path}")
-    dt = datetime.date.today()
-    traiter_nouveau_bulletin(num_clean, pdf_path, dt)
+    """Relance le traitement complet + synchronisation sur un ou plusieurs bulletins (séparés par virgule/espace)."""
+    from database_schema import init_database
+    init_database()
+    nums = [x for x in re.split(r"[\s,;]+", str(num).strip()) if x]
+    if not nums:
+        raise ValueError(f"Numéro de bulletin invalide : {num!r}")
+    erreurs: List[str] = []
+    for raw_num in nums:
+        num_clean = re.sub(r"[^\dA-Za-z_]", "", raw_num.replace(" ", "_")).strip("_") or raw_num
+        pdf_path = DOWNLOAD_DIR / f"Quotidien N°{num_clean}.pdf"
+        if not pdf_path.exists():
+            r2 = _r2()
+            if r2 is not None and hasattr(r2, "download_file"):
+                DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+                r2.download_file(pdf_path.name, pdf_path)
+        if not pdf_path.exists():
+            raise FileNotFoundError(f"PDF introuvable pour le bulletin N°{num_clean} : {pdf_path}")
+        dt = datetime.date.today()
+        ok = traiter_nouveau_bulletin(num_clean, pdf_path, dt)
+        if not ok:
+            erreurs.append(num_clean)
     synchroniser_plateforme()
+    if erreurs:
+        raise RuntimeError(f"Échec du retraitement pour : {', '.join(erreurs)}")
 
 
 def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) -> int:
@@ -574,9 +601,16 @@ def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) ->
         ignores = [n[0] for n in nouveaux if n[3] < limite]
         if ignores:
             logger.info("Bulletins plus anciens que %d j ignorés : %s", fenetre, ignores)
+        echecs: List[str] = []
         for num, raw_p, cls_p, dt in a_traiter:
-            traiter_nouveau_bulletin(num, raw_p, dt)
+            ok = traiter_nouveau_bulletin(num, raw_p, dt)
+            if ok:
+                _r2_upload_pdf(raw_p, cls_p, num)
+            else:
+                echecs.append(num)
         synchroniser_plateforme()
+        if echecs:
+            raise RuntimeError(f"Échec critique du pipeline sur bulletin(s) : {', '.join(echecs)}")
 
     return len(nouveaux)
 
