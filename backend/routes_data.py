@@ -98,9 +98,9 @@ def resolve_bulletin_pdf_url(numero_bulletin: str | None) -> str | None:
     except Exception:
         pass
     # 2) résolution par numéro de bulletin (préserve suffixes bis/ter/quater/partN)
-    m = _re.search(r"(\d{3,5}(?:[_\s]?(?:bis|ter|quater|part\d+))?)", num, _re.IGNORECASE)
+    m = _re.search(r"(\d{3,5}(?:[_\s]*\(?(?:bis|ter|quater|part\d+)\)?)?)", num, _re.IGNORECASE)
     if m:
-        raw_token = _re.sub(r"\s+", "_", m.group(1).strip()).lower()
+        raw_token = _re.sub(r"[\s()]+", "_", m.group(1).strip()).strip("_").lower()
         digits = _re.match(r"(\d{3,5})", raw_token).group(1)
         fname = _pdf_index().get(raw_token) or (
             _pdf_index().get(digits) if raw_token == digits else None

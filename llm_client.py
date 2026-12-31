@@ -10,8 +10,8 @@ Configuration par variables d'environnement :
   - EXTRACT_LLM_API_KEY       (repli : CRITERES_LLM_API_KEY)
   - EXTRACT_LLM_BASE_URL      (défaut : https://api.openai.com/v1 ; repli : CRITERES_LLM_BASE_URL)
   - EXTRACT_LLM_MODEL         (défaut : gpt-4o-mini ; repli : CRITERES_LLM_MODEL)
-  - EXTRACT_LLM_TIMEOUT       (défaut : 120 secondes)
-  - EXTRACT_LLM_MAX_RETRIES   (défaut : 3 tentatives)
+  - EXTRACT_LLM_TIMEOUT       (défaut : 90 secondes)
+  - EXTRACT_LLM_MAX_RETRIES   (défaut : 2 tentatives)
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from typing import Any, Dict, Optional
 
@@ -26,6 +27,7 @@ import requests
 
 logger = logging.getLogger("llm_client")
 
+_STATS_LOCK = threading.Lock()
 _STATS: Dict[str, int] = {
     "calls": 0,
     "retries": 0,
@@ -34,6 +36,11 @@ _STATS: Dict[str, int] = {
     "completion_tokens": 0,
     "total_tokens": 0,
 }
+
+
+def _inc_stat(key: str, delta: int = 1) -> None:
+    with _STATS_LOCK:
+        _STATS[key] = _STATS.get(key, 0) + delta
 
 
 def _cfg() -> Dict[str, Any]:
@@ -53,13 +60,13 @@ def _cfg() -> Dict[str, Any]:
         or "gpt-4o-mini"
     ).strip()
     try:
-        timeout = int(os.getenv("EXTRACT_LLM_TIMEOUT", "120"))
+        timeout = int(os.getenv("EXTRACT_LLM_TIMEOUT", "90"))
     except ValueError:
-        timeout = 120
+        timeout = 90
     try:
-        max_retries = int(os.getenv("EXTRACT_LLM_MAX_RETRIES", "3"))
+        max_retries = int(os.getenv("EXTRACT_LLM_MAX_RETRIES", "2"))
     except ValueError:
-        max_retries = 3
+        max_retries = 2
     return {
         "api_key": api_key,
         "base_url": base_url,
@@ -76,7 +83,8 @@ def available() -> bool:
 
 def get_stats() -> Dict[str, int]:
     """Retourne une copie des compteurs d'appels et de tokens de la session."""
-    return dict(_STATS)
+    with _STATS_LOCK:
+        return dict(_STATS)
 
 
 def _strip_json_fences(content: str) -> str:
@@ -143,7 +151,7 @@ def chat_json(
         if use_response_format:
             payload["response_format"] = {"type": "json_object"}
 
-        _STATS["calls"] += 1
+        _inc_stat("calls")
         try:
             resp = requests.post(
                 url,
@@ -152,9 +160,9 @@ def chat_json(
                 timeout=cfg["timeout"],
             )
         except requests.RequestException as exc:
-            _STATS["errors"] += 1
+            _inc_stat("errors")
             if attempt < max_attempts:
-                _STATS["retries"] += 1
+                _inc_stat("retries")
                 time.sleep(min(2 ** attempt, 16))
                 continue
             logger.warning("llm_client: échec réseau après %d essais (%s).", attempt, exc)
@@ -163,14 +171,14 @@ def chat_json(
         # Certains fournisseurs OpenAI-compatibles refusent `response_format` (400)
         if resp.status_code == 400 and use_response_format:
             use_response_format = False
-            _STATS["retries"] += 1
+            _inc_stat("retries")
             logger.debug("llm_client: response_format refusé (400), repli sans contrainte.")
             continue
 
         if resp.status_code in (429, 500, 502, 503, 504):
-            _STATS["errors"] += 1
+            _inc_stat("errors")
             if attempt < max_attempts:
-                _STATS["retries"] += 1
+                _inc_stat("retries")
                 delay = min(2 ** attempt, 20)
                 logger.warning("llm_client: HTTP %s, nouvelle tentative dans %ds...", resp.status_code, delay)
                 time.sleep(delay)
@@ -179,30 +187,31 @@ def chat_json(
             return None
 
         if resp.status_code >= 400:
-            _STATS["errors"] += 1
+            _inc_stat("errors")
             logger.warning("llm_client: HTTP %s (%s).", resp.status_code, resp.text[:300])
             return None
 
         try:
             body = resp.json()
         except ValueError:
-            _STATS["errors"] += 1
+            _inc_stat("errors")
             return None
 
         usage = body.get("usage") or {}
-        _STATS["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
-        _STATS["completion_tokens"] += int(usage.get("completion_tokens") or 0)
-        _STATS["total_tokens"] += int(usage.get("total_tokens") or 0)
+        with _STATS_LOCK:
+            _STATS["prompt_tokens"] += int(usage.get("prompt_tokens") or 0)
+            _STATS["completion_tokens"] += int(usage.get("completion_tokens") or 0)
+            _STATS["total_tokens"] += int(usage.get("total_tokens") or 0)
 
         try:
             content = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
-            _STATS["errors"] += 1
+            _inc_stat("errors")
             return None
 
         parsed = _parse_json_robust(content)
         if parsed is None:
-            _STATS["errors"] += 1
+            _inc_stat("errors")
             logger.warning("llm_client: JSON invalide retourné par le modèle.")
         return parsed
 

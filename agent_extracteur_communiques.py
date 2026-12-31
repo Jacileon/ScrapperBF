@@ -171,7 +171,7 @@ def extraire_date_parution(pdf_path: str, first_page_text: str) -> str:
         cand = mm.group(1).strip()
         if not cand.endswith("2024"):
             return cand
-    for mm in re.finditer(r'(\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+202[456])', txt):
+    for mm in re.finditer(r'(\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+20\d{2})', txt):
         cand = mm.group(1).strip()
         if not cand.endswith("2024"):
             return cand

@@ -40,7 +40,7 @@ permissions:
 jobs:
   veille:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -52,6 +52,9 @@ jobs:
       EXTRACT_LLM_API_KEY: ${{ secrets.EXTRACT_LLM_API_KEY }}
       EXTRACT_LLM_BASE_URL: ${{ secrets.EXTRACT_LLM_BASE_URL }}
       EXTRACT_LLM_MODEL: ${{ secrets.EXTRACT_LLM_MODEL }}
+      EXTRACT_LLM_WORKERS: "4"
+      EXTRACT_LLM_TIMEOUT: "90"
+      EXTRACT_LLM_MAX_RETRIES: "2"
       CRITERES_LLM_API_KEY: ${{ secrets.CRITERES_LLM_API_KEY }}
       CRITERES_LLM_BASE_URL: ${{ secrets.CRITERES_LLM_BASE_URL }}
       CRITERES_LLM_MODEL: ${{ secrets.CRITERES_LLM_MODEL }}

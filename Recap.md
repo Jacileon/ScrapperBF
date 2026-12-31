@@ -1742,3 +1742,18 @@
   - `sync_bulletin_to_supabase.py --bulletin 4563` : **424 lignes** synchronisées (REST) : `16/16` avis, `93/93` lots avis, `12/12` résultats, `33/33` lots rés., `92/92` entreprises, `177/177` soumissionnaires, `1/1` communiqué.
   - Exports front régénérés : `9514` marchés, `10046` lots, `387` bulletins, `7075` résultats, `24609` entreprises.
   - Commit & push des correctifs (audit pipeline + années 2027 + R2 + `scripts/build_bulletins_index.py` + `tests/test_pipeline_simulation.py` + `data*` + `Recap.md`) sur `fork/main` et déploiement Vercel prod.
+
+## 2026-12-31 — 16:23 UTC
+- **Demande** : Corriger définitivement les timeouts GitHub Actions (run `52974920156` annulé à 60 min sur `N°4565-4566`) via un agent dédié, puis lancer un second agent créant un hook de vérification de **> 100 scénarios** pour détecter tout bug résiduel.
+- **Actions — Agent 1 (`Correcteur Parallélisme & Résilience`)** :
+  - `llm_client.py` : défauts passés à `EXTRACT_LLM_TIMEOUT=90` et `EXTRACT_LLM_MAX_RETRIES=2` ; toutes les lectures/écritures de `_STATS` protégées par `threading.Lock()`.
+  - `llm_extract_bulletin.py` : parallélisation des appels `llm_client.chat_json(...)` via `ThreadPoolExecutor(max_workers=EXTRACT_LLM_WORKERS)` (défaut `4`) dans `_extract_avis_for_bulletin` et `_extract_resultats_for_bulletin` ; écritures SQLite et `conn.commit()` incrémentaux strictement sur le thread principal après chaque avis et chaque résultat ; skip **par unité** (`RES_N{num}_{ukey}`) pour reprendre sans rien refaire.
+  - `.github/workflows/veille-horaire.yml` : `timeout-minutes` porté à `120` et variables `EXTRACT_LLM_WORKERS=4`, `EXTRACT_LLM_TIMEOUT=90`, `EXTRACT_LLM_MAX_RETRIES=2`.
+- **Actions — Agent 2 (`Hook Stress-Test 100+ Tentatives`)** :
+  - Création de `tests/test_pipeline_stress_100.py` (**147 scénarios hermétiques**) + génération automatique de `logs/stress_test_hook.json` (`status: PASS`, `147/147`, `0` failure, `0` error, `3.13s`).
+  - **2 bugs réels trouvés et corrigés** :
+    1. `agent_extracteur_communiques.py:174` : regex `202[456]` dans `extraire_date_parution()` qui cassait au `2027-01-01` → corrigé en `20\d{2}`.
+    2. `backend/routes_data.py:100-103` : `resolve_bulletin_pdf_url()` ne gérait pas les parenthèses autour des suffixes (`Quotidien N°4552 (bis)`) → corrigé.
+- **Vérifications** :
+  - `python -m unittest tests/test_pipeline_stress_100.py tests/test_pipeline_simulation.py -v` : **49 tests / 147 scénarios stress — 100 % OK (3.548s)**.
+  - Push sur `fork/main` et déclenchement de `veille-horaire.yml` pour traiter `N°4565-4566`.

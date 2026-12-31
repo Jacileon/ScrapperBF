@@ -19,12 +19,14 @@ import argparse
 import glob
 import json
 import logging
+import os
 import re
 import sqlite3
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import llm_client
 from backend.avis_validator import validate_avis
@@ -293,6 +295,13 @@ def _check_extra_invariants(data: Dict[str, Any], lots: List[Dict[str, Any]]) ->
     return errs
 
 
+def _get_llm_workers() -> int:
+    try:
+        return max(1, int(os.getenv("EXTRACT_LLM_WORKERS", "4")))
+    except ValueError:
+        return 4
+
+
 def _extract_avis_for_bulletin(
     conn: sqlite3.Connection,
     num_digits: str,
@@ -317,6 +326,7 @@ def _extract_avis_for_bulletin(
         (f"Quotidien_N{num_digits}_avis_%", *_bvars),
     ).fetchall()
 
+    pending: List[Tuple[sqlite3.Row, str, str]] = []
     for row in rows:
         remarque_cur = str(row["remarque"] or "")
         if not force and any(
@@ -336,85 +346,65 @@ def _extract_avis_for_bulletin(
             f"Bulletin : {row['numero_bulletin']} | Parution : {row['date_parution']}\n\n"
             f"TEXTE INTÉGRAL :\n{source_txt}"
         )
-        data = llm_client.chat_json(system_prompt, user_msg, _AVIS_SCHEMA_HINT)
-        if not data:
-            stats["anomalies"].append({"id": row["id"], "type": "avis", "reason": "échec appel LLM"})
-            continue
+        pending.append((row, source_txt, user_msg))
 
-        if (
-            data.get("est_communique")
-            or bool(data.get("type_communique"))
-            or is_communique(
-                data.get("type_procedure"), data.get("objet_marche"), data.get("categorie_marche")
+    if not pending:
+        return
+
+    workers = _get_llm_workers()
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {
+            executor.submit(llm_client.chat_json, system_prompt, user_msg, _AVIS_SCHEMA_HINT): (
+                row,
+                source_txt,
+                user_msg,
             )
-        ):
-            _route_avis_to_communique(conn, row, data, num_digits)
-            stats["avis_routed_communiques"] += 1
-            continue
+            for row, source_txt, user_msg in pending
+        }
 
-        lots = data.get("lots") if isinstance(data.get("lots"), list) else []
-        def _lots_valid(ls: List[Any]) -> bool:
-            if not ls:
+        for fut in as_completed(futures):
+            row, source_txt, user_msg = futures[fut]
+            data = fut.result()
+            if not data:
+                stats["anomalies"].append({"id": row["id"], "type": "avis", "reason": "échec appel LLM"})
+                continue
+
+            if (
+                data.get("est_communique")
+                or bool(data.get("type_communique"))
+                or is_communique(
+                    data.get("type_procedure"), data.get("objet_marche"), data.get("categorie_marche")
+                )
+            ):
+                _route_avis_to_communique(conn, row, data, num_digits)
+                conn.commit()
+                stats["avis_routed_communiques"] += 1
+                continue
+
+            lots = data.get("lots") if isinstance(data.get("lots"), list) else []
+
+            def _lots_valid(ls: List[Any]) -> bool:
+                if not ls:
+                    return True
+                for item in ls:
+                    if not isinstance(item, dict):
+                        return False
+                    if not str(item.get("titre") or "").strip():
+                        return False
+                    if any(str(k).startswith(">") or k in ("How", "type") for k in item.keys()):
+                        return False
                 return True
-            for item in ls:
-                if not isinstance(item, dict):
-                    return False
-                if not str(item.get("titre") or "").strip():
-                    return False
-                if any(str(k).startswith(">") or k in ("How", "type") for k in item.keys()):
-                    return False
-            return True
 
-        if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
-            retry_data = llm_client.chat_json(
-                system_prompt,
-                user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
-                _AVIS_SCHEMA_HINT,
-            )
-            if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
-                data = retry_data
-                lots = data["lots"]
-        candidate = dict(row)
-        for key in (
-            "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
-            "type_procedure", "categorie_marche", "secteur_activite", "allotissement_type",
-            "source_financement", "exercice_budgetaire", "date_limite_depot",
-            "date_limite_depot_iso", "heure_limite_depot", "lieu_depot_offres",
-            "date_heure_ouverture_plis", "lieu_ouverture_plis", "marche_reserve",
-            "qualifications_ou_agrement", "criteres_eligibilite", "contacts_renseignements",
-            "signataire_nom_fonction", "remarque",
-        ):
-            if data.get(key) not in (None, ""):
-                candidate[key] = data[key]
-        for ikey in (
-            "budget_previsionnel_fcfa", "garantie_soumission_fcfa", "cout_acquisition_dossier_fcfa",
-            "nombre_lots", "delai_execution_jours", "delai_validite_offres_jours",
-        ):
-            v = _to_int(data.get(ikey))
-            if v is not None and not (ikey.endswith("_fcfa") and v == 0):
-                candidate[ikey] = v
-        candidate["texte_integral"] = source_txt
-
-        val_res = validate_avis(candidate, lots)
-        extra_errs = _check_extra_invariants(candidate, lots)
-        all_errs = list(val_res.get("errors") or []) + extra_errs
-
-        def _lots_valid(ls: List[Any]) -> bool:
-            if not ls:
-                return True
-            for item in ls:
-                if not isinstance(item, dict):
-                    return False
-                if not str(item.get("titre") or "").strip():
-                    return False
-                if any(str(k).startswith(">") or k in ("How", "type") for k in item.keys()):
-                    return False
-            return True
-
-        def _apply_and_revalidate(new_data: Dict[str, Any], new_lots: List[Any]) -> None:
-            nonlocal data, lots, val_res, extra_errs, all_errs
-            data = new_data
-            lots = new_lots
+            if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
+                retry_data = llm_client.chat_json(
+                    system_prompt,
+                    user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
+                    _AVIS_SCHEMA_HINT,
+                )
+                if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
+                    data = retry_data
+                    lots = data["lots"]
+            candidate = dict(row)
             for key in (
                 "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
                 "type_procedure", "categorie_marche", "secteur_activite", "allotissement_type",
@@ -433,130 +423,159 @@ def _extract_avis_for_bulletin(
                 v = _to_int(data.get(ikey))
                 if v is not None and not (ikey.endswith("_fcfa") and v == 0):
                     candidate[ikey] = v
+            candidate["texte_integral"] = source_txt
+
             val_res = validate_avis(candidate, lots)
             extra_errs = _check_extra_invariants(candidate, lots)
             all_errs = list(val_res.get("errors") or []) + extra_errs
 
-        # Une tentative de relance LLM en cas d'erreur de validation
-        if all_errs:
-            retry_msg = (
-                f"{user_msg}\n\n"
-                f"CORRECTION REQUISE — ta précédente extraction contenait ces erreurs :\n"
-                + "\n".join(f"- {e}" for e in all_errs)
-            )
-            retry_data = llm_client.chat_json(system_prompt, retry_msg, _AVIS_SCHEMA_HINT)
-            if retry_data:
-                new_lots = retry_data.get("lots") if isinstance(retry_data.get("lots"), list) else []
-                _apply_and_revalidate(retry_data, new_lots)
+            def _apply_and_revalidate(new_data: Dict[str, Any], new_lots: List[Any]) -> None:
+                nonlocal data, lots, val_res, extra_errs, all_errs
+                data = new_data
+                lots = new_lots
+                for key in (
+                    "reference_dossier", "objet_marche", "autorite_contractante", "ministere_tutelle",
+                    "type_procedure", "categorie_marche", "secteur_activite", "allotissement_type",
+                    "source_financement", "exercice_budgetaire", "date_limite_depot",
+                    "date_limite_depot_iso", "heure_limite_depot", "lieu_depot_offres",
+                    "date_heure_ouverture_plis", "lieu_ouverture_plis", "marche_reserve",
+                    "qualifications_ou_agrement", "criteres_eligibilite", "contacts_renseignements",
+                    "signataire_nom_fonction", "remarque",
+                ):
+                    if data.get(key) not in (None, ""):
+                        candidate[key] = data[key]
+                for ikey in (
+                    "budget_previsionnel_fcfa", "garantie_soumission_fcfa", "cout_acquisition_dossier_fcfa",
+                    "nombre_lots", "delai_execution_jours", "delai_validite_offres_jours",
+                ):
+                    v = _to_int(data.get(ikey))
+                    if v is not None and not (ikey.endswith("_fcfa") and v == 0):
+                        candidate[ikey] = v
+                val_res = validate_avis(candidate, lots)
+                extra_errs = _check_extra_invariants(candidate, lots)
+                all_errs = list(val_res.get("errors") or []) + extra_errs
 
-        if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
-            retry_data = llm_client.chat_json(
-                system_prompt,
-                user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
-                _AVIS_SCHEMA_HINT,
-            )
-            if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
-                _apply_and_revalidate(retry_data, retry_data["lots"])
-
-        sanitized = val_res.get("sanitized") or candidate
-        rem_text = str(sanitized.get("remarque") or "").strip()
-        if all_errs:
-            err_tag = f"[AUTO-VALIDATION ÉCHOUÉE: {'; '.join(all_errs[:3])}]"
-            rem_text = f"{rem_text} {err_tag}".strip()
-            stats["anomalies"].append({"id": row["id"], "type": "avis", "reason": "; ".join(all_errs)})
-        else:
-            if "[VALIDE_AUTO_LLM]" not in rem_text:
-                rem_text = f"{rem_text} [VALIDE_AUTO_LLM]".strip()
-
-        # Mise à jour ciblée : ne jamais écraser une valeur non-null par null
-        conn.execute(
-            """
-            UPDATE annonces_avis SET
-                reference_dossier = COALESCE(?, reference_dossier),
-                objet_marche = COALESCE(?, objet_marche),
-                autorite_contractante = COALESCE(?, autorite_contractante),
-                ministere_tutelle = COALESCE(?, ministere_tutelle),
-                type_procedure = COALESCE(?, type_procedure),
-                categorie_marche = COALESCE(?, categorie_marche),
-                secteur_activite = COALESCE(?, secteur_activite),
-                allotissement_type = COALESCE(?, allotissement_type),
-                nombre_lots = COALESCE(?, nombre_lots),
-                budget_previsionnel_fcfa = COALESCE(?, budget_previsionnel_fcfa),
-                garantie_soumission_fcfa = COALESCE(?, garantie_soumission_fcfa),
-                cout_acquisition_dossier_fcfa = COALESCE(?, cout_acquisition_dossier_fcfa),
-                source_financement = COALESCE(?, source_financement),
-                exercice_budgetaire = COALESCE(?, exercice_budgetaire),
-                date_limite_depot = COALESCE(?, date_limite_depot),
-                date_limite_depot_iso = COALESCE(?, date_limite_depot_iso),
-                heure_limite_depot = COALESCE(?, heure_limite_depot),
-                delai_execution_jours = COALESCE(?, delai_execution_jours),
-                delai_validite_offres_jours = COALESCE(?, delai_validite_offres_jours),
-                lieu_depot_offres = COALESCE(?, lieu_depot_offres),
-                date_heure_ouverture_plis = COALESCE(?, date_heure_ouverture_plis),
-                lieu_ouverture_plis = COALESCE(?, lieu_ouverture_plis),
-                marche_reserve = COALESCE(?, marche_reserve),
-                qualifications_ou_agrement = COALESCE(?, qualifications_ou_agrement),
-                criteres_eligibilite = COALESCE(?, criteres_eligibilite),
-                contacts_renseignements = COALESCE(?, contacts_renseignements),
-                signataire_nom_fonction = COALESCE(?, signataire_nom_fonction),
-                remarque = ?,
-                json_brut = ?
-            WHERE id = ?
-            """,
-            (
-                _to_str(sanitized.get("reference_dossier")),
-                _to_str(sanitized.get("objet_marche")),
-                _to_str(sanitized.get("autorite_contractante")),
-                _to_str(sanitized.get("ministere_tutelle")),
-                _to_str(sanitized.get("type_procedure")),
-                _to_str(sanitized.get("categorie_marche")),
-                _to_str(sanitized.get("secteur_activite")),
-                _to_str(sanitized.get("allotissement_type")),
-                _to_int(sanitized.get("nombre_lots")),
-                _to_int(sanitized.get("budget_previsionnel_fcfa")),
-                _to_int(sanitized.get("garantie_soumission_fcfa")),
-                _to_int(sanitized.get("cout_acquisition_dossier_fcfa")),
-                _to_str(sanitized.get("source_financement")),
-                _to_str(sanitized.get("exercice_budgetaire")),
-                _to_str(sanitized.get("date_limite_depot")),
-                _to_str(sanitized.get("date_limite_depot_iso")),
-                _to_str(sanitized.get("heure_limite_depot")),
-                _to_int(sanitized.get("delai_execution_jours")),
-                _to_int(sanitized.get("delai_validite_offres_jours")),
-                _to_str(sanitized.get("lieu_depot_offres")),
-                _to_str(sanitized.get("date_heure_ouverture_plis")),
-                _to_str(sanitized.get("lieu_ouverture_plis")),
-                _to_str(sanitized.get("marche_reserve")),
-                _to_str(sanitized.get("qualifications_ou_agrement")),
-                _to_str(sanitized.get("criteres_eligibilite")),
-                _to_str(sanitized.get("contacts_renseignements")),
-                _to_str(sanitized.get("signataire_nom_fonction")),
-                rem_text,
-                json.dumps(data, ensure_ascii=False),
-                row["id"],
-            ),
-        )
-
-        if lots:
-            conn.execute("DELETE FROM detail_lots WHERE annonce_id = ?", (row["id"],))
-            for idx, lot in enumerate(lots, 1):
-                if not isinstance(lot, dict):
-                    continue
-                conn.execute(
-                    """
-                    INSERT INTO detail_lots (annonce_id, numero_lot, titre, description, montant_fcfa, caution_fcfa)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        row["id"],
-                        str(lot.get("numero_lot") or f"Lot {idx}"),
-                        lot.get("titre"),
-                        lot.get("description"),
-                        _to_int(lot.get("montant_fcfa")) or None,
-                        _to_int(lot.get("caution_fcfa")) or None,
-                    ),
+            # Une tentative de relance LLM en cas d'erreur de validation
+            if all_errs:
+                retry_msg = (
+                    f"{user_msg}\n\n"
+                    f"CORRECTION REQUISE — ta précédente extraction contenait ces erreurs :\n"
+                    + "\n".join(f"- {e}" for e in all_errs)
                 )
-        stats["avis_updated"] += 1
+                retry_data = llm_client.chat_json(system_prompt, retry_msg, _AVIS_SCHEMA_HINT)
+                if retry_data:
+                    new_lots = retry_data.get("lots") if isinstance(retry_data.get("lots"), list) else []
+                    _apply_and_revalidate(retry_data, new_lots)
+
+            if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
+                retry_data = llm_client.chat_json(
+                    system_prompt,
+                    user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
+                    _AVIS_SCHEMA_HINT,
+                )
+                if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
+                    _apply_and_revalidate(retry_data, retry_data["lots"])
+
+            sanitized = val_res.get("sanitized") or candidate
+            rem_text = str(sanitized.get("remarque") or "").strip()
+            if all_errs:
+                err_tag = f"[AUTO-VALIDATION ÉCHOUÉE: {'; '.join(all_errs[:3])}]"
+                rem_text = f"{rem_text} {err_tag}".strip()
+                stats["anomalies"].append({"id": row["id"], "type": "avis", "reason": "; ".join(all_errs)})
+            else:
+                if "[VALIDE_AUTO_LLM]" not in rem_text:
+                    rem_text = f"{rem_text} [VALIDE_AUTO_LLM]".strip()
+
+            # Mise à jour ciblée : ne jamais écraser une valeur non-null par null
+            conn.execute(
+                """
+                UPDATE annonces_avis SET
+                    reference_dossier = COALESCE(?, reference_dossier),
+                    objet_marche = COALESCE(?, objet_marche),
+                    autorite_contractante = COALESCE(?, autorite_contractante),
+                    ministere_tutelle = COALESCE(?, ministere_tutelle),
+                    type_procedure = COALESCE(?, type_procedure),
+                    categorie_marche = COALESCE(?, categorie_marche),
+                    secteur_activite = COALESCE(?, secteur_activite),
+                    allotissement_type = COALESCE(?, allotissement_type),
+                    nombre_lots = COALESCE(?, nombre_lots),
+                    budget_previsionnel_fcfa = COALESCE(?, budget_previsionnel_fcfa),
+                    garantie_soumission_fcfa = COALESCE(?, garantie_soumission_fcfa),
+                    cout_acquisition_dossier_fcfa = COALESCE(?, cout_acquisition_dossier_fcfa),
+                    source_financement = COALESCE(?, source_financement),
+                    exercice_budgetaire = COALESCE(?, exercice_budgetaire),
+                    date_limite_depot = COALESCE(?, date_limite_depot),
+                    date_limite_depot_iso = COALESCE(?, date_limite_depot_iso),
+                    heure_limite_depot = COALESCE(?, heure_limite_depot),
+                    delai_execution_jours = COALESCE(?, delai_execution_jours),
+                    delai_validite_offres_jours = COALESCE(?, delai_validite_offres_jours),
+                    lieu_depot_offres = COALESCE(?, lieu_depot_offres),
+                    date_heure_ouverture_plis = COALESCE(?, date_heure_ouverture_plis),
+                    lieu_ouverture_plis = COALESCE(?, lieu_ouverture_plis),
+                    marche_reserve = COALESCE(?, marche_reserve),
+                    qualifications_ou_agrement = COALESCE(?, qualifications_ou_agrement),
+                    criteres_eligibilite = COALESCE(?, criteres_eligibilite),
+                    contacts_renseignements = COALESCE(?, contacts_renseignements),
+                    signataire_nom_fonction = COALESCE(?, signataire_nom_fonction),
+                    remarque = ?,
+                    json_brut = ?
+                WHERE id = ?
+                """,
+                (
+                    _to_str(sanitized.get("reference_dossier")),
+                    _to_str(sanitized.get("objet_marche")),
+                    _to_str(sanitized.get("autorite_contractante")),
+                    _to_str(sanitized.get("ministere_tutelle")),
+                    _to_str(sanitized.get("type_procedure")),
+                    _to_str(sanitized.get("categorie_marche")),
+                    _to_str(sanitized.get("secteur_activite")),
+                    _to_str(sanitized.get("allotissement_type")),
+                    _to_int(sanitized.get("nombre_lots")),
+                    _to_int(sanitized.get("budget_previsionnel_fcfa")),
+                    _to_int(sanitized.get("garantie_soumission_fcfa")),
+                    _to_int(sanitized.get("cout_acquisition_dossier_fcfa")),
+                    _to_str(sanitized.get("source_financement")),
+                    _to_str(sanitized.get("exercice_budgetaire")),
+                    _to_str(sanitized.get("date_limite_depot")),
+                    _to_str(sanitized.get("date_limite_depot_iso")),
+                    _to_str(sanitized.get("heure_limite_depot")),
+                    _to_int(sanitized.get("delai_execution_jours")),
+                    _to_int(sanitized.get("delai_validite_offres_jours")),
+                    _to_str(sanitized.get("lieu_depot_offres")),
+                    _to_str(sanitized.get("date_heure_ouverture_plis")),
+                    _to_str(sanitized.get("lieu_ouverture_plis")),
+                    _to_str(sanitized.get("marche_reserve")),
+                    _to_str(sanitized.get("qualifications_ou_agrement")),
+                    _to_str(sanitized.get("criteres_eligibilite")),
+                    _to_str(sanitized.get("contacts_renseignements")),
+                    _to_str(sanitized.get("signataire_nom_fonction")),
+                    rem_text,
+                    json.dumps(data, ensure_ascii=False),
+                    row["id"],
+                ),
+            )
+
+            if lots:
+                conn.execute("DELETE FROM detail_lots WHERE annonce_id = ?", (row["id"],))
+                for idx, lot in enumerate(lots, 1):
+                    if not isinstance(lot, dict):
+                        continue
+                    conn.execute(
+                        """
+                        INSERT INTO detail_lots (annonce_id, numero_lot, titre, description, montant_fcfa, caution_fcfa)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            row["id"],
+                            str(lot.get("numero_lot") or f"Lot {idx}"),
+                            lot.get("titre"),
+                            lot.get("description"),
+                            _to_int(lot.get("montant_fcfa")) or None,
+                            _to_int(lot.get("caution_fcfa")) or None,
+                        ),
+                    )
+            conn.commit()
+            stats["avis_updated"] += 1
 
 
 def _extract_resultats_for_bulletin(
@@ -565,18 +584,6 @@ def _extract_resultats_for_bulletin(
     force: bool,
     stats: Dict[str, Any],
 ) -> None:
-    _bvars = _bulletin_exact_variants(num_digits)
-    _bmarks = ",".join("?" for _ in _bvars)
-    existing = conn.execute(
-        f"SELECT id, audit_statut FROM resultats_marches WHERE bulletin IN ({_bmarks})",
-        tuple(_bvars),
-    ).fetchall()
-    if existing and not force and all(
-        r["audit_statut"] in ("VALIDE_AUTO_LLM", "VALIDE_CERTIFIE_COGNITIF") for r in existing
-    ):
-        stats["resultats_skipped"] += len(existing)
-        return
-
     md_paths = sorted(glob.glob(str(BASE_DIR / "resultats_decoupes_md" / "**" / f"N{num_digits}_RES_*.md"), recursive=True))
     if not md_paths:
         return
@@ -587,6 +594,17 @@ def _extract_resultats_for_bulletin(
         m = re.search(rf"N{re.escape(num_digits)}_RES_(u\d+)", p.name, re.IGNORECASE)
         key = m.group(1).lower() if m else p.stem
         groups.setdefault(key, []).append(p)
+
+    # Skip par unité (et non tout-ou-rien) pour permettre les reprises incrémentales
+    candidate_ids = [f"RES_N{num_digits}_{ukey}" for ukey in sorted(groups.keys())]
+    existing_statuts: Dict[str, Optional[str]] = {}
+    if candidate_ids:
+        _idmarks = ",".join("?" for _ in candidate_ids)
+        for r in conn.execute(
+            f"SELECT id, audit_statut FROM resultats_marches WHERE id IN ({_idmarks})",
+            tuple(candidate_ids),
+        ).fetchall():
+            existing_statuts[r["id"]] = r["audit_statut"]
 
     rules = _read_rule(RULES_RES_PATH, "Extraire tous les champs résultats, lots et soumissionnaires en JSON.")
     system_prompt = (
@@ -600,125 +618,143 @@ def _extract_resultats_for_bulletin(
 
     bulletin_label = f"Quotidien N°{num_digits}"
 
+    pending: List[Tuple[str, List[Path], str]] = []
     for ukey, files in sorted(groups.items()):
+        res_id = f"RES_N{num_digits}_{ukey}"
+        if not force and existing_statuts.get(res_id) in ("VALIDE_AUTO_LLM", "VALIDE_CERTIFIE_COGNITIF"):
+            stats["resultats_skipped"] += 1
+            continue
         combined = "\n\n---\n\n".join(
             f"### FICHIER : {fp.name}\n{fp.read_text(encoding='utf-8', errors='ignore')}"
             for fp in files
         )
-        data = llm_client.chat_json(system_prompt, combined, _RES_SCHEMA_HINT)
-        if not data or not isinstance(data.get("marche"), dict):
-            stats["anomalies"].append({"id": f"N{num_digits}_{ukey}", "type": "resultats", "reason": "échec appel LLM"})
-            continue
+        pending.append((ukey, files, combined))
 
-        marche = data["marche"]
-        lots = data.get("lots") if isinstance(data.get("lots"), list) else []
-        res_id = f"RES_N{num_digits}_{ukey}"
-        # Supprimer les anciens enregistrements UNIQUEMENT après succès de l'extraction LLM
-        conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (res_id,))
-        conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (res_id,))
-        conn.execute("DELETE FROM resultats_marches WHERE id = ?", (res_id,))
+    if pending:
+        workers = _get_llm_workers()
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = {
+                executor.submit(llm_client.chat_json, system_prompt, combined, _RES_SCHEMA_HINT): (ukey, files)
+                for ukey, files, combined in pending
+            }
 
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO resultats_marches (
-                id, bulletin, autorite_contractante, reference_dossier, objet,
-                secteur_activite, financement, date_depouillement, date_deliberation,
-                nombre_lots, budget_previsionnel_min_fcfa, budget_previsionnel_max_fcfa,
-                source_file, json_brut, methode_selection, score_technique_min_requis,
-                decision_arcop_ref, est_rectificatif, audit_statut
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
-            """,
-            (
-                res_id,
-                bulletin_label,
-                marche.get("autorite_contractante"),
-                marche.get("reference_dossier"),
-                marche.get("objet"),
-                marche.get("secteur_activite"),
-                marche.get("financement"),
-                marche.get("date_depouillement"),
-                marche.get("date_deliberation"),
-                len(lots) or 1,
-                _to_int(marche.get("budget_previsionnel_min_fcfa")),
-                _to_int(marche.get("budget_previsionnel_max_fcfa")),
-                str(files[0].relative_to(BASE_DIR)),
-                json.dumps(data, ensure_ascii=False),
-                marche.get("methode_selection"),
-                marche.get("score_technique_min_requis"),
-                marche.get("decision_arcop_ref"),
-                1 if marche.get("est_rectificatif") else 0,
-            ),
-        )
-
-        for idx, lot in enumerate(lots, 1):
-            if not isinstance(lot, dict):
-                continue
-            infruct = 1 if lot.get("est_infructueux") else 0
-            attr = None if infruct else lot.get("attributaire_nom")
-            m_min = None if infruct else _to_int(lot.get("montant_attribue_min_fcfa"))
-            m_max = None if infruct else _to_int(lot.get("montant_attribue_max_fcfa"))
-            cur_lot = conn.execute(
-                """
-                INSERT INTO resultats_lots (
-                    resultat_id, numero_lot, intitule_lot, nombre_plis_recus,
-                    budget_lot_min_fcfa, budget_lot_max_fcfa, moyenne_offres_fcfa,
-                    borne_inf_basse_fcfa, seuil_tolerance_5pct_fcfa, borne_sup_elevee_fcfa,
-                    attributaire_nom, montant_attribue_min_fcfa, montant_attribue_max_fcfa,
-                    delai_execution, est_infructueux, motif_infructueux,
-                    contacts_entreprises, remarques_autorite, audit_statut
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
-                """,
-                (
-                    res_id,
-                    _lot_int(lot.get("numero_lot"), idx),
-                    lot.get("intitule_lot"),
-                    _to_int(lot.get("nombre_plis_recus")),
-                    _to_int(lot.get("budget_lot_min_fcfa")),
-                    _to_int(lot.get("budget_lot_max_fcfa")),
-                    _to_int(lot.get("moyenne_offres_fcfa")),
-                    _to_int(lot.get("borne_inf_basse_fcfa")),
-                    _to_int(lot.get("seuil_tolerance_5pct_fcfa")),
-                    _to_int(lot.get("borne_sup_elevee_fcfa")),
-                    attr,
-                    m_min,
-                    m_max,
-                    lot.get("delai_execution"),
-                    infruct,
-                    lot.get("motif_infructueux"),
-                    lot.get("contacts_entreprises"),
-                    lot.get("remarques_autorite"),
-                ),
-            )
-            lot_id = cur_lot.lastrowid
-            soums = lot.get("soumissionnaires") if isinstance(lot.get("soumissionnaires"), list) else []
-            for s in soums:
-                if not isinstance(s, dict) or not s.get("nom_soumissionnaire"):
+            for fut in as_completed(futures):
+                ukey, files = futures[fut]
+                data = fut.result()
+                if not data or not isinstance(data.get("marche"), dict):
+                    stats["anomalies"].append({"id": f"N{num_digits}_{ukey}", "type": "resultats", "reason": "échec appel LLM"})
                     continue
+
+                marche = data["marche"]
+                lots = data.get("lots") if isinstance(data.get("lots"), list) else []
+                res_id = f"RES_N{num_digits}_{ukey}"
+                # Supprimer les anciens enregistrements UNIQUEMENT après succès de l'extraction LLM
+                conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (res_id,))
+                conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (res_id,))
+                conn.execute("DELETE FROM resultats_marches WHERE id = ?", (res_id,))
+
                 conn.execute(
                     """
-                    INSERT INTO resultats_soumissionnaires (
-                        resultat_id, lot_id, nom_soumissionnaire,
-                        montant_lu_htva_min, montant_lu_ttc_min,
-                        montant_corrige_htva_min, montant_corrige_ttc_min,
-                        conformite, classement, rang_numerique, est_attributaire, observations_motifs
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT OR REPLACE INTO resultats_marches (
+                        id, bulletin, autorite_contractante, reference_dossier, objet,
+                        secteur_activite, financement, date_depouillement, date_deliberation,
+                        nombre_lots, budget_previsionnel_min_fcfa, budget_previsionnel_max_fcfa,
+                        source_file, json_brut, methode_selection, score_technique_min_requis,
+                        decision_arcop_ref, est_rectificatif, audit_statut
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
                     """,
                     (
                         res_id,
-                        lot_id,
-                        s.get("nom_soumissionnaire"),
-                        _to_int(s.get("montant_lu_htva_min")),
-                        _to_int(s.get("montant_lu_ttc_min")),
-                        _to_int(s.get("montant_corrige_htva_min")),
-                        _to_int(s.get("montant_corrige_ttc_min")),
-                        s.get("conformite"),
-                        s.get("classement"),
-                        _to_int(s.get("rang_numerique")),
-                        1 if (not infruct and s.get("est_attributaire")) else 0,
-                        s.get("observations_motifs"),
+                        bulletin_label,
+                        marche.get("autorite_contractante"),
+                        marche.get("reference_dossier"),
+                        marche.get("objet"),
+                        marche.get("secteur_activite"),
+                        marche.get("financement"),
+                        marche.get("date_depouillement"),
+                        marche.get("date_deliberation"),
+                        len(lots) or 1,
+                        _to_int(marche.get("budget_previsionnel_min_fcfa")),
+                        _to_int(marche.get("budget_previsionnel_max_fcfa")),
+                        str(files[0].relative_to(BASE_DIR)),
+                        json.dumps(data, ensure_ascii=False),
+                        marche.get("methode_selection"),
+                        marche.get("score_technique_min_requis"),
+                        marche.get("decision_arcop_ref"),
+                        1 if marche.get("est_rectificatif") else 0,
                     ),
                 )
-        stats["resultats_updated"] += 1
+
+                for idx, lot in enumerate(lots, 1):
+                    if not isinstance(lot, dict):
+                        continue
+                    infruct = 1 if lot.get("est_infructueux") else 0
+                    attr = None if infruct else lot.get("attributaire_nom")
+                    m_min = None if infruct else _to_int(lot.get("montant_attribue_min_fcfa"))
+                    m_max = None if infruct else _to_int(lot.get("montant_attribue_max_fcfa"))
+                    cur_lot = conn.execute(
+                        """
+                        INSERT INTO resultats_lots (
+                            resultat_id, numero_lot, intitule_lot, nombre_plis_recus,
+                            budget_lot_min_fcfa, budget_lot_max_fcfa, moyenne_offres_fcfa,
+                            borne_inf_basse_fcfa, seuil_tolerance_5pct_fcfa, borne_sup_elevee_fcfa,
+                            attributaire_nom, montant_attribue_min_fcfa, montant_attribue_max_fcfa,
+                            delai_execution, est_infructueux, motif_infructueux,
+                            contacts_entreprises, remarques_autorite, audit_statut
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
+                        """,
+                        (
+                            res_id,
+                            _lot_int(lot.get("numero_lot"), idx),
+                            lot.get("intitule_lot"),
+                            _to_int(lot.get("nombre_plis_recus")),
+                            _to_int(lot.get("budget_lot_min_fcfa")),
+                            _to_int(lot.get("budget_lot_max_fcfa")),
+                            _to_int(lot.get("moyenne_offres_fcfa")),
+                            _to_int(lot.get("borne_inf_basse_fcfa")),
+                            _to_int(lot.get("seuil_tolerance_5pct_fcfa")),
+                            _to_int(lot.get("borne_sup_elevee_fcfa")),
+                            attr,
+                            m_min,
+                            m_max,
+                            lot.get("delai_execution"),
+                            infruct,
+                            lot.get("motif_infructueux"),
+                            lot.get("contacts_entreprises"),
+                            lot.get("remarques_autorite"),
+                        ),
+                    )
+                    lot_id = cur_lot.lastrowid
+                    soums = lot.get("soumissionnaires") if isinstance(lot.get("soumissionnaires"), list) else []
+                    for s in soums:
+                        if not isinstance(s, dict) or not s.get("nom_soumissionnaire"):
+                            continue
+                        conn.execute(
+                            """
+                            INSERT INTO resultats_soumissionnaires (
+                                resultat_id, lot_id, nom_soumissionnaire,
+                                montant_lu_htva_min, montant_lu_ttc_min,
+                                montant_corrige_htva_min, montant_corrige_ttc_min,
+                                conformite, classement, rang_numerique, est_attributaire, observations_motifs
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                res_id,
+                                lot_id,
+                                s.get("nom_soumissionnaire"),
+                                _to_int(s.get("montant_lu_htva_min")),
+                                _to_int(s.get("montant_lu_ttc_min")),
+                                _to_int(s.get("montant_corrige_htva_min")),
+                                _to_int(s.get("montant_corrige_ttc_min")),
+                                s.get("conformite"),
+                                s.get("classement"),
+                                _to_int(s.get("rang_numerique")),
+                                1 if (not infruct and s.get("est_attributaire")) else 0,
+                                s.get("observations_motifs"),
+                            ),
+                        )
+                conn.commit()
+                stats["resultats_updated"] += 1
 
     if stats.get("resultats_updated", 0) > 0:
         old_res = conn.execute(
@@ -729,6 +765,8 @@ def _extract_resultats_for_bulletin(
             conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (r_old[0],))
             conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (r_old[0],))
             conn.execute("DELETE FROM resultats_marches WHERE id = ?", (r_old[0],))
+        if old_res:
+            conn.commit()
 
 
 def _extract_communiques_for_bulletin(
