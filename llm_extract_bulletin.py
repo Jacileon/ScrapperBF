@@ -124,9 +124,13 @@ _RES_SCHEMA_HINT = """
         {
           "nom_soumissionnaire": "string",
           "montant_lu_htva_min": null,
+          "montant_lu_htva_max": null,
           "montant_lu_ttc_min": null,
+          "montant_lu_ttc_max": null,
           "montant_corrige_htva_min": null,
+          "montant_corrige_htva_max": null,
           "montant_corrige_ttc_min": null,
+          "montant_corrige_ttc_max": null,
           "conformite": "string|null",
           "classement": "string|null",
           "rang_numerique": null,
@@ -649,6 +653,8 @@ def _extract_resultats_for_bulletin(
         "- Réponds UNIQUEMENT en JSON valide conforme au schéma.\n"
         "- `numero_lot` doit être un entier strict (1, 2, ...).\n"
         "- Si `est_infructueux` est vrai, mets `attributaire_nom`, `montant_attribue_min_fcfa` et `montant_attribue_max_fcfa` à `null`.\n"
+        "- NE JAMAIS mettre le montant HTVA dans `montant_attribue_min_fcfa` et le montant TTC dans `montant_attribue_max_fcfa` : `min`/`max` servent UNIQUEMENT aux marchés à commandes/fourchette (sinon mets le même montant TTC, ou HTVA si seul HTVA est disponible, dans `min` et `max` ou laisse `max` à `null`).\n"
+        "- Remplis `montant_lu_*_max` et `montant_corrige_*_max` dès que le texte mentionne un montant maximum distinct.\n"
         "- Tous les montants sont en entiers FCFA ou `null`."
     )
 
@@ -769,19 +775,25 @@ def _extract_resultats_for_bulletin(
                             """
                             INSERT INTO resultats_soumissionnaires (
                                 resultat_id, lot_id, nom_soumissionnaire,
-                                montant_lu_htva_min, montant_lu_ttc_min,
-                                montant_corrige_htva_min, montant_corrige_ttc_min,
+                                montant_lu_htva_min, montant_lu_htva_max,
+                                montant_lu_ttc_min, montant_lu_ttc_max,
+                                montant_corrige_htva_min, montant_corrige_htva_max,
+                                montant_corrige_ttc_min, montant_corrige_ttc_max,
                                 conformite, classement, rang_numerique, est_attributaire, observations_motifs
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                             """,
                             (
                                 res_id,
                                 lot_id,
                                 s.get("nom_soumissionnaire"),
                                 _to_int(s.get("montant_lu_htva_min")),
+                                _to_int(s.get("montant_lu_htva_max")),
                                 _to_int(s.get("montant_lu_ttc_min")),
+                                _to_int(s.get("montant_lu_ttc_max")),
                                 _to_int(s.get("montant_corrige_htva_min")),
+                                _to_int(s.get("montant_corrige_htva_max")),
                                 _to_int(s.get("montant_corrige_ttc_min")),
+                                _to_int(s.get("montant_corrige_ttc_max")),
                                 s.get("conformite"),
                                 s.get("classement"),
                                 _to_int(s.get("rang_numerique")),

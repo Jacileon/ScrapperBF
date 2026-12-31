@@ -1779,3 +1779,16 @@
   - **Nettoyage BDD & corrélation** : `N4564_avis_005` date hallucinée effacée, `date_parution_iso` complété sur `4563`/`4564`, `date_parution`/`date_iso` corrigés sur `4563` résultats, `link_avis_resultats.py` (**+22 nouveaux liens**, `2878 / 7075 = 40.7%`, `4564` : `5/8 → 6/8`), resync Supabase `4563` (`424` lignes) & `4564` (`259` lignes), exports front régénérés.
 - **Run CI `52999016992` (`N°4565-4566`)** : **SUCCESS en `15m21s`** (4× plus rapide) — `12/12` avis (`11` `VALIDE_AUTO_LLM`), `31` lots avis, `13` résultats, `27` lots rés., `145` soumissionnaires, `2` communiqués (`230` lignes REST), PDF R2 `plate=OK, classée=OK`, base SQLite sauvegardée (`231.0 Mo`).
 - **Tests finaux** : `tests/test_pipeline_simulation.py` + `tests/test_pipeline_stress_100.py` = **49/49 OK, `147/147 PASS` (`3.65s`)**.
+
+## 2026-12-31 — 17:27 UTC
+- **Demande** : Passe qualité finale sur les montants `*_max` / HTVA-TTC, les communiqués de `N°4563` et les unités résultats manquantes (`N4563_u006/u010`, `N4564_u012`).
+- **Actions** :
+  - `llm_extract_bulletin.py` : ajout de `montant_lu_htva_max`, `montant_lu_ttc_max`, `montant_corrige_htva_max`, `montant_corrige_ttc_max` dans `_RES_SCHEMA_HINT` et `INSERT INTO resultats_soumissionnaires` + règle prompt interdisant la confusion HTVA/TTC dans `min`/`max`. Schémas de test mis à jour (`tests/test_pipeline_simulation.py`, `tests/test_pipeline_stress_100.py` → **`147/147 PASS`**).
+  - `N°4563` communiqués : `Quotidien_N4563_com_001` corrigé (`Mardi 29 décembre 2026` / `2026-12-29`, `nouvelle_date_limite=NULL`) et annulation **SONASP** (`N°2027-01/SONASP/DG/DCP`, signataire `Eric SANOU`) ajoutée en `Quotidien_N4563_com_002`.
+  - Diagnostic `N4563_u006`/`u010` : découpage par sous-dossier `dXX` (`u006_d01` seul = `finish_reason: stop`, `parsed: True`, `31s`) → **7/8 sous-dossiers extraits** (`RES_N4563_u006_d01..d04`, `RES_N4563_u010_d01..d02`, `RES_N4564_u012_d01`) ; seul `RES_N4564_u012_d02` a expiré (`timeout=150s`).
+  - `link_avis_resultats.py` : **+4 nouveaux liens** par référence (`2882 / 7082 = 40.7%`).
+  - Resynchro Supabase prod REST :
+    - **`N°4563`** (**487 lignes**) : `16` avis, `93` lots avis, `18` résultats (**`lies=4 → 8`**), `43` lots rés., `223` soumissionnaires (**`avec_max = 0 → 28`**), `2` communiqués.
+    - **`N°4564`** (**273 lignes**) : `17` avis, `116` lots avis, `9` résultats (`lies=5 → 6`), `37` lots rés., `58` soumissionnaires (**`avec_max = 0 → 11`**), `1` communiqué.
+  - Note honnête : les 3 très grosses unités mono-`d01` de `N°4564` (`u007` 350 Ko, `u010` 160 Ko, `u011` 209 Ko) et `u012_d02` restent à traiter en chunking dédié (hors fenêtre d'un seul appel LLM).
+- **Publication** : Push de `llm_extract_bulletin.py`, tests, `logs/stress_test_hook.json` et `Recap.md` sur `fork/main` (sans écraser les `data*.js` CI) + déploiement Vercel prod.
