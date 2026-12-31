@@ -618,22 +618,112 @@ def _extract_avis_for_bulletin(
             stats["avis_updated"] += 1
 
 
+def _split_md_batches(files: List[Path], max_chars: int) -> List[str]:
+    """Regroupe les fichiers MD en lots <= max_chars (chaque lot contient >= 1 fichier)."""
+    batches: List[str] = []
+    cur_parts: List[str] = []
+    cur_len = 0
+    for fp in files:
+        part = f"### FICHIER : {fp.name}\n{fp.read_text(encoding='utf-8', errors='ignore')}"
+        part_len = len(part)
+        if cur_parts and cur_len + part_len + 7 > max_chars:
+            batches.append("\n\n---\n\n".join(cur_parts))
+            cur_parts = []
+            cur_len = 0
+        cur_parts.append(part)
+        cur_len += part_len + 7
+    if cur_parts:
+        batches.append("\n\n---\n\n".join(cur_parts))
+    return batches
+
+
+def _merge_resultat_chunks(chunks: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Fusionne plusieurs extractions JSON partielles d'un même dossier résultat."""
+    valid = [c for c in chunks if isinstance(c, dict) and isinstance(c.get("marche"), dict)]
+    if not valid:
+        return None
+    if len(valid) == 1:
+        return valid[0]
+
+    merged_marche: Dict[str, Any] = {}
+    for ch in valid:
+        for k, v in (ch.get("marche") or {}).items():
+            if merged_marche.get(k) in (None, "", 0) and v not in (None, ""):
+                merged_marche[k] = v
+
+    lots_by_num: Dict[int, Dict[str, Any]] = {}
+    soum_seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
+
+    def _richness(d: Dict[str, Any]) -> int:
+        return sum(1 for v in d.values() if v not in (None, "", False))
+
+    for ch in valid:
+        for idx, lot in enumerate(ch.get("lots") or [], 1):
+            if not isinstance(lot, dict):
+                continue
+            lnum = _lot_int(lot.get("numero_lot"), idx)
+            if lnum not in lots_by_num:
+                lots_by_num[lnum] = {k: v for k, v in lot.items() if k != "soumissionnaires"}
+                lots_by_num[lnum]["numero_lot"] = lnum
+                soum_seen[lnum] = {}
+            else:
+                target = lots_by_num[lnum]
+                for k, v in lot.items():
+                    if k == "soumissionnaires":
+                        continue
+                    if target.get(k) in (None, "", 0) and v not in (None, ""):
+                        target[k] = v
+            for s in (lot.get("soumissionnaires") or []):
+                if not isinstance(s, dict) or not s.get("nom_soumissionnaire"):
+                    continue
+                skey = re.sub(r"[^a-z0-9]+", " ", str(s["nom_soumissionnaire"]).lower()).strip()
+                if not skey:
+                    continue
+                prev = soum_seen[lnum].get(skey)
+                if prev is None or _richness(s) > _richness(prev):
+                    soum_seen[lnum][skey] = s
+
+    merged_lots: List[Dict[str, Any]] = []
+    for lnum in sorted(lots_by_num.keys()):
+        lot_obj = dict(lots_by_num[lnum])
+        lot_obj["soumissionnaires"] = list(soum_seen[lnum].values())
+        merged_lots.append(lot_obj)
+
+    return {"marche": merged_marche, "lots": merged_lots}
+
+
 def _extract_resultats_for_bulletin(
     conn: sqlite3.Connection,
     num_digits: str,
     force: bool,
     stats: Dict[str, Any],
 ) -> None:
+    import os as _os
     md_paths = sorted(glob.glob(str(BASE_DIR / "resultats_decoupes_md" / "**" / f"N{num_digits}_RES_*.md"), recursive=True))
     if not md_paths:
         return
 
-    groups: Dict[str, List[Path]] = {}
+    # Regrouper par uXXX ; si un uXXX contient plusieurs sous-dossiers dXX, découper par uXXX_dXX
+    raw_by_u: Dict[str, List[Path]] = {}
     for mp in md_paths:
         p = Path(mp)
         m = re.search(rf"N{re.escape(num_digits)}_RES_(u\d+)", p.name, re.IGNORECASE)
-        key = m.group(1).lower() if m else p.stem
-        groups.setdefault(key, []).append(p)
+        uk = m.group(1).lower() if m else p.stem
+        raw_by_u.setdefault(uk, []).append(p)
+
+    groups: Dict[str, List[Path]] = {}
+    for uk, ufiles in sorted(raw_by_u.items()):
+        dkeys = {
+            (md.group(1).lower() if (md := re.search(rf"N{re.escape(num_digits)}_RES_{re.escape(uk)}_(d\d+)", fp.name, re.IGNORECASE)) else "d01")
+            for fp in ufiles
+        }
+        if len(dkeys) > 1:
+            for fp in ufiles:
+                md = re.search(rf"N{re.escape(num_digits)}_RES_{re.escape(uk)}_(d\d+)", fp.name, re.IGNORECASE)
+                dk = md.group(1).lower() if md else "d01"
+                groups.setdefault(f"{uk}_{dk}", []).append(fp)
+        else:
+            groups[uk] = ufiles
 
     # Skip par unité (et non tout-ou-rien) pour permettre les reprises incrémentales
     candidate_ids = [f"RES_N{num_digits}_{ukey}" for ukey in sorted(groups.keys())]
@@ -659,150 +749,178 @@ def _extract_resultats_for_bulletin(
     )
 
     bulletin_label = f"Quotidien N°{num_digits}"
+    try:
+        max_res_chars = max(8000, int(_os.getenv("EXTRACT_LLM_MAX_RES_CHARS", "24000")))
+    except ValueError:
+        max_res_chars = 24000
 
-    pending: List[Tuple[str, List[Path], str]] = []
+    pending: List[Tuple[str, List[Path], List[str]]] = []
     for ukey, files in sorted(groups.items()):
         res_id = f"RES_N{num_digits}_{ukey}"
         if not force and existing_statuts.get(res_id) in ("VALIDE_AUTO_LLM", "VALIDE_CERTIFIE_COGNITIF"):
             stats["resultats_skipped"] += 1
             continue
-        combined = "\n\n---\n\n".join(
-            f"### FICHIER : {fp.name}\n{fp.read_text(encoding='utf-8', errors='ignore')}"
-            for fp in files
-        )
-        pending.append((ukey, files, combined))
+        batches = _split_md_batches(files, max_res_chars)
+        pending.append((ukey, files, batches))
 
     if pending:
         workers = _get_llm_workers()
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            futures = {
-                executor.submit(llm_client.chat_json, system_prompt, combined, _RES_SCHEMA_HINT): (ukey, files)
-                for ukey, files, combined in pending
-            }
+        # Dispatch de tous les chunks en parallèle sur le pool
+        chunk_results: Dict[str, List[Optional[Dict[str, Any]]]] = {
+            ukey: [None] * len(batches) for ukey, _, batches in pending
+        }
+        chunk_expected: Dict[str, int] = {ukey: len(batches) for ukey, _, batches in pending}
+        chunk_done: Dict[str, int] = {ukey: 0 for ukey, _, _ in pending}
+        files_by_key: Dict[str, List[Path]] = {ukey: files for ukey, files, _ in pending}
 
-            for fut in as_completed(futures):
-                ukey, files = futures[fut]
-                data = fut.result()
-                if not data or not isinstance(data.get("marche"), dict):
-                    stats["anomalies"].append({"id": f"N{num_digits}_{ukey}", "type": "resultats", "reason": "échec appel LLM"})
+        def _persist_unit(ukey: str) -> None:
+            files = files_by_key[ukey]
+            raw_chunks = [c for c in chunk_results[ukey] if isinstance(c, dict)]
+            failed_chunks = chunk_expected[ukey] - len(raw_chunks)
+            data = _merge_resultat_chunks(raw_chunks)
+            if not data or not isinstance(data.get("marche"), dict):
+                stats["anomalies"].append({"id": f"N{num_digits}_{ukey}", "type": "resultats", "reason": "échec appel LLM"})
+                return
+            if failed_chunks > 0:
+                stats["anomalies"].append({
+                    "id": f"N{num_digits}_{ukey}",
+                    "type": "resultats",
+                    "reason": f"extraction partielle ({failed_chunks}/{chunk_expected[ukey]} chunks en échec)",
+                })
+
+            marche = data["marche"]
+            lots = data.get("lots") if isinstance(data.get("lots"), list) else []
+            res_id = f"RES_N{num_digits}_{ukey}"
+            conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (res_id,))
+            conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (res_id,))
+            conn.execute("DELETE FROM resultats_marches WHERE id = ?", (res_id,))
+
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO resultats_marches (
+                    id, bulletin, autorite_contractante, reference_dossier, objet,
+                    secteur_activite, financement, date_depouillement, date_deliberation,
+                    nombre_lots, budget_previsionnel_min_fcfa, budget_previsionnel_max_fcfa,
+                    source_file, json_brut, methode_selection, score_technique_min_requis,
+                    decision_arcop_ref, est_rectificatif, audit_statut
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
+                """,
+                (
+                    res_id,
+                    bulletin_label,
+                    marche.get("autorite_contractante"),
+                    marche.get("reference_dossier"),
+                    marche.get("objet"),
+                    marche.get("secteur_activite"),
+                    marche.get("financement"),
+                    marche.get("date_depouillement"),
+                    marche.get("date_deliberation"),
+                    len(lots) or 1,
+                    _to_int(marche.get("budget_previsionnel_min_fcfa")),
+                    _to_int(marche.get("budget_previsionnel_max_fcfa")),
+                    str(files[0].relative_to(BASE_DIR)),
+                    json.dumps(data, ensure_ascii=False),
+                    marche.get("methode_selection"),
+                    marche.get("score_technique_min_requis"),
+                    marche.get("decision_arcop_ref"),
+                    1 if marche.get("est_rectificatif") else 0,
+                ),
+            )
+
+            for idx, lot in enumerate(lots, 1):
+                if not isinstance(lot, dict):
                     continue
-
-                marche = data["marche"]
-                lots = data.get("lots") if isinstance(data.get("lots"), list) else []
-                res_id = f"RES_N{num_digits}_{ukey}"
-                # Supprimer les anciens enregistrements UNIQUEMENT après succès de l'extraction LLM
-                conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (res_id,))
-                conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (res_id,))
-                conn.execute("DELETE FROM resultats_marches WHERE id = ?", (res_id,))
-
-                conn.execute(
+                infruct = 1 if lot.get("est_infructueux") else 0
+                attr = None if infruct else lot.get("attributaire_nom")
+                m_min = None if infruct else _to_int(lot.get("montant_attribue_min_fcfa"))
+                m_max = None if infruct else _to_int(lot.get("montant_attribue_max_fcfa"))
+                cur_lot = conn.execute(
                     """
-                    INSERT OR REPLACE INTO resultats_marches (
-                        id, bulletin, autorite_contractante, reference_dossier, objet,
-                        secteur_activite, financement, date_depouillement, date_deliberation,
-                        nombre_lots, budget_previsionnel_min_fcfa, budget_previsionnel_max_fcfa,
-                        source_file, json_brut, methode_selection, score_technique_min_requis,
-                        decision_arcop_ref, est_rectificatif, audit_statut
+                    INSERT INTO resultats_lots (
+                        resultat_id, numero_lot, intitule_lot, nombre_plis_recus,
+                        budget_lot_min_fcfa, budget_lot_max_fcfa, moyenne_offres_fcfa,
+                        borne_inf_basse_fcfa, seuil_tolerance_5pct_fcfa, borne_sup_elevee_fcfa,
+                        attributaire_nom, montant_attribue_min_fcfa, montant_attribue_max_fcfa,
+                        delai_execution, est_infructueux, motif_infructueux,
+                        contacts_entreprises, remarques_autorite, audit_statut
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
                     """,
                     (
                         res_id,
-                        bulletin_label,
-                        marche.get("autorite_contractante"),
-                        marche.get("reference_dossier"),
-                        marche.get("objet"),
-                        marche.get("secteur_activite"),
-                        marche.get("financement"),
-                        marche.get("date_depouillement"),
-                        marche.get("date_deliberation"),
-                        len(lots) or 1,
-                        _to_int(marche.get("budget_previsionnel_min_fcfa")),
-                        _to_int(marche.get("budget_previsionnel_max_fcfa")),
-                        str(files[0].relative_to(BASE_DIR)),
-                        json.dumps(data, ensure_ascii=False),
-                        marche.get("methode_selection"),
-                        marche.get("score_technique_min_requis"),
-                        marche.get("decision_arcop_ref"),
-                        1 if marche.get("est_rectificatif") else 0,
+                        _lot_int(lot.get("numero_lot"), idx),
+                        lot.get("intitule_lot"),
+                        _to_int(lot.get("nombre_plis_recus")),
+                        _to_int(lot.get("budget_lot_min_fcfa")),
+                        _to_int(lot.get("budget_lot_max_fcfa")),
+                        _to_int(lot.get("moyenne_offres_fcfa")),
+                        _to_int(lot.get("borne_inf_basse_fcfa")),
+                        _to_int(lot.get("seuil_tolerance_5pct_fcfa")),
+                        _to_int(lot.get("borne_sup_elevee_fcfa")),
+                        attr,
+                        m_min,
+                        m_max,
+                        lot.get("delai_execution"),
+                        infruct,
+                        lot.get("motif_infructueux"),
+                        lot.get("contacts_entreprises"),
+                        lot.get("remarques_autorite"),
                     ),
                 )
-
-                for idx, lot in enumerate(lots, 1):
-                    if not isinstance(lot, dict):
+                lot_id = cur_lot.lastrowid
+                soums = lot.get("soumissionnaires") if isinstance(lot.get("soumissionnaires"), list) else []
+                for s in soums:
+                    if not isinstance(s, dict) or not s.get("nom_soumissionnaire"):
                         continue
-                    infruct = 1 if lot.get("est_infructueux") else 0
-                    attr = None if infruct else lot.get("attributaire_nom")
-                    m_min = None if infruct else _to_int(lot.get("montant_attribue_min_fcfa"))
-                    m_max = None if infruct else _to_int(lot.get("montant_attribue_max_fcfa"))
-                    cur_lot = conn.execute(
+                    conn.execute(
                         """
-                        INSERT INTO resultats_lots (
-                            resultat_id, numero_lot, intitule_lot, nombre_plis_recus,
-                            budget_lot_min_fcfa, budget_lot_max_fcfa, moyenne_offres_fcfa,
-                            borne_inf_basse_fcfa, seuil_tolerance_5pct_fcfa, borne_sup_elevee_fcfa,
-                            attributaire_nom, montant_attribue_min_fcfa, montant_attribue_max_fcfa,
-                            delai_execution, est_infructueux, motif_infructueux,
-                            contacts_entreprises, remarques_autorite, audit_statut
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDE_AUTO_LLM')
+                        INSERT INTO resultats_soumissionnaires (
+                            resultat_id, lot_id, nom_soumissionnaire,
+                            montant_lu_htva_min, montant_lu_htva_max,
+                            montant_lu_ttc_min, montant_lu_ttc_max,
+                            montant_corrige_htva_min, montant_corrige_htva_max,
+                            montant_corrige_ttc_min, montant_corrige_ttc_max,
+                            conformite, classement, rang_numerique, est_attributaire, observations_motifs
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             res_id,
-                            _lot_int(lot.get("numero_lot"), idx),
-                            lot.get("intitule_lot"),
-                            _to_int(lot.get("nombre_plis_recus")),
-                            _to_int(lot.get("budget_lot_min_fcfa")),
-                            _to_int(lot.get("budget_lot_max_fcfa")),
-                            _to_int(lot.get("moyenne_offres_fcfa")),
-                            _to_int(lot.get("borne_inf_basse_fcfa")),
-                            _to_int(lot.get("seuil_tolerance_5pct_fcfa")),
-                            _to_int(lot.get("borne_sup_elevee_fcfa")),
-                            attr,
-                            m_min,
-                            m_max,
-                            lot.get("delai_execution"),
-                            infruct,
-                            lot.get("motif_infructueux"),
-                            lot.get("contacts_entreprises"),
-                            lot.get("remarques_autorite"),
+                            lot_id,
+                            s.get("nom_soumissionnaire"),
+                            _to_int(s.get("montant_lu_htva_min")),
+                            _to_int(s.get("montant_lu_htva_max")),
+                            _to_int(s.get("montant_lu_ttc_min")),
+                            _to_int(s.get("montant_lu_ttc_max")),
+                            _to_int(s.get("montant_corrige_htva_min")),
+                            _to_int(s.get("montant_corrige_htva_max")),
+                            _to_int(s.get("montant_corrige_ttc_min")),
+                            _to_int(s.get("montant_corrige_ttc_max")),
+                            s.get("conformite"),
+                            s.get("classement"),
+                            _to_int(s.get("rang_numerique")),
+                            1 if (not infruct and s.get("est_attributaire")) else 0,
+                            s.get("observations_motifs"),
                         ),
                     )
-                    lot_id = cur_lot.lastrowid
-                    soums = lot.get("soumissionnaires") if isinstance(lot.get("soumissionnaires"), list) else []
-                    for s in soums:
-                        if not isinstance(s, dict) or not s.get("nom_soumissionnaire"):
-                            continue
-                        conn.execute(
-                            """
-                            INSERT INTO resultats_soumissionnaires (
-                                resultat_id, lot_id, nom_soumissionnaire,
-                                montant_lu_htva_min, montant_lu_htva_max,
-                                montant_lu_ttc_min, montant_lu_ttc_max,
-                                montant_corrige_htva_min, montant_corrige_htva_max,
-                                montant_corrige_ttc_min, montant_corrige_ttc_max,
-                                conformite, classement, rang_numerique, est_attributaire, observations_motifs
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                            """,
-                            (
-                                res_id,
-                                lot_id,
-                                s.get("nom_soumissionnaire"),
-                                _to_int(s.get("montant_lu_htva_min")),
-                                _to_int(s.get("montant_lu_htva_max")),
-                                _to_int(s.get("montant_lu_ttc_min")),
-                                _to_int(s.get("montant_lu_ttc_max")),
-                                _to_int(s.get("montant_corrige_htva_min")),
-                                _to_int(s.get("montant_corrige_htva_max")),
-                                _to_int(s.get("montant_corrige_ttc_min")),
-                                _to_int(s.get("montant_corrige_ttc_max")),
-                                s.get("conformite"),
-                                s.get("classement"),
-                                _to_int(s.get("rang_numerique")),
-                                1 if (not infruct and s.get("est_attributaire")) else 0,
-                                s.get("observations_motifs"),
-                            ),
-                        )
-                conn.commit()
-                stats["resultats_updated"] += 1
+            conn.commit()
+            stats["resultats_updated"] += 1
+
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            futures = {}
+            for ukey, _, batches in pending:
+                for b_idx, batch_txt in enumerate(batches):
+                    fut = executor.submit(llm_client.chat_json, system_prompt, batch_txt, _RES_SCHEMA_HINT)
+                    futures[fut] = (ukey, b_idx)
+
+            for fut in as_completed(futures):
+                ukey, b_idx = futures[fut]
+                try:
+                    chunk_results[ukey][b_idx] = fut.result()
+                except Exception as exc:
+                    logger.warning("Chunk %s[%d] échoué : %s", ukey, b_idx, exc)
+                    chunk_results[ukey][b_idx] = None
+                chunk_done[ukey] += 1
+                if chunk_done[ukey] == chunk_expected[ukey]:
+                    _persist_unit(ukey)
 
     if stats.get("resultats_updated", 0) > 0:
         old_res = conn.execute(

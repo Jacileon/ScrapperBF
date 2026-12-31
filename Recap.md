@@ -1792,3 +1792,15 @@
     - **`N°4564`** (**273 lignes**) : `17` avis, `116` lots avis, `9` résultats (`lies=5 → 6`), `37` lots rés., `58` soumissionnaires (**`avec_max = 0 → 11`**), `1` communiqué.
   - Note honnête : les 3 très grosses unités mono-`d01` de `N°4564` (`u007` 350 Ko, `u010` 160 Ko, `u011` 209 Ko) et `u012_d02` restent à traiter en chunking dédié (hors fenêtre d'un seul appel LLM).
 - **Publication** : Push de `llm_extract_bulletin.py`, tests, `logs/stress_test_hook.json` et `Recap.md` sur `fork/main` (sans écraser les `data*.js` CI) + déploiement Vercel prod.
+
+## 2026-12-31 — 18:12 UTC
+- **Demande** : Implémenter le découpage/fusion automatique par chunks pour les très grosses unités résultats et extraire les unités restantes de `N°4564` (`u007`, `u010`, `u011`, `u012_d02`).
+- **Actions** :
+  - `llm_extract_bulletin.py` : ajout de `_split_md_batches()` (batches `<= EXTRACT_LLM_MAX_RES_CHARS`, défaut `24000` car.), `_merge_resultat_chunks()` (fusion `marche`/`lots` par `numero_lot` + dédup `soumissionnaires` en gardant la fiche la plus riche), et découpage automatique par sous-dossier `uXXX_dXX` lorsque plusieurs `dXX` coexistent dans une même unité. Validé **`147/147 PASS`** (`5.11s`).
+  - Extraction chunkée GLM (`task-19960`, `4` workers) :
+    - **`RES_N4564_u007`** (`350 Ko` / `57` fichiers `SOFA`) : **extrait et fusionné avec succès (`54` lots)** ✅.
+    - **`RES_N4564_u001_d01` (`1` lot) & `RES_N4564_u001_d02` (`2` lots)** : découpés proprement ✅ ; ancien doublon `RES_N4564_u001` supprimé en local et purgé en prod par `_purge_stale_rest`.
+    - `N4564_u010`, `N4564_u011`, `N4564_u012_d02` : restés en échec suite à une série de timeouts `150s` côté `www.kamente.com` (`17:45 → 18:11 UTC`).
+  - `link_avis_resultats.py` : `2882 / 7084` liés (`40.7%`).
+  - Resynchro Supabase prod `N°4564` (**417 lignes**, `1` fantôme purgé) : `17` avis, `116` lots avis, **`11` résultats** (`lies=6`), **`91` lots rés. (`37 → 91`)**, `30` entreprises, **`151` soumissionnaires (`58 → 151`, `avec_max=11`)**, `1` communiqué.
+- **Publication** : Push de `llm_extract_bulletin.py` et `Recap.md` sur `fork/main` + déploiement Vercel prod.
