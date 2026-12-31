@@ -171,7 +171,11 @@ def extraire_date_parution(pdf_path: str, first_page_text: str) -> str:
         cand = mm.group(1).strip()
         if not cand.endswith("2024"):
             return cand
-    for mm in re.finditer(r'(\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+20\d{2})', txt):
+    for mm in re.finditer(
+        r'(\d{1,2}\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|d[ée]cembre)\s+20\d{2})',
+        txt,
+        re.IGNORECASE,
+    ):
         cand = mm.group(1).strip()
         if not cand.endswith("2024"):
             return cand
@@ -247,9 +251,13 @@ def segment_text_communiques(lines: List[str]) -> List[str]:
 
 
 def _normalize_bulletin_key(raw: str) -> str:
-    """Normalise un identifiant de bulletin (ex: '4552 (bis)' -> '4552_bis', '4560_4561' -> '4560_4561')."""
-    val = re.sub(r"[\s()]+", "_", str(raw or "").strip()).strip("_").lower()
-    val = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", val, flags=re.I)
+    """Normalise un identifiant de bulletin (ex: '4552 (bis)' -> '4552_bis', '4560-4561' -> '4560_4561')."""
+    if not isinstance(raw, str):
+        return ""
+    val = raw.replace("\x00", "")
+    val = re.sub(r"[\s()\-]+", "_", val.strip()).strip("_").lower()
+    val = re.sub(r"^(?:quotidien_?)?(?:n[°oº]_?|n[°oº](?=\d))", "", val, flags=re.I)
+    val = re.sub(r"[^\dA-Za-z_]", "", val).strip("_")
     return val
 
 
@@ -260,7 +268,8 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin) -> List[Dict[str, 
     - Inspection géométrique (encarts crème) et extraction textuelle pdfplumber
     """
     num_key = _normalize_bulletin_key(str(num_bulletin))
-    bulletin_num_val = int(num_key) if num_key.isdigit() else num_key
+    m_bn = re.search(r"(\d+)", num_key)
+    bulletin_num_val = int(m_bn.group(1)) if m_bn else None
     results = []
 
     # 1. Passe rapide pypdfium2 pour trouver les pages candidates et la date de parution

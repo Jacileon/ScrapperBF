@@ -210,7 +210,11 @@ def split_pdf_to_md(pdf_path: str, bulletin_nom: str, annee: str,
     if not date_parution:
         date_parution = detected_date
 
-    m_num = re.search(r"(?:Quotidien\s*N?[°o]?\s*|N)(\d{3,4}(?:\s*\(?bis\)?|-?\d{4})?)", pdf_p.stem, re.I)
+    m_num = re.search(
+        r"(?:Quotidien\s*N?[°o]?\s*|N)(\d{3,4}(?:[_\s]*\(?(?:bis|ter|quater|part\d+)\)?|[-_]\d{4})?)",
+        pdf_p.stem,
+        re.I,
+    )
     if m_num:
         raw_num = re.sub(r"\s+", "", m_num.group(1)).replace("(", "").replace(")", "")
         num_code = f"N{raw_num}"

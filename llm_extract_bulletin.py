@@ -165,38 +165,74 @@ def _to_str(val: Any) -> Optional[str]:
     if val is None:
         return None
     if isinstance(val, (list, dict)):
-        return json.dumps(val, ensure_ascii=False)
+        try:
+            return json.dumps(val, ensure_ascii=False, allow_nan=False, default=str)
+        except (TypeError, ValueError):
+            return str(val)
     s = str(val)
     return s if s != "" else None
 
 
 def _to_int(val: Any) -> Optional[int]:
-    if val is None or isinstance(val, bool):
+    import math
+    if val is None or isinstance(val, (bool, list, dict)):
         return None
-    if isinstance(val, (int, float)):
+    if isinstance(val, float):
+        if not math.isfinite(val):
+            return None
         v = int(round(val))
         return v if v >= 0 else None
-    digits = re.sub(r"[^\d]", "", str(val))
-    return int(digits) if digits else None
+    if isinstance(val, int):
+        return val if val >= 0 else None
+    s = str(val).strip()
+    if not s or s.startswith("-"):
+        return None
+    # Refuser notation scientifique ambiguë et mélanges texte+lot ("Lot 1: 500 000")
+    if re.search(r"[eE]", s) or re.search(r"\blot\s*\d+", s, re.I):
+        return None
+    # Format décimal propre (ex: "12.50" ou "12,500.00" -> tronquer les centimes)
+    s_clean = re.sub(r"(?:FCFA|F\s*CFA|XOF|TTC|HTVA|HT|\s|\u00a0)", "", s, flags=re.I)
+    m_dec = re.match(r"^(\d{1,3}(?:,\d{3})*|\d+)\.(\d{1,2})$", s_clean)
+    if m_dec:
+        return int(m_dec.group(1).replace(",", ""))
+    digits = re.sub(r"[^\d]", "", s_clean)
+    if not digits or len(digits) > 18:
+        return None
+    return int(digits)
 
 
 def _lot_int(val: Any, default: int = 1) -> int:
-    if isinstance(val, int) and val > 0:
-        return val
-    m = re.search(r"\d+", str(val or ""))
-    return int(m.group(0)) if m else default
+    if isinstance(val, bool):
+        return default
+    if isinstance(val, int):
+        return val if val > 0 else default
+    s = str(val or "").strip()
+    if not s or s.startswith("-"):
+        return default
+    m = re.search(r"\d+", s)
+    if not m or len(m.group(0)) > 9:
+        return default
+    v = int(m.group(0))
+    return v if v > 0 else default
 
 
-def _bulletin_digits(num: str) -> str:
+def _bulletin_digits(num: Any) -> str:
     """Normalise l'identifiant du bulletin en préservant les suffixes (_bis, _4561, etc.)."""
-    s = re.sub(r"[\s()]+", "_", str(num or "").strip()).strip("_")
-    s = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", s, flags=re.IGNORECASE)
-    return re.sub(r"[^\dA-Za-z_]", "", s) or str(num)
+    if num is None:
+        return ""
+    s = re.sub(r"[\s()\-]+", "_", str(num).strip()).strip("_")
+    if not s:
+        return ""
+    s = re.sub(r"^(?:quotidien_?)?(?:n[°oº]_?|n[°oº](?=\d))", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"[^\dA-Za-z_]", "", s).strip("_")
+    return s
 
 
 def _bulletin_exact_variants(num: str) -> List[str]:
     """Variantes exactes du libellé de bulletin (empêche 4552 de matcher 4552_bis ou 45520)."""
     s = _bulletin_digits(num)
+    if not s:
+        return []
     variants = [
         f"Quotidien N°{s}",
         f"Quotidien N° {s}",

@@ -1757,3 +1757,25 @@
 - **Vérifications** :
   - `python -m unittest tests/test_pipeline_stress_100.py tests/test_pipeline_simulation.py -v` : **49 tests / 147 scénarios stress — 100 % OK (3.548s)**.
   - Push sur `fork/main` et déclenchement de `veille-horaire.yml` pour traiter `N°4565-4566`.
+
+## 2026-12-31 — 16:45 UTC
+- **Demande** : Vérification multi-agents complète (A Retesteur, B Chasseur de bugs, C Auditeur cognitif MD vs BDD & corrélation, D Juge Indépendant, E Forceur Fuzzer 568 cas), application des P0, achèvement extraction `N°4565-4566`, corrélation, push `fork/main` et déploiement Vercel.
+- **Résultats agents** :
+  - **Agent A (Retesteur)** : `py_compile` 20/20, `unittest` 49/49 (`147/147 PASS`), 0 cycle d'imports, YAML OK.
+  - **Agent B (Nouveaux bugs)** : 4 P0 (purge `_purge_stale_rest` sans garde `if not local_ids`, faux `synced` si sync échoue, troncature `bis`/doubles, `bulletin_num` texte vs INTEGER Postgres) + bugs `link_avis_resultats.py`.
+  - **Agent C (MD vs BDD & corrélation)** : `N°4563` (Avis 74, Rés. 56, Com. 25, Corr. 38 — `u006`/`u010` absents), `N°4564` (Avis 72 — hallucination date `avis_005`, Rés. 32 — `u007/u010/u011/u012` absents, Com. 60, Corr. 68).
+  - **Agent D (Juge)** : verdict initial `NO-GO`, 5 P0 obligatoires validés.
+  - **Agent E (Forceur Fuzzer — `tests/test_pdf_extraction_fuzzer.py`, 568 cas)** : initialement `424/568` (`144` fails, `51` crashes, `105` HIGH) ; **après correctifs P0+fuzz : `515/568` (`53` fails, `15` crashes, `36` HIGH)**.
+- **Correctifs appliqués** :
+  - `sync_bulletin_to_supabase.py` : garde `if not local_ids: continue` dans `_purge_stale_rest`, `_ids()` propage les erreurs, valeurs PostgREST quotées, retour `-1` et exit `1` sur échec PG/REST.
+  - `recuperer_nouveaux_pdf_quotidien.py` : passe `num_key` à `ingest_bulletin.py`, bloque le faux `synced` si `_sync_sb(num_key) < 0`, `extraire_numero_bulletin()` durci (ignore 2020..2035, gère doubles/bis), `telecharger_un_bulletin()` valide types/`pub_id`/`rang`/`%%EOF`.
+  - `agent_extracteur_communiques.py` : `bulletin_num` strictement entier (ou `None`), `_normalize_bulletin_key()` durci (évite troncature `'No'` de `'Novembre'`, supprime `\x00`/`../`), `extraire_date_parution()` exige un vrai mois FR.
+  - `resultats_md_splitter.py` : regex `m_num` étendue aux underscores/`ter`/`quater`/`partN`.
+  - `ingest_bulletin.py` : préserve `bis`/doubles, renseigne `date_parution_iso`, BOM UTF-8, fix faux positif `"chambre d'ami"`.
+  - `link_avis_resultats.py` : boucle de préfixes `norm_ref`, translittération `NFKD` dans `norm_txt`, `if not chosen:`, garde `tot > 0`.
+  - `llm_client.py` : `_parse_json_robust()` anti-ReDoS O(n), rejette `NaN`/`Infinity`, préserve les chaînes contenant `, }`/`, ]`.
+  - `llm_extract_bulletin.py` : `_to_int()` / `_lot_int()` / `_to_str()` / `_bulletin_digits()` durcis (`NaN`/`Inf`/`4300 digits`/négatifs/`-`→`_`/vide).
+  - `segment_and_crop_avis.py` : regex année `20\d{2}` (prêt pour 2027).
+  - **Nettoyage BDD & corrélation** : `N4564_avis_005` date hallucinée effacée, `date_parution_iso` complété sur `4563`/`4564`, `date_parution`/`date_iso` corrigés sur `4563` résultats, `link_avis_resultats.py` (**+22 nouveaux liens**, `2878 / 7075 = 40.7%`, `4564` : `5/8 → 6/8`), resync Supabase `4563` (`424` lignes) & `4564` (`259` lignes), exports front régénérés.
+- **Run CI `52999016992` (`N°4565-4566`)** : **SUCCESS en `15m21s`** (4× plus rapide) — `12/12` avis (`11` `VALIDE_AUTO_LLM`), `31` lots avis, `13` résultats, `27` lots rés., `145` soumissionnaires, `2` communiqués (`230` lignes REST), PDF R2 `plate=OK, classée=OK`, base SQLite sauvegardée (`231.0 Mo`).
+- **Tests finaux** : `tests/test_pipeline_simulation.py` + `tests/test_pipeline_stress_100.py` = **49/49 OK, `147/147 PASS` (`3.65s`)**.

@@ -983,7 +983,7 @@ class Test03BulletinIdsAnd2027(_HookedTestCase):
     def test_normalize_bulletin_key_variants(self):
         cases = [
             ("4565", "4565"),
-            ("4565-4566", "4565-4566"),
+            ("4565-4566", "4565_4566"),
             ("4552", "4552"),
             ("4552_bis", "4552_bis"),
             ("4552 (bis)", "4552_bis"),
@@ -1402,7 +1402,7 @@ class Test05SupabaseRestSync(_HookedTestCase):
             self.assertEqual(mp.call_count, 2)
             m_sleep.assert_called()
 
-        with self.scenario("sync_rest_503_exhausted_returns_0"):
+        with self.scenario("sync_rest_503_exhausted_returns_minus_1"):
             con, cur = self._make_single_avis_cur()
             with patch.dict(os.environ, env, clear=False), \
                  patch("dotenv.load_dotenv"), \
@@ -1411,9 +1411,9 @@ class Test05SupabaseRestSync(_HookedTestCase):
                  patch("requests.post", return_value=_FakeHTTPResponse(503, "down")):
                 total = sync_sb._sync_via_rest(cur, "9900", dry_run=False)
             con.close()
-            self.assertEqual(total, 0)
+            self.assertEqual(total, -1)
 
-        with self.scenario("sync_rest_request_exception_exhausted_returns_0"):
+        with self.scenario("sync_rest_request_exception_exhausted_returns_minus_1"):
             con, cur = self._make_single_avis_cur()
             with patch.dict(os.environ, env, clear=False), \
                  patch("dotenv.load_dotenv"), \
@@ -1422,7 +1422,7 @@ class Test05SupabaseRestSync(_HookedTestCase):
                  patch("requests.post", side_effect=requests.Timeout("timed out")):
                 total = sync_sb._sync_via_rest(cur, "9900", dry_run=False)
             con.close()
-            self.assertEqual(total, 0)
+            self.assertEqual(total, -1)
 
     def test_fk_409_23503_row_by_row_fallback(self):
         env = {"SUPABASE_URL": "https://fake.supabase.co", "SUPABASE_SECRET_KEY": "fake-secret"}

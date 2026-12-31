@@ -10,6 +10,7 @@ couple (autorité contractante + objet du marché).
 
 import re
 import sqlite3
+import unicodedata
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -19,21 +20,25 @@ DB_PATH = Path("marches_publics_burkina.db")
 def norm_ref(s: str) -> str:
     if not s:
         return ""
-    s = s.upper()
-    s = re.sub(
-        r"^(?:AVIS\s+D['’]APPEL\s+D['’]OFFRES|APPEL\s+D['’]OFFRES\s+OUVERT|"
-        r"DEMANDE\s+DE\s+PRIX|MANIFESTATION\s+D['’]INTERET|AVIS\s+A\s+MANIFESTATION|"
-        r"AOO|AOI|DP|AMI|N°|NO)\s*",
-        "",
-        s,
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").upper().strip()
+    pat = re.compile(
+        r"^(?:AVIS\s+D['’]APPEL\s+D['’]OFFRES(?:\s+OUVERT)?|APPEL\s+D['’]OFFRES(?:\s+OUVERT)?|"
+        r"DEMANDE\s+DE\s+(?:PRIX|COTATIONS?)|MANIFESTATION\s+D['’]INTERET|AVIS\s+A\s+MANIFESTATION|"
+        r"AOO|AOI|DP|DC|AMI|N°|NO\.?|N\s*[°º]|NUM\.?)\s*[:\-]?\s*"
     )
+    while True:
+        ns = pat.sub("", s, count=1).strip()
+        if ns == s:
+            break
+        s = ns
     return re.sub(r"[^A-Z0-9]", "", s)
 
 
 def norm_txt(s: str) -> str:
     if not s:
         return ""
-    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
 def main():
@@ -86,7 +91,7 @@ def main():
                 chosen = compat[-1][0]
             if chosen:
                 by_ref_cnt += 1
-        elif (na[:30], no[:60]) in avis_by_ao:
+        if not chosen and len(na) >= 5 and len(no) >= 20 and (na[:30], no[:60]) in avis_by_ao:
             chosen = avis_by_ao[(na[:30], no[:60])][-1]
             by_ao_cnt += 1
         if chosen:
@@ -103,8 +108,9 @@ def main():
     )
     tot, linked = cur.fetchone()
     con.close()
+    pct = round(100 * linked / tot, 1) if tot else 0.0
     print(
-        f"Liaison terminée : {already} déjà liés + {by_ref_cnt} par référence + {by_ao_cnt} par autorité/objet = {linked} / {tot} liés ({round(100*linked/tot, 1)}%)."
+        f"Liaison terminée : {already} déjà liés + {by_ref_cnt} par référence + {by_ao_cnt} par autorité/objet = {linked} / {tot} liés ({pct}%)."
     )
 
 

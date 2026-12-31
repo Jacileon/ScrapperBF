@@ -1,0 +1,814 @@
+{
+  "total_cases": 568,
+  "passed": 515,
+  "failures_found": 53,
+  "crashes": 15,
+  "timestamp_utc": "2026-12-31T16:45:06.370748+00:00",
+  "seed": 20261231,
+  "by_severity": {
+    "HIGH": 36,
+    "MEDIUM": 17
+  },
+  "by_module": {
+    "recuperer_nouveaux_pdf_quotidien": {
+      "total": 127,
+      "passed": 120,
+      "failures": 7,
+      "crashes": 0
+    },
+    "segment_and_crop_avis": {
+      "total": 32,
+      "passed": 24,
+      "failures": 8,
+      "crashes": 5
+    },
+    "prod_pipeline.macro_splitter": {
+      "total": 23,
+      "passed": 20,
+      "failures": 3,
+      "crashes": 2
+    },
+    "resultats_md_splitter": {
+      "total": 63,
+      "passed": 48,
+      "failures": 15,
+      "crashes": 2
+    },
+    "agent_extracteur_communiques": {
+      "total": 99,
+      "passed": 83,
+      "failures": 16,
+      "crashes": 6
+    },
+    "ingest_bulletin": {
+      "total": 69,
+      "passed": 67,
+      "failures": 2,
+      "crashes": 0
+    },
+    "llm_extract_bulletin": {
+      "total": 93,
+      "passed": 92,
+      "failures": 1,
+      "crashes": 0
+    },
+    "llm_client": {
+      "total": 62,
+      "passed": 61,
+      "failures": 1,
+      "crashes": 0
+    }
+  },
+  "crash_details": [
+    {
+      "case_id": "sca_meta_none_path",
+      "module": "segment_and_crop_avis",
+      "function": "extraire_metadonnees_pdf",
+      "input": "None",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'NoneType'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_empty_0b",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4700.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_corrupt_pdf",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4701.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_random_bin",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4702.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_html_file",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4703.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "ms_calib_str_page_start",
+      "module": "prod_pipeline.macro_splitter",
+      "function": "calibrate_and_bound_sections",
+      "input": "{'sections': [{'context': 'Avis', 'page_printed_start': '3'}], 'total_pages': 10}",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: can only concatenate str (not \"int\") to str",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "ms_sommaire_sommaire_corrupt",
+      "module": "prod_pipeline.macro_splitter",
+      "function": "parse_sommaire_page2",
+      "input": "'Quotidien N°4701.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "rms_parse_invalid_utf8",
+      "module": "resultats_md_splitter",
+      "function": "parse_md_to_unit",
+      "input": "'invalid_utf8.md (30B)'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "rms_cgi_none",
+      "module": "resultats_md_splitter",
+      "function": "_chunk_group_index",
+      "input": "None",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'NoneType'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_date_non_str_int",
+      "module": "agent_extracteur_communiques",
+      "function": "extraire_date_parution",
+      "input": "20270101",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'int'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_seg_line_none",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "[None, 'COMMUNIQUÉ', 'Texte long de test pour vérifier le comportement avec None dans la liste.']",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'NoneType'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_seg_line_int",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "[12345, 'COMMUNIQUÉ', 'Texte long de test avec un entier dans les lignes.']",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'int'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_cls_none_input",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "None",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "AttributeError: 'NoneType' object has no attribute 'upper'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_cls_int_input",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "123",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "AttributeError: 'int' object has no attribute 'upper'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_cls_list_input",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "['ANNULATION']",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "AttributeError: 'list' object has no attribute 'upper'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    }
+  ],
+  "all_failures": [
+    {
+      "case_id": "rq_num_bis_underscore",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "extraire_numero_bulletin",
+      "input": "'Quotidien N° 4552_bis'",
+      "category": "truncation",
+      "severity": "HIGH",
+      "detail": "Perd le suffixe '_bis' (underscore non reconnu par regex)",
+      "actual": "'4552'",
+      "expected": ""
+    },
+    {
+      "case_id": "rq_num_bis_no_space",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "extraire_numero_bulletin",
+      "input": "'Quotidien N°4552bis'",
+      "category": "truncation",
+      "severity": "MEDIUM",
+      "detail": "Perd le suffixe 'bis' accolé",
+      "actual": "'4552bis'",
+      "expected": ""
+    },
+    {
+      "case_id": "rq_num_fp_street_num",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "extraire_numero_bulletin",
+      "input": "'Avenue de la nation 1234'",
+      "category": "false_positive",
+      "severity": "MEDIUM",
+      "detail": "Faux positif sur 'n 1234'",
+      "actual": "'1234'",
+      "expected": ""
+    },
+    {
+      "case_id": "rq_num_fullwidth_digits",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "extraire_numero_bulletin",
+      "input": "'Quotidien N° ４５５２'",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "Chiffres pleine largeur non normalisés en ASCII -> '４５５２'",
+      "actual": "'４５５２'",
+      "expected": ""
+    },
+    {
+      "case_id": "rq_num_arabic_digits",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "extraire_numero_bulletin",
+      "input": "'Quotidien N° ٤٥٥٢'",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "Chiffres arabes-indiens non normalisés en ASCII -> '٤٥٥٢'",
+      "actual": "'٤٥٥٢'",
+      "expected": ""
+    },
+    {
+      "case_id": "rq_bvar_empty",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "_bulletin_exact_variants",
+      "input": "''",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Contient '' et 'Quotidien N°' qui matchent des lignes vides en SQL : ['Quotidien N°', 'Quotidien N° ', 'Quotidien n°', 'Quotidien n° ', '']",
+      "actual": "['Quotidien N°', 'Quotidien N° ', 'Quotidien n°', 'Quotidien n° ', '']",
+      "expected": ""
+    },
+    {
+      "case_id": "rq_bvar_hyphen",
+      "module": "recuperer_nouveaux_pdf_quotidien",
+      "function": "_bulletin_exact_variants",
+      "input": "'4565-4566'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Supprime le tiret et transforme 4565-4566 en 45654566 : ['Quotidien N°45654566', 'Quotidien N° 45654566', 'Quotidien n°45654566', 'Quotidien n° 45654566', '45654566']",
+      "actual": "['Quotidien N°45654566', 'Quotidien N° 45654566', 'Quotidien n°45654566', 'Quotidien n° 45654566', '45654566']",
+      "expected": ""
+    },
+    {
+      "case_id": "sca_meta_double_num_4565_4566",
+      "module": "segment_and_crop_avis",
+      "function": "extraire_metadonnees_pdf",
+      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_rfu4gc95\\\\pdfs\\\\Quotidien N°4565-4566.pdf'",
+      "category": "truncation",
+      "severity": "HIGH",
+      "detail": "Perd '-4566' dans le numéro de bulletin : ('Quotidien N°4565', 'Mercredi 13 janvier 2027')",
+      "actual": "('Quotidien N°4565', 'Mercredi 13 janvier 2027')",
+      "expected": ""
+    },
+    {
+      "case_id": "sca_meta_bis_num_fallback",
+      "module": "segment_and_crop_avis",
+      "function": "extraire_metadonnees_pdf",
+      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_rfu4gc95\\\\pdfs\\\\Quotidien N°4552 (bis).pdf'",
+      "category": "truncation",
+      "severity": "MEDIUM",
+      "detail": "Perd '(bis)' dans le numéro de bulletin : ('Quotidien N°4552', 'Date inconnue')",
+      "actual": "('Quotidien N°4552', 'Date inconnue')",
+      "expected": ""
+    },
+    {
+      "case_id": "sca_meta_year_prefix_filename",
+      "module": "segment_and_crop_avis",
+      "function": "extraire_metadonnees_pdf",
+      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_rfu4gc95\\\\pdfs\\\\2026_Quotidien_4550.pdf'",
+      "category": "false_positive",
+      "severity": "HIGH",
+      "detail": "Capture l'année '2026' du nom de fichier au lieu du numéro '4550' : ('Quotidien N°2026', 'Date inconnue')",
+      "actual": "('Quotidien N°2026', 'Date inconnue')",
+      "expected": ""
+    },
+    {
+      "case_id": "sca_meta_none_path",
+      "module": "segment_and_crop_avis",
+      "function": "extraire_metadonnees_pdf",
+      "input": "None",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'NoneType'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_empty_0b",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4700.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_corrupt_pdf",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4701.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_random_bin",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4702.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "sca_traiter_html_file",
+      "module": "segment_and_crop_avis",
+      "function": "traiter_bulletin_pdf",
+      "input": "'Quotidien N°4703.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "ms_calib_str_page_start",
+      "module": "prod_pipeline.macro_splitter",
+      "function": "calibrate_and_bound_sections",
+      "input": "{'sections': [{'context': 'Avis', 'page_printed_start': '3'}], 'total_pages': 10}",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: can only concatenate str (not \"int\") to str",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "ms_sommaire_sommaire_bp_space",
+      "module": "prod_pipeline.macro_splitter",
+      "function": "parse_sommaire_page2",
+      "input": "'Quotidien N°4707.pdf'",
+      "category": "false_positive",
+      "severity": "MEDIUM",
+      "detail": "B. P. 240 / C.P. 15 parsés comme pages de sommaire : [{'name': 'Quotidien_N°4707-Section-MIMOD-B.', 'context': 'Section', 'category': 'MIMOD', 'type_marche': '', 'page_printed_start': 240, 'page_printed_end': None, 'strategy': 'SOMMAIRE'}, {'name': 'Quotidien_N°4707-Section-MIMOD-C', 'context': 'Section', 'category': 'MIMOD', 'type_marche': '', 'page_printed_start': 15, 'page_printed_end': None, 'strategy': 'SOMMAIRE'}, {'name': 'Quotidien_N°4707-Section-MIMOD', 'context': 'Section', 'category': 'MIMOD', 'type_marche': '', 'page_printed_start': 0, 'page_printed_end': None, 'strategy': 'SOMMAIRE'}]",
+      "actual": "[{'name': 'Quotidien_N°4707-Section-MIMOD-B.', 'context': 'Section', 'category': 'MIMOD', 'type_marche': '', 'page_printed_start': 240, 'page_printed_end': None...(len=551)",
+      "expected": ""
+    },
+    {
+      "case_id": "ms_sommaire_sommaire_corrupt",
+      "module": "prod_pipeline.macro_splitter",
+      "function": "parse_sommaire_page2",
+      "input": "'Quotidien N°4701.pdf'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "rms_num_re_4552_bis_part2",
+      "module": "resultats_md_splitter",
+      "function": "split_pdf_to_md[m_num regex]",
+      "input": "'Quotidien N°4552_bis_part2'",
+      "category": "truncation",
+      "severity": "HIGH",
+      "detail": "Perd '_part2' sur bulletin bis multi-parties : '4552_bis'",
+      "actual": "<re.Match object; span=(0, 20), match='Quotidien N°4552_bis'>",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_num_re_4565-4566_part2",
+      "module": "resultats_md_splitter",
+      "function": "split_pdf_to_md[m_num regex]",
+      "input": "'Quotidien N°4565-4566_part2'",
+      "category": "truncation",
+      "severity": "HIGH",
+      "detail": "Perd '_part2' sur bulletin double multi-parties : '4565-4566'",
+      "actual": "<re.Match object; span=(0, 21), match='Quotidien N°4565-4566'>",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_num_re_4552_parens_bis_part2",
+      "module": "resultats_md_splitter",
+      "function": "split_pdf_to_md[m_num regex]",
+      "input": "'Quotidien N°4552 (bis) part2'",
+      "category": "truncation",
+      "severity": "HIGH",
+      "detail": "Perd 'part2' : '4552 (bis)'",
+      "actual": "<re.Match object; span=(0, 22), match='Quotidien N°4552 (bis)'>",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_num_re_underscore_quotidien_N",
+      "module": "resultats_md_splitter",
+      "function": "split_pdf_to_md[m_num regex]",
+      "input": "'Quotidien_N°4552_bis'",
+      "category": "false_negative",
+      "severity": "HIGH",
+      "detail": "Échoue totalement sur 'Quotidien_N°4552_bis' (underscore après Quotidien + ° après N) !",
+      "actual": null,
+      "expected": ""
+    },
+    {
+      "case_id": "rms_num_re_5digits",
+      "module": "resultats_md_splitter",
+      "function": "split_pdf_to_md[m_num regex]",
+      "input": "'Quotidien N°45521'",
+      "category": "truncation",
+      "severity": "MEDIUM",
+      "detail": "Tronque 45521 en '4552'",
+      "actual": "<re.Match object; span=(0, 16), match='Quotidien N°4552'>",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_num_re_bulletin_no_prefix",
+      "module": "resultats_md_splitter",
+      "function": "split_pdf_to_md[m_num regex]",
+      "input": "'Bulletin_4552_2026'",
+      "category": "false_negative",
+      "severity": "MEDIUM",
+      "detail": "Ne matche pas 'Bulletin_4552_2026'",
+      "actual": null,
+      "expected": ""
+    },
+    {
+      "case_id": "rms_split_folders_raw_escape_bug",
+      "module": "resultats_md_splitter",
+      "function": "split_folders_to_md[deja_en_base regex]",
+      "input": "'Quotidien N 4552 (bis)'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Bug r'\\\\s+' dans f-string : espaces non supprimés -> 'N4552 (BIS)' au lieu de 'N4552(BIS)'",
+      "actual": "'N4552 (BIS)'",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_parse_invalid_utf8",
+      "module": "resultats_md_splitter",
+      "function": "parse_md_to_unit",
+      "input": "'invalid_utf8.md (30B)'",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "rms_parse_null_bytes_fm",
+      "module": "resultats_md_splitter",
+      "function": "parse_md_to_unit",
+      "input": "'null_bytes_fm.md (95B)'",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "Octets nuls conservés dans emetteur/flat_text : 'MIN\\x00FIN'",
+      "actual": "{'emetteur': 'MIN\\x00FIN', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_con...(len=424)",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_parse_broken_yaml_unquoted_false",
+      "module": "resultats_md_splitter",
+      "function": "parse_md_to_unit",
+      "input": "'broken_yaml_unquoted_false.md (92B)'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "YAML 'False' non-JSON converti en bool('False') == True !",
+      "actual": "{'emetteur': 'Inconnu', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_contin...(len=424)",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_parse_bom_prefix",
+      "module": "resultats_md_splitter",
+      "function": "parse_md_to_unit",
+      "input": "'bom_prefix.md (93B)'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "BOM UTF-8 casse le parsing du frontmatter -> emetteur='Inconnu'",
+      "actual": "{'emetteur': 'Inconnu', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_contin...(len=409)",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_parse_marker_inside_body_trunc",
+      "module": "resultats_md_splitter",
+      "function": "parse_md_to_unit",
+      "input": "'marker_inside_body_trunc.md (120B)'",
+      "category": "truncation",
+      "severity": "HIGH",
+      "detail": "Marqueur FIN dans le corps tronque silencieusement 'SUITE PERDUE' : 'deb'",
+      "actual": "{'emetteur': 'T', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_continuation...(len=415)",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_cgi_aut_contains_p99",
+      "module": "resultats_md_splitter",
+      "function": "_chunk_group_index",
+      "input": "'N4552_RES_u001_d01_lot1_p02_DIR_p99_X.md'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Regex greedy capture '_p99_' dans le nom d'autorité au lieu de '_p02_' : ('N4552_RES_u001_d01_lot1_p02_DIR', 99)",
+      "actual": "('N4552_RES_u001_d01_lot1_p02_DIR', 99)",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_cgi_aut_contains_c05",
+      "module": "resultats_md_splitter",
+      "function": "_chunk_group_index",
+      "input": "'N4552_RES_u001_d01_lot1_c01_AG_c05_Y.md'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Regex greedy capture '_c05_' au lieu de '_c01_' : ('N4552_RES_u001_d01_lot1_c01_AG', 5)",
+      "actual": "('N4552_RES_u001_d01_lot1_c01_AG', 5)",
+      "expected": ""
+    },
+    {
+      "case_id": "rms_cgi_none",
+      "module": "resultats_md_splitter",
+      "function": "_chunk_group_index",
+      "input": "None",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'NoneType'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_norm_novembre_strip_n",
+      "module": "agent_extracteur_communiques",
+      "function": "_normalize_bulletin_key",
+      "input": "'Novembre_2026'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Regex n[°o]?_? tronque le 'No' de 'Novembre' -> 'vembre_2026'",
+      "actual": "'vembre_2026'",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_date_real_2027_emdash",
+      "module": "agent_extracteur_communiques",
+      "function": "extraire_date_parution",
+      "input": "'N°4600 — lundi 04 janvier 2027'",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "Em-dash '—' non géré, perd le jour de semaine : '04 janvier 2027'",
+      "actual": "'04 janvier 2027'",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_date_non_str_int",
+      "module": "agent_extracteur_communiques",
+      "function": "extraire_date_parution",
+      "input": "20270101",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'int'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_seg_fp_non_communique_double_space",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "['Attributaire : SARL X | Montants : non  communiqués aux candidats lors de la séance publique.']",
+      "category": "false_positive",
+      "severity": "HIGH",
+      "detail": "Double espace + pluriel 'non  communiqués' contourne lookbehind (?<!non\\s) : ['Attributaire : SARL X | Montants : non  communiqués aux candidats lors de la séance publique.']",
+      "actual": "['Attributaire : SARL X | Montants : non  communiqués aux candidats lors de la séance publique.']",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_seg_fp_ete_communique",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "[\"Le montant prévisionnel n'a pas été communiqué aux candidats lors de l'ouverture publique des plis.\"]",
+      "category": "false_positive",
+      "severity": "HIGH",
+      "detail": "Faux positif sur 'été communiqué aux candidats' : [\"Le montant prévisionnel n'a pas été communiqué aux candidats lors de l'ouverture publique des plis.\"]",
+      "actual": "[\"Le montant prévisionnel n'a pas été communiqué aux candidats lors de l'ouverture publique des plis.\"]",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_seg_fp_montant_communique",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "['Montant communiqué : 15 000 000 FCFA TTC pour le lot unique de travaux de voirie urbaine.']",
+      "category": "false_positive",
+      "severity": "HIGH",
+      "detail": "Faux positif sur 'Montant communiqué' : ['Montant communiqué : 15 000 000 FCFA TTC pour le lot unique de travaux de voirie urbaine.']",
+      "actual": "['Montant communiqué : 15 000 000 FCFA TTC pour le lot unique de travaux de voirie urbaine.']",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_seg_fp_dossier_communique",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "[\"Le dossier a été communiqué à la commission technique d'évaluation des offres pour examen approfondi.\"]",
+      "category": "false_positive",
+      "severity": "HIGH",
+      "detail": "Faux positif sur 'communiqué à la commission' : [\"Le dossier a été communiqué à la commission technique d'évaluation des offres pour examen approfondi.\"]",
+      "actual": "[\"Le dossier a été communiqué à la commission technique d'évaluation des offres pour examen approfondi.\"]",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_seg_two_short_close_triggers",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "['COMMUNIQUÉ', 'Report du dossier DAO-001 au 20 janvier 2027 pour tous les candidats intéressés.', 'ERRATUM', 'Correction de la référence DAO-002 relative aux f...(len=196)",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "Deduplication <= 2 lignes fusionne 2 communiqués distincts : len=1",
+      "actual": "['COMMUNIQUÉ\\nReport du dossier DAO-001 au 20 janvier 2027 pour tous les candidats intéressés.\\nERRATUM\\nCorrection de la référence DAO-002 relative aux fournit...(len=190)",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_seg_line_none",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "[None, 'COMMUNIQUÉ', 'Texte long de test pour vérifier le comportement avec None dans la liste.']",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'NoneType'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_seg_line_int",
+      "module": "agent_extracteur_communiques",
+      "function": "segment_text_communiques",
+      "input": "[12345, 'COMMUNIQUÉ', 'Texte long de test avec un entier dans les lignes.']",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "TypeError: expected string or bytes-like object, got 'int'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_cls_negation_report",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "\"Communiqué — aucun report de date n'est accordé aux candidats.\"",
+      "category": "false_positive",
+      "severity": "MEDIUM",
+      "detail": "Négation ignorée, classé 'REPORT_DE_DATE'",
+      "actual": "'REPORT_DE_DATE'",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_cls_negation_annulation",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "\"Communiqué — la demande d'annulation a été rejetée par l'autorité.\"",
+      "category": "false_positive",
+      "severity": "MEDIUM",
+      "detail": "Négation/rejet ignoré, classé 'ANNULATION'",
+      "actual": "'ANNULATION'",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_cls_nfd_accent",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "\"DÉCISION DE L'ARCOP PORTANT SUR UN RECOURS\"",
+      "category": "false_negative",
+      "severity": "MEDIUM",
+      "detail": "Accent NFD non reconnu -> 'COMMUNIQUE'",
+      "actual": "'COMMUNIQUE'",
+      "expected": ""
+    },
+    {
+      "case_id": "aec_cls_none_input",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "None",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "AttributeError: 'NoneType' object has no attribute 'upper'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_cls_int_input",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "123",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "AttributeError: 'int' object has no attribute 'upper'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "aec_cls_list_input",
+      "module": "agent_extracteur_communiques",
+      "function": "classify_raw_type",
+      "input": "['ANNULATION']",
+      "category": "crash",
+      "severity": "HIGH",
+      "detail": "AttributeError: 'list' object has no attribute 'upper'",
+      "actual": null,
+      "expected": "Gestion propre sans exception non gérée"
+    },
+    {
+      "case_id": "ib_fm_multiline_yaml",
+      "module": "ingest_bulletin",
+      "function": "parse_frontmatter",
+      "input": "'---\\nobjet: |\\n  Ligne 1\\n  Ligne 2\\nautorite: MIN\\n---\\nbody'",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "YAML multiligne '|' non supporté : {'objet': '|', 'autorite': 'MIN'}",
+      "actual": "{'objet': '|', 'autorite': 'MIN'}",
+      "expected": ""
+    },
+    {
+      "case_id": "ib_fm_yaml_list",
+      "module": "ingest_bulletin",
+      "function": "parse_frontmatter",
+      "input": "'---\\ntags:\\n  - btp\\n  - route\\n---\\nbody'",
+      "category": "bad_output",
+      "severity": "MEDIUM",
+      "detail": "Liste YAML perdue : {'tags': ''}",
+      "actual": "{'tags': ''}",
+      "expected": ""
+    },
+    {
+      "case_id": "leb_bd_novembre",
+      "module": "llm_extract_bulletin",
+      "function": "_bulletin_digits",
+      "input": "'Novembre 2026'",
+      "category": "bad_output",
+      "severity": "HIGH",
+      "detail": "Prefix regex tronque 'No' de 'Novembre' -> 'vembre_2026'",
+      "actual": "'vembre_2026'",
+      "expected": ""
+    },
+    {
+      "case_id": "lc_json_prose_with_brace_before",
+      "module": "llm_client",
+      "function": "_parse_json_robust",
+      "input": "'Note {info}: {\"a\": 1}'",
+      "category": "false_negative",
+      "severity": "MEDIUM",
+      "detail": "Accolade dans le texte avant le JSON fait échouer l'extraction regex",
+      "actual": null,
+      "expected": ""
+    }
+  ]
+}

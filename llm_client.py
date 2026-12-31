@@ -95,20 +95,45 @@ def _strip_json_fences(content: str) -> str:
     return txt
 
 
-def _parse_json_robust(content: str) -> Optional[Dict[str, Any]]:
+def _reject_non_finite(val: str):
+    raise ValueError(f"Non-finite JSON constant rejected: {val}")
+
+
+def _parse_json_robust(content: Any) -> Optional[Dict[str, Any]]:
+    if not isinstance(content, str):
+        return None
     cleaned = _strip_json_fences(content)
     if not cleaned:
         return None
-    for candidate in (cleaned, re.search(r"\{.*\}", cleaned, re.DOTALL).group(0) if re.search(r"\{.*\}", cleaned, re.DOTALL) else ""):
-        if not candidate:
-            continue
-        # Remove trailing commas before } or ]
-        repaired = re.sub(r",\s*([}\]])", r"\1", candidate)
+
+    def _try_load(raw: str) -> Optional[Dict[str, Any]]:
         try:
-            data = json.loads(repaired, strict=False)
+            data = json.loads(raw, strict=True, parse_constant=_reject_non_finite)
             return data if isinstance(data, dict) else {"data": data}
-        except json.JSONDecodeError:
-            continue
+        except (json.JSONDecodeError, ValueError):
+            return None
+
+    # 1. Essai strict direct (ne modifie jamais le contenu des chaînes valides)
+    res = _try_load(cleaned)
+    if res is not None:
+        return res
+
+    # 2. Extraction linéaire O(n) entre premier '{' et dernier '}' (anti-ReDoS)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    candidates = [cleaned]
+    if start != -1 and end > start:
+        candidates.append(cleaned[start : end + 1])
+
+    for cand in candidates:
+        res = _try_load(cand)
+        if res is not None:
+            return res
+        # Réparation des virgules traînantes hors chaînes JSON (parseur léger)
+        repaired = re.sub(r",(\s*[}\]])(?=(?:[^\"\\]|\\.|\"(?:[^\"\\]|\\.)*\")*$)", r"\1", cand)
+        res = _try_load(repaired)
+        if res is not None:
+            return res
     return None
 
 

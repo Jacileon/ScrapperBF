@@ -32,29 +32,36 @@ from sector_classifier import classify_sector
 
 
 def parse_frontmatter(raw: str) -> dict:
-    m = re.match(r"^---\s*\n(.*?)\n---", raw, re.S)
+    if not isinstance(raw, str):
+        return {}
+    clean = raw.lstrip("\ufeff")
+    m = re.match(r"^---\s*\n(.*?)\n---", clean, re.S)
     meta = {}
     if not m:
         return meta
     for line in m.group(1).splitlines():
         if ":" in line:
             k, v = line.split(":", 1)
-            meta[k.strip()] = v.strip().strip('"').strip("'")
+            key = k.strip()
+            if key and " " not in key:
+                meta[key] = v.strip().strip('"').strip("'")
     return meta
 
 
 def detect_type_procedure(text: str) -> str:
+    if not isinstance(text, str):
+        return "Demande de prix"
     t = text.lower()
-    if "manifestation d" in t or "ami " in t:
+    if "manifestation d'intérêt" in t or "manifestation d’intérêt" in t or "manifestation d'interet" in t or re.search(r"(?<!d')(?<!d’)\bami\b", t):
         return "Avis à manifestation d'intérêt"
-    if "appel d'offres ouvert international" in t or "appel d’offres ouvert international" in t:
+    if "appel d'offres ouvert international" in t or "appel d’offres ouvert international" in t or "appel d'offres international" in t or "appel d’offres international" in t:
         return "Appel d'offres ouvert international"
     if "appel d'offres" in t or "appel d’offres" in t:
         return "Appel d'offres ouvert"
     return "Demande de prix"
 
 
-def ingest_avis(conn: sqlite3.Connection, num: str, date_fr: str) -> int:
+def ingest_avis(conn: sqlite3.Connection, num: str, date_fr: str, date_iso: str = "") -> int:
     bulletin_label = f"Quotidien N°{num}"
     avis_dir = Path("telechargements_pdf/03_avis_decoupes") / bulletin_label
     if not avis_dir.exists():
@@ -88,29 +95,56 @@ def ingest_avis(conn: sqlite3.Connection, num: str, date_fr: str) -> int:
             pass
         secteur = classify_sector(f"{objet} {body[:500]}")
 
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO annonces_avis (
-                id, source_file, numero_bulletin, date_parution, pages,
-                categorie_marche, type_procedure, autorite_contractante,
-                objet_marche, secteur_activite, texte_integral, json_brut
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                aid,
-                str(md_path),
-                bulletin,
-                date_par,
-                pages,
-                categorie,
-                type_proc,
-                autorite,
-                objet,
-                secteur,
-                raw,
-                json.dumps({"source": "segment_and_crop"}, ensure_ascii=False),
-            ),
-        )
+        cols_avis = {r[1] for r in conn.execute("PRAGMA table_info(annonces_avis)").fetchall()}
+        if "date_parution_iso" in cols_avis and date_iso:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO annonces_avis (
+                    id, source_file, numero_bulletin, date_parution, date_parution_iso, pages,
+                    categorie_marche, type_procedure, autorite_contractante,
+                    objet_marche, secteur_activite, texte_integral, json_brut
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    aid,
+                    str(md_path),
+                    bulletin,
+                    date_par,
+                    date_iso,
+                    pages,
+                    categorie,
+                    type_proc,
+                    autorite,
+                    objet,
+                    secteur,
+                    raw,
+                    json.dumps({"source": "segment_and_crop"}, ensure_ascii=False),
+                ),
+            )
+        else:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO annonces_avis (
+                    id, source_file, numero_bulletin, date_parution, pages,
+                    categorie_marche, type_procedure, autorite_contractante,
+                    objet_marche, secteur_activite, texte_integral, json_brut
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    aid,
+                    str(md_path),
+                    bulletin,
+                    date_par,
+                    pages,
+                    categorie,
+                    type_proc,
+                    autorite,
+                    objet,
+                    secteur,
+                    raw,
+                    json.dumps({"source": "segment_and_crop"}, ensure_ascii=False),
+                ),
+            )
         inserted += 1
     conn.commit()
     print(f"[OK] Avis {num} insérés : {inserted}")
@@ -175,15 +209,19 @@ def main():
     parser.add_argument("--year", type=int, default=date.today().year, help="Année du bulletin")
     args = parser.parse_args()
 
-    num = re.sub(r"[^\d]", "", args.bulletin) or args.bulletin
+    raw_b = re.sub(r"[\s()]+", "_", str(args.bulletin).strip()).strip("_")
+    raw_b = re.sub(r"^(?:quotidien_?)?n[°o]?_?", "", raw_b, flags=re.I)
+    num = re.sub(r"[^\dA-Za-z_-]", "", raw_b) or args.bulletin
     date_iso = args.date_iso or f"{args.year}-01-01"
     date_fr = args.date_fr or date_iso
 
     conn = sqlite3.connect(DB_PATH)
     conn.execute("PRAGMA journal_mode=WAL;")
-    ingest_avis(conn, num, date_fr)
-    ingest_resultats(conn, num, date_fr, date_iso, args.year)
-    conn.close()
+    try:
+        ingest_avis(conn, num, date_fr, date_iso=date_iso)
+        ingest_resultats(conn, num, date_fr, date_iso, args.year)
+    finally:
+        conn.close()
 
 
 if __name__ == "__main__":

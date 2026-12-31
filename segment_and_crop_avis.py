@@ -81,10 +81,10 @@ def extraire_metadonnees_pdf(pdf_path: str):
                 best = max(valid_matches, key=sort_key)
                 return f"Quotidien N°{best.group(1).strip()}", best.group(2).strip()
                 
-            # Priorité 3: Date 2026 isolée dans la page de garde
-            d_2026 = re.search(r'(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+2026', txt_clean, re.I)
-            if d_2026 and fn_num:
-                return f"Quotidien N°{fn_num}", d_2026.group(0).strip()
+            # Priorité 3: Date isolée (2024..2099) dans la page de garde
+            d_iso_p3 = re.search(r'(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\s+\d{1,2}\s+[A-Za-zÀ-ÿ]+\s+20\d{2}', txt_clean, re.I)
+            if d_iso_p3 and fn_num:
+                return f"Quotidien N°{fn_num}", d_iso_p3.group(0).strip()
     except Exception as e:
         print(f"  [Avertissement] Impossible de lire les métadonnées p.1 de {pdf_path}: {e}")
 

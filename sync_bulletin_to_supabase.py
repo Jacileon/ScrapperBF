@@ -115,11 +115,7 @@ def sqlite_cols(scur, table) -> List[str]:
 
 
 def _ids(scur, sql, params) -> List:
-    try:
-        return [r[0] for r in scur.execute(sql, params).fetchall()]
-    except Exception as e:
-        print(f"  [sync Supabase] erreur requête _ids ({sql[:60]}...) : {e}")
-        return []
+    return [r[0] for r in scur.execute(sql, params).fetchall()]
 
 
 def _bulletin_exact_variants(bulletin: str) -> List[str]:
@@ -262,6 +258,7 @@ def _sqlite_pk(scur, table: str) -> List[str]:
 
 def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin: str, dry_run: bool) -> None:
     """Supprime en prod REST les avis/résultats de ce bulletin absents de SQLite (fantômes regex/doublons)."""
+    from urllib.parse import quote as _q
     import requests
     get_hdrs = {"apikey": headers["apikey"], "Authorization": headers["Authorization"]}
     specs = [
@@ -278,9 +275,13 @@ def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin:
     for main_tbl, bcol, del_targets in specs:
         where_sql, where_params = filters[main_tbl]
         local_ids = {r[0] for r in scur.execute(f'SELECT id FROM "{main_tbl}" WHERE {where_sql}', where_params).fetchall()}
+        # Garde-fou anti-destruction massive : ne jamais purger toute la prod si la vue locale est vide.
+        if not local_ids:
+            print(f"  [purge REST] {main_tbl} ignoré : local_ids vide (protection anti-suppression prod).")
+            continue
         try:
             bvars = _bulletin_exact_variants(bulletin)
-            in_b = "(" + ",".join(f'"{v}"' for v in bvars) + ")"
+            in_b = "(" + ",".join('"' + _q(str(v), safe="") + '"' for v in bvars) + ")"
             resp = requests.get(f"{sb_url}/rest/v1/{main_tbl}?{bcol}=in.{in_b}&select=id&limit=1000", headers=get_hdrs, timeout=20)
             if not resp.ok:
                 print(f"  [purge REST] {main_tbl} GET HTTP {resp.status_code}: {resp.text[:120]}")
@@ -289,7 +290,7 @@ def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin:
         except Exception as e:
             print(f"  [purge REST] {main_tbl} erreur GET: {e}")
             continue
-        stale = sorted(prod_ids - local_ids)
+        stale = sorted(str(x) for x in (prod_ids - local_ids))
         if not stale:
             continue
         if dry_run:
@@ -297,7 +298,7 @@ def _purge_stale_rest(sb_url: str, headers: dict, scur, filters: dict, bulletin:
             continue
         purged = 0
         for i in range(0, len(stale), 50):
-            in_expr = "(" + ",".join(stale[i : i + 50]) + ")"
+            in_expr = "(" + ",".join('"' + _q(str(x), safe="") + '"' for x in stale[i : i + 50]) + ")"
             for dtbl, fk_col in del_targets:
                 try:
                     rd = requests.delete(f"{sb_url}/rest/v1/{dtbl}?{fk_col}=in.{in_expr}", headers=get_hdrs, timeout=20)
@@ -330,6 +331,7 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
         "Prefer": "resolution=merge-duplicates,return=minimal",
     }
     total = 0
+    had_errors = False
     print(f"[sync Supabase REST] bulletin {bulletin} ({'dry-run' if dry_run else 'écriture'}).")
     _purge_stale_rest(sb_url, headers, scur, filters, bulletin, dry_run)
     for table in CONTENT_ORDER:
@@ -377,6 +379,7 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
                         _t.sleep(min(10, 2 ** min(_attempt, 3)))
                         continue
                     print(f"  [{table}] erreur réseau REST définitive: {exc}")
+                    had_errors = True
                     break
                 if resp.status_code in (200, 201, 204):
                     ok += len(batch)
@@ -387,6 +390,7 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
                         _t.sleep(min(10, 2 ** min(_attempt, 3)))
                         continue
                     print(f"  [{table}] erreur REST {resp.status_code} après retries: {resp.text[:160]}")
+                    had_errors = True
                     break
                 if resp.status_code == 400 and "PGRST204" in resp.text and "Could not find the '" in resp.text:
                     missing_col = resp.text.split("Could not find the '", 1)[1].split("'", 1)[0]
@@ -400,6 +404,7 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
                             r1 = requests.post(url, headers=headers, json=[single], timeout=30)
                         except requests.RequestException as exc:
                             print(f"  [{table}] erreur réseau ligne {single.get('id')}: {exc}")
+                            had_errors = True
                             continue
                         if r1.status_code in (200, 201, 204):
                             ok += 1
@@ -409,14 +414,24 @@ def _sync_via_rest(scur, bulletin: str, dry_run: bool = False) -> int:
                                 r2 = requests.post(url, headers=headers, json=[single_no_fk], timeout=30)
                                 if r2.status_code in (200, 201, 204):
                                     ok += 1
+                                else:
+                                    had_errors = True
                             except requests.RequestException as exc:
                                 print(f"  [{table}] erreur réseau fallback FK {single.get('id')}: {exc}")
+                                had_errors = True
+                        else:
+                            had_errors = True
                     break
                 print(f"  [{table}] erreur REST {resp.status_code}: {resp.text[:160]}")
+                had_errors = True
                 break
+        if ok < len(rows):
+            had_errors = True
         print(f"  [{table}] {ok}/{len(rows)} upsert (REST).")
         total += ok
-    print(f"[sync Supabase REST] terminé : {total} ligne(s).")
+    print(f"[sync Supabase REST] terminé : {total} ligne(s){' (avec erreurs)' if had_errors else ''}.")
+    if had_errors:
+        return -1
     return total
 
 
@@ -461,7 +476,7 @@ def sync_bulletin(bulletin: str, dry_run: bool = False) -> int:
     except Exception as e:  # noqa: BLE001
         pconn.rollback()
         print(f"[sync Supabase] échec, rollback : {type(e).__name__} {e}", file=sys.stderr)
-        total = 0
+        total = -1
     finally:
         try:
             pconn.close()
@@ -477,8 +492,8 @@ def main() -> int:
     ap.add_argument("--bulletin", required=True, help="Numéro de bulletin (ex. 4547).")
     ap.add_argument("--dry-run", action="store_true", help="Compte sans écrire.")
     args = ap.parse_args()
-    sync_bulletin(args.bulletin, dry_run=args.dry_run)
-    return 0
+    res = sync_bulletin(args.bulletin, dry_run=args.dry_run)
+    return 0 if res >= 0 else 1
 
 
 if __name__ == "__main__":

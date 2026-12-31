@@ -46,7 +46,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 # Configuration du répertoire racine
 BASE_DIR = Path(__file__).resolve().parent
@@ -169,17 +169,25 @@ def interrogater_secop(taille_page: int = 15) -> List[Dict]:
         return []
 
 
-def extraire_numero_bulletin(titre: str) -> Optional[str]:
+def extraire_numero_bulletin(titre: Any) -> Optional[str]:
     """Extrait le numéro de quotidien depuis le titre (ex: 'Quotidien n° 4539 bis' -> '4539_bis')."""
-    if not titre:
+    if not isinstance(titre, str) or not titre.strip():
         return None
-    m = re.search(r"[Nn][°o\s]+(\d{3,4}(?:\s*\(?(?:bis|ter|quater)\)?)?)", titre, re.IGNORECASE)
+    clean = titre.replace("\x00", " ")
+    # 1. Motif explicite N° / n° / num + numéro (supporte bis/ter/quater et doubles 4565-4566)
+    m = re.search(
+        r"\b[Nn][°oº]\s*(\d{3,4}(?:[-_]\d{3,4}|\s*\(?(?:bis|ter|quater)\)?)?)(?!\d)",
+        clean,
+        re.IGNORECASE,
+    )
     if m:
-        val = re.sub(r"[\s()]+", "_", m.group(1)).strip("_").lower()
-        return val
-    m2 = re.search(r"\b(\d{4})\b", titre)
-    if m2:
-        return m2.group(1)
+        val = re.sub(r"[\s()\-]+", "_", m.group(1)).strip("_").lower()
+        return val if val != "0000" else None
+    # 2. Numéro isolé à 4 chiffres qui n'est PAS une année 2020..2035
+    for m2 in re.finditer(r"(?<!\d)(\d{4})(?!\d)", clean):
+        cand = m2.group(1)
+        if not (2020 <= int(cand) <= 2035):
+            return cand
     return None
 
 
@@ -188,17 +196,25 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
     Télécharge et classe tous les PDF d'une parution SECOP s'ils ne sont pas déjà présents.
     Retourne la liste des (numero, raw_path, classified_path, date_publication) téléchargés.
     """
+    if not isinstance(item, dict):
+        logger.warning("Item SECOP invalide (type %s) — ignoré.", type(item).__name__)
+        return []
     pub_id = item.get("id")
-    titre = item.get("titre", "").strip()
+    if pub_id is None or not re.fullmatch(r"\d+", str(pub_id).strip()):
+        logger.warning("pub_id SECOP invalide (%r) — ignoré.", pub_id)
+        return []
+    pub_id = str(pub_id).strip()
+    raw_titre = item.get("titre")
+    titre = raw_titre.strip() if isinstance(raw_titre, str) else ""
     date_pub_str = item.get("datePublication")
-    pdfs = item.get("pdfs", [])
-    if not pdfs:
+    pdfs = item.get("pdfs")
+    if not isinstance(pdfs, list) or not pdfs:
         logger.warning("Aucun fichier PDF rattaché à la parution : %s (ID: %s)", titre, pub_id)
         return []
 
     # Date de parution
     dt = None
-    if date_pub_str:
+    if isinstance(date_pub_str, str) and date_pub_str.strip():
         try:
             dt = datetime.datetime.fromisoformat(date_pub_str.split("T")[0]).date()
         except Exception as e:
@@ -216,8 +232,19 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
     base_num = extraire_numero_bulletin(titre)
 
     for pdf_info in pdfs:
-        rang = pdf_info.get("rang", 1)
-        pdf_nom = (pdf_info.get("nom") or "").strip()
+        if not isinstance(pdf_info, dict):
+            continue
+        raw_rang = pdf_info.get("rang", 1)
+        try:
+            rang = int(raw_rang)
+        except (TypeError, ValueError):
+            logger.warning("Rang PDF invalide (%r) pour ID %s — ignoré.", raw_rang, pub_id)
+            continue
+        if rang < 1:
+            logger.warning("Rang PDF hors borne (%d) pour ID %s — ignoré.", rang, pub_id)
+            continue
+        raw_nom = pdf_info.get("nom")
+        pdf_nom = raw_nom.strip() if isinstance(raw_nom, str) else ""
         num = extraire_numero_bulletin(pdf_nom) or base_num
         if not num:
             logger.warning("Impossible d'extraire le numéro depuis '%s' / '%s'", pdf_nom, titre)
@@ -261,6 +288,10 @@ def telecharger_un_bulletin(item: Dict) -> List[Tuple[str, Path, Path, datetime.
                         continue
                     if not content.startswith(b"%PDF-"):
                         logger.warning("Contenu reçu invalide (en-tête %r != %%PDF-), nouvel essai...", content[:16])
+                        time.sleep(3)
+                        continue
+                    if b"%%EOF" not in content[-1024:]:
+                        logger.warning("PDF reçu tronqué (%%EOF absent), nouvel essai...")
                         time.sleep(3)
                         continue
 
@@ -518,7 +549,7 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
     logger.info("3/5. Ingestion squelette des avis...")
     if not executer_script_pipeline(
         "ingest_bulletin.py",
-        ["--bulletin", num_digits, "--date-iso", date_iso, "--year", annee_str],
+        ["--bulletin", num_key, "--date-iso", date_iso, "--year", annee_str],
     ):
         erreurs_critiques.append("ingest_bulletin.py")
     # NOTE : enrich_avis_from_md.py (regex) est définitivement supprimé du pipeline.
@@ -572,7 +603,10 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
     try:
         from sync_bulletin_to_supabase import sync_bulletin as _sync_sb
         logger.info("6/6. Synchronisation du bulletin vers Supabase (prod)...")
-        _sync_sb(num_key)
+        sync_res = _sync_sb(num_key)
+        if isinstance(sync_res, int) and sync_res < 0:
+            logger.error("6/6. Échec Sync Supabase (code %d) pour N°%s.", sync_res, num_key)
+            erreurs_critiques.append(f"sync_bulletin_to_supabase(code={sync_res})")
     except Exception as e:  # noqa: BLE001
         logger.error("6/6. Échec Sync Supabase : %s", e)
         erreurs_critiques.append(f"sync_bulletin_to_supabase({e})")
