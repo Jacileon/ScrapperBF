@@ -404,7 +404,11 @@ def _extract_avis_for_bulletin(
 
         for fut in as_completed(futures):
             row, source_txt, user_msg = futures[fut]
-            data = fut.result()
+            try:
+                data = fut.result()
+            except Exception as exc:
+                logger.warning("Extraction avis %s exception worker : %s", row["id"], exc)
+                data = None
             if not data:
                 stats["anomalies"].append({"id": row["id"], "type": "avis", "reason": "échec appel LLM"})
                 continue
@@ -435,7 +439,7 @@ def _extract_avis_for_bulletin(
                         return False
                 return True
 
-            if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
+            if not _lots_valid(lots) or ((_to_int(data.get("nombre_lots")) or 1) > max(1, len(lots))):
                 retry_data = llm_client.chat_json(
                     system_prompt,
                     user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
@@ -507,14 +511,13 @@ def _extract_avis_for_bulletin(
                     new_lots = retry_data.get("lots") if isinstance(retry_data.get("lots"), list) else []
                     _apply_and_revalidate(retry_data, new_lots)
 
-            if not _lots_valid(lots) or (_to_int(data.get("nombre_lots")) or 1) > len(lots):
-                retry_data = llm_client.chat_json(
-                    system_prompt,
-                    user_msg + "\n\nIMPORTANT : chaque élément de 'lots' doit être un objet JSON valide avec 'titre' non vide, sans clés parasites. Si le marché comporte plusieurs lots, liste CHAQUE lot séparément dans 'lots'.",
-                    _AVIS_SCHEMA_HINT,
-                )
-                if retry_data and isinstance(retry_data.get("lots"), list) and _lots_valid(retry_data["lots"]) and len(retry_data["lots"]) >= len(lots):
-                    _apply_and_revalidate(retry_data, retry_data["lots"])
+            # Ne pas écraser une liste JSON criteres_eligibilite déjà extraite par extract_criteres_llm.py
+            existing_crit = str(row["criteres_eligibilite"] or "").strip() if "criteres_eligibilite" in row.keys() else ""
+            if existing_crit.startswith("[") and existing_crit.endswith("]") and existing_crit != "[]":
+                if isinstance(val_res.get("sanitized"), dict):
+                    val_res["sanitized"]["criteres_eligibilite"] = None
+                else:
+                    candidate["criteres_eligibilite"] = None
 
             sanitized = val_res.get("sanitized") or candidate
             rem_text = str(sanitized.get("remarque") or "").strip()
@@ -794,6 +797,13 @@ def _extract_resultats_for_bulletin(
             conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (res_id,))
             conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (res_id,))
             conn.execute("DELETE FROM resultats_marches WHERE id = ?", (res_id,))
+            # Si on sauvegarde un sous-dossier uXXX_dXX, purger l'ancien éventuel enregistrement fusionné uXXX
+            m_sub = re.match(r"^(u\d+)_d\d+$", ukey, re.IGNORECASE)
+            if m_sub:
+                parent_id = f"RES_N{num_digits}_{m_sub.group(1)}"
+                conn.execute("DELETE FROM resultats_soumissionnaires WHERE resultat_id = ?", (parent_id,))
+                conn.execute("DELETE FROM resultats_lots WHERE resultat_id = ?", (parent_id,))
+                conn.execute("DELETE FROM resultats_marches WHERE id = ?", (parent_id,))
 
             conn.execute(
                 """
@@ -948,7 +958,8 @@ def _extract_communiques_for_bulletin(
             f"SELECT * FROM communiques WHERE numero_bulletin IN ({_bmarks}) "
             f"OR (bulletin_num = ? AND (numero_bulletin IS NULL OR numero_bulletin = '' "
             f"OR (LOWER(numero_bulletin) NOT LIKE '%bis%' AND LOWER(numero_bulletin) NOT LIKE '%ter%' "
-            f"AND LOWER(numero_bulletin) NOT LIKE '%quater%' AND numero_bulletin NOT LIKE '%\\_%' ESCAPE '\\'))) "
+            f"AND LOWER(numero_bulletin) NOT LIKE '%quater%' AND numero_bulletin NOT LIKE '%-%' "
+            f"AND numero_bulletin NOT LIKE '%\\_%' ESCAPE '\\'))) "
             f"ORDER BY id",
             (*_bvars, int(num_digits)),
         ).fetchall()
@@ -981,6 +992,7 @@ def _extract_communiques_for_bulletin(
             and not (data.get("signataire") or "").strip()
         ):
             conn.execute("DELETE FROM communiques WHERE id = ?", (row["id"],))
+            conn.commit()
             continue
         conn.execute(
             """

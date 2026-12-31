@@ -277,7 +277,7 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
 
     def window_date_fallback(iso):
         if not iso:
-            return "Novembre 2026"
+            return str(date.today().year)
         parts = iso.split("-")
         return f"{parts[2]}/{parts[1]}/{parts[0]}" if len(parts) == 3 else iso
 
@@ -491,7 +491,7 @@ def build_bootstrap_payload(db_path: Path = DB_PATH, conn=None) -> dict:
             "lots": r["nombre_lots"] or len(lots) or 1,
             "detail_lots": lots,
             "financing": r["source_financement"] or "Budget de l'État",
-            "fiscal_year": r["exercice_budgetaire"] or "2026",
+            "fiscal_year": r["exercice_budgetaire"] or str(date.today().year),
             "delai_execution": r["delai_execution_jours"],
             "delai_validite": r["delai_validite_offres_jours"],
             "deposit_place": r["lieu_depot_offres"],

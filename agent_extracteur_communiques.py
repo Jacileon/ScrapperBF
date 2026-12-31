@@ -61,7 +61,13 @@ STRONG_TRIGGER_RE = re.compile(
 
 # Faux positifs fréquents dans les résultats ou avis standards
 FALSE_POSITIVE_LINE_RE = re.compile(
-    r'\b(?:non\s+communiqu[ée]|montant\s+non\s+communiqu[ée]|publi[ée]\s+par\s+erreur\s+par\s+communiqu[ée])\b',
+    r'(?:'
+    r'\bnon\s+communiqu[ée]s?\b'
+    r'|\bmontant\s+(?:non\s+)?communiqu[ée]s?\b'
+    r'|\b[ée]t[ée]\s+communiqu[ée]s?\s+(?:aux|à\s+la|au)\b'
+    r'|\bcommuniqu[ée]s?\s+à\s+la\s+commission\b'
+    r'|\bpubli[ée]\s+par\s+erreur\s+par\s+communiqu[ée]\b'
+    r')',
     re.IGNORECASE
 )
 
@@ -134,18 +140,21 @@ def date_fr_du_bulletin(num_bulletin) -> str:
             from pathlib import Path
             p = Path(__file__).resolve().parent / "data_bulletins_calendrier.json"
             for e in json.loads(p.read_text(encoding="utf-8")):
-                key = _re.sub(r"\D", "", str(e.get("num", "")))
-                if key:
-                    _CALENDRIER_CACHE[key] = e.get("date_fr") or ""
+                raw_k = str(e.get("num", "")).strip()
+                norm_k = _re.sub(r"[\s()\-]+", "_", raw_k).strip("_").lower()
+                if norm_k:
+                    _CALENDRIER_CACHE[norm_k] = e.get("date_fr") or ""
+                dig_k = _re.sub(r"\D", "", raw_k)
+                if dig_k and dig_k == norm_k:
+                    _CALENDRIER_CACHE[dig_k] = e.get("date_fr") or ""
         except Exception as e:
             log.warning("Calendrier communiqués illisible (%s).", e)
             _CALENDRIER_CACHE = {}
     raw = str(num_bulletin or "").strip()
-    key = _re.sub(r"[\s()]+", "_", raw).strip("_").lower()
+    key = _re.sub(r"[\s()\-]+", "_", raw).strip("_").lower()
     if key in _CALENDRIER_CACHE:
         return _CALENDRIER_CACHE[key]
-    digits = _re.sub(r"\D", "", raw)
-    return _CALENDRIER_CACHE.get(digits, "")
+    return ""
 
 
 def extraire_date_parution(pdf_path: str, first_page_text: str) -> str:
@@ -370,7 +379,7 @@ def extract_communiques_from_pdf(pdf_path: str, num_bulletin) -> List[Dict[str, 
 def discover_pdfs() -> Dict[str, str]:
     """Recense tous les bulletins PDF uniques indexés par identifiant (ex: '4552', '4552_bis', '4560_4561')."""
     pdf_dict: Dict[str, str] = {}
-    for pattern in ["telechargements_pdf_classes/**/*.pdf", "bulletins_pdf/*.pdf", "*.pdf"]:
+    for pattern in ["telechargements_pdf_classes/**/*.pdf", "telechargements_pdf/*.pdf", "bulletins_pdf/*.pdf", "*.pdf"]:
         for p in glob.glob(pattern, recursive=True):
             if "01_sections_pdf" in p:
                 continue

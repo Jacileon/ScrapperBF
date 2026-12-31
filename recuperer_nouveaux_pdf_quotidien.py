@@ -567,8 +567,10 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
 
     # 4. Extraction et structuration des Communiqués
     logger.info("4/5. Extraction et structuration des Communiqués...")
-    executer_script_pipeline("agent_extracteur_communiques.py", ["--bulletin", num_key])
-    executer_script_pipeline("agent_structureur_communiques.py", ["--only-brut"])
+    if not executer_script_pipeline("agent_extracteur_communiques.py", ["--bulletin", num_key]):
+        logger.warning("4/5. agent_extracteur_communiques.py a retourné un code d'erreur pour N°%s.", num_key)
+    if not executer_script_pipeline("agent_structureur_communiques.py", ["--only-brut"]):
+        logger.warning("4/5. agent_structureur_communiques.py a retourné un code d'erreur pour N°%s.", num_key)
 
     # 4b. Filet de sécurité « ceinture + bretelles » sur les dates de communiqués.
     _redater_communiques_du_bulletin(num_key, dt)
@@ -596,7 +598,8 @@ def traiter_nouveau_bulletin(num: str, pdf_path: Path, dt: datetime.date) -> boo
 
     # 5. Rapprochement résultats <-> avis
     logger.info("5/5. Rapprochement automatique résultats <-> avis...")
-    executer_script_pipeline("link_avis_resultats.py")
+    if not executer_script_pipeline("link_avis_resultats.py"):
+        logger.warning("5/5. link_avis_resultats.py a retourné un code d'erreur.")
 
     # 6. Synchronisation ciblée vers Supabase (prod). No-op tant que PG_DSN
     # n'est pas renseignée. Ne pousse QUE les tables de contenu de ce bulletin.
@@ -770,8 +773,14 @@ def executer_cycle_veille(download_only: bool = False, taille_page: int = 15) ->
                     if not pdf_path.exists():
                         logger.warning("PDF introuvable pour reprise N°%s (%s).", p_num, pdf_path)
                         continue
-                    if traiter_nouveau_bulletin(p_num, pdf_path, datetime.date.today()):
-                        _r2_upload_pdf(pdf_path, pdf_path, p_num)
+                    dt_rep = datetime.date.today()
+                    isocal_r = dt_rep.isocalendar()
+                    cls_rep = CLASSES_DIR / str(dt_rep.year) / f"{dt_rep.month:02d}" / f"Semaine_{isocal_r[1]:02d}" / pdf_path.name
+                    if not cls_rep.exists():
+                        cls_rep.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(str(pdf_path), str(cls_rep))
+                    if traiter_nouveau_bulletin(p_num, pdf_path, dt_rep):
+                        _r2_upload_pdf(pdf_path, cls_rep, p_num)
                         retraites_ok += 1
                 if retraites_ok:
                     synchroniser_plateforme()

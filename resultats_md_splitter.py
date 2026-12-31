@@ -110,7 +110,7 @@ def render_chunk_markdown(chunk: dict, bulletin_nom: str, annee: str,
 
 def parse_md_to_unit(md_path: Path) -> dict:
     """Reconstitue le dict `unit` complet depuis un fichier .md généré par `render_chunk_markdown`."""
-    content = Path(md_path).read_text(encoding="utf-8")
+    content = Path(md_path).read_text(encoding="utf-8", errors="replace").lstrip("\ufeff").replace("\x00", "")
     meta = {}
     m_fm = re.match(r"^---\s*\n(.*?)\n---\s*\n", content, re.DOTALL)
     if m_fm:
@@ -120,13 +120,18 @@ def parse_md_to_unit(md_path: Path) -> dict:
             k, raw_v = line.split(":", 1)
             k = k.strip()
             raw_v = raw_v.strip()
-            try:
-                meta[k] = json.loads(raw_v)
-            except Exception:
-                meta[k] = raw_v.strip("\"'")
+            if raw_v.lower() == "false":
+                meta[k] = False
+            elif raw_v.lower() == "true":
+                meta[k] = True
+            else:
+                try:
+                    meta[k] = json.loads(raw_v)
+                except Exception:
+                    meta[k] = raw_v.strip("\"'")
 
     m_body = re.search(
-        r"<!-- DEBUT_TEXTE_APLATI -->\s*\n(.*?)\n<!-- FIN_TEXTE_APLATI -->",
+        r"<!-- DEBUT_TEXTE_APLATI -->\s*\n(.*)\n<!-- FIN_TEXTE_APLATI -->",
         content,
         re.DOTALL,
     )
@@ -270,11 +275,12 @@ def split_pdf_to_md(pdf_path: str, bulletin_nom: str, annee: str,
 
 
 def _chunk_group_index(name: str) -> Optional[Tuple[str, int]]:
-    """Extrait (groupe, index) d'un nom de chunk : `..._lot1_c03_...` → (groupe, 3).
-
-    Le groupe est le nom de fichier tronqué avant `_cNN_` / `_pNN_` (bulletin,
-    unité, dossier et lot). Retourne None si le nom n'est pas un chunk."""
-    m = re.match(r"^(?P<grp>.+)_(?P<sch>[cp])(?P<idx>\d+)_(?P<aut>.+)$", name)
+    """Extrait (groupe, index) d'un nom de chunk : `..._lot1_c03_...` → (groupe, 3)."""
+    if not isinstance(name, str) or not name:
+        return None
+    m = re.match(r"^(?P<grp>.+?_lot[^_]+)_(?P<sch>[cp])(?P<idx>\d+)_(?P<aut>.+)$", name)
+    if not m:
+        m = re.match(r"^(?P<grp>[^_]+(?:_[^_]+)*?)_(?P<sch>[cp])(?P<idx>\d+)_(?P<aut>.+)$", name)
     if not m:
         return None
     return m.group("grp"), int(m.group("idx"))
@@ -431,7 +437,7 @@ def split_folders_to_md(
                 deja_en_base.add(r[0].strip().upper())
                 m = re.search(r"N\s*(\d{4}(?:\s*\(?bis\)?)?)", r[0], re.I)
                 if m:
-                    deja_en_base.add(f"N{re.sub(r'\\s+', '', m.group(1))}".upper())
+                    deja_en_base.add(f"N{re.sub(r'\s+', '', m.group(1))}".upper())
         conn.close()
 
     tasks = []

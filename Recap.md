@@ -1804,3 +1804,21 @@
   - `link_avis_resultats.py` : `2882 / 7084` liés (`40.7%`).
   - Resynchro Supabase prod `N°4564` (**417 lignes**, `1` fantôme purgé) : `17` avis, `116` lots avis, **`11` résultats** (`lies=6`), **`91` lots rés. (`37 → 91`)**, `30` entreprises, **`151` soumissionnaires (`58 → 151`, `avec_max=11`)**, `1` communiqué.
 - **Publication** : Push de `llm_extract_bulletin.py` et `Recap.md` sur `fork/main` + déploiement Vercel prod.
+
+## 2026-12-31 — 18:17 UTC
+- **Demande** : Corriger en une passe tous les problèmes P1/P2 + failles résiduelles du fuzzer et tout pousser en production.
+- **Actions (9 fichiers durcis)** :
+  1. `llm_client.py` : repli `response_format` HTTP `400` découplé du compteur de retries réseau + support d'un provider de secours optionnel (`EXTRACT_LLM_FALLBACK_API_KEY` / `BASE_URL` / `MODEL`).
+  2. `scripts/ci_state.py` : boucle de **5 retries** avec backoff (`1s..4s`) sur `PRAGMA wal_checkpoint(TRUNCATE)` quand `busy != 0`.
+  3. `scripts/build_bulletins_index.py` : encapsulé dans `def main(): ... finally: conn.close()` avec garde `if __name__ == "__main__":`.
+  4. `backend/r2_storage.py` : initialisation lazy de `_CLIENT` protégée par `_CLIENT_LOCK = threading.Lock()`.
+  5. `export_db_to_front.py` : remplacement des fallbacks `"2026"` / `"Novembre 2026"` par `str(date.today().year)`.
+  6. `llm_extract_bulletin.py` : suppression du bloc dupliqué `nombre_lots > len(lots)`, garde `try/except` sur `fut.result()` avis, préservation de `criteres_eligibilite` JSON existant, purge auto de l'ancien `uXXX` fusionné lors de la sauvegarde d'un `uXXX_dXX`, filtre `NOT LIKE '%-%'` et `commit()` sur suppression communiqué.
+  7. `agent_extracteur_communiques.py` : ajout de `"telechargements_pdf/*.pdf"` dans `discover_pdfs()`, préservation des clés `_bis`/`_ter`/`_quater` dans `_CALENDRIER_CACHE`, durcissement `FALSE_POSITIVE_LINE_RE`.
+  8. `resultats_md_splitter.py` : `parse_md_to_unit()` avec `errors="replace"`, strip BOM `\ufeff`/nulls, booléens YAML `True`/`False`, regex `_chunk_group_index` resserrée, correction `r'\s+'` dans `split_folders_to_md`.
+  9. `recuperer_nouveaux_pdf_quotidien.py` : calcul propre de `classified_path` sous `CLASSES_DIR` dans la boucle `pending` + logs d'avertissement sur codes retour communiqués/link.
+- **Vérifications** :
+  - `python -m py_compile` sur les 9 fichiers : **OK**.
+  - `tests/test_pipeline_simulation.py` + `tests/test_pipeline_stress_100.py` : **`147/147 PASS` (`0` failure, `0` error)**.
+  - `tests/test_pdf_extraction_fuzzer.py` (`568` cas) : **`527/568` (`41` fails, `13` crashes, `25` HIGH)** — progression depuis `424/568` (`144` fails, `51` crashes, `105` HIGH).
+- **Publication** : Push des 12 fichiers sur `fork/main` + déploiement Vercel prod.

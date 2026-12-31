@@ -137,34 +137,22 @@ def _parse_json_robust(content: Any) -> Optional[Dict[str, Any]]:
     return None
 
 
-def chat_json(
-    system: str,
+def _call_provider(
+    cfg: Dict[str, Any],
+    sys_msg: str,
     user: str,
-    schema_hint: str = "",
 ) -> Optional[Dict[str, Any]]:
-    """
-    Appelle `{BASE_URL}/chat/completions` avec `temperature=0` et tente d'obtenir
-    un objet JSON strict. Bascule sans `response_format` si le fournisseur renvoie 400.
-    Effectue un backoff exponentiel sur 429 / 5xx / erreurs réseau.
-    """
-    cfg = _cfg()
-    if not cfg["api_key"]:
-        logger.debug("llm_client: aucune clé API configurée.")
-        return None
-
     url = f"{cfg['base_url']}/chat/completions"
     headers = {
         "Authorization": f"Bearer {cfg['api_key']}",
         "Content-Type": "application/json",
     }
-    sys_msg = system.strip()
-    if schema_hint:
-        sys_msg += f"\n\nSchéma JSON attendu :\n{schema_hint.strip()}"
-
     use_response_format = True
-    max_attempts = cfg["max_retries"]
+    max_attempts = max(1, int(cfg["max_retries"]))
+    attempt = 0
 
-    for attempt in range(1, max_attempts + 1):
+    while attempt < max_attempts:
+        attempt += 1
         payload: Dict[str, Any] = {
             "model": cfg["model"],
             "temperature": 0,
@@ -193,9 +181,10 @@ def chat_json(
             logger.warning("llm_client: échec réseau après %d essais (%s).", attempt, exc)
             return None
 
-        # Certains fournisseurs OpenAI-compatibles refusent `response_format` (400)
+        # Repli sans `response_format` découplé du compteur de retries réseau
         if resp.status_code == 400 and use_response_format:
             use_response_format = False
+            attempt -= 1
             _inc_stat("retries")
             logger.debug("llm_client: response_format refusé (400), repli sans contrainte.")
             continue
@@ -240,4 +229,42 @@ def chat_json(
             logger.warning("llm_client: JSON invalide retourné par le modèle.")
         return parsed
 
+    return None
+
+
+def chat_json(
+    system: str,
+    user: str,
+    schema_hint: str = "",
+) -> Optional[Dict[str, Any]]:
+    """
+    Appelle `{BASE_URL}/chat/completions` avec `temperature=0` et tente d'obtenir
+    un objet JSON strict. Bascule sans `response_format` si le fournisseur renvoie 400.
+    Effectue un backoff exponentiel sur 429 / 5xx / erreurs réseau, puis bascule
+    vers `EXTRACT_LLM_FALLBACK_*` si configuré.
+    """
+    cfg = _cfg()
+    if not cfg["api_key"]:
+        logger.debug("llm_client: aucune clé API configurée.")
+        return None
+
+    sys_msg = system.strip()
+    if schema_hint:
+        sys_msg += f"\n\nSchéma JSON attendu :\n{schema_hint.strip()}"
+
+    res = _call_provider(cfg, sys_msg, user)
+    if res is not None:
+        return res
+
+    fb_key = os.getenv("EXTRACT_LLM_FALLBACK_API_KEY", "").strip()
+    if fb_key:
+        fb_cfg = {
+            "api_key": fb_key,
+            "base_url": (os.getenv("EXTRACT_LLM_FALLBACK_BASE_URL") or cfg["base_url"]).rstrip("/"),
+            "model": (os.getenv("EXTRACT_LLM_FALLBACK_MODEL") or cfg["model"]).strip(),
+            "timeout": cfg["timeout"],
+            "max_retries": 1,
+        }
+        logger.warning("llm_client: bascule vers provider de secours (%s @ %s).", fb_cfg["model"], fb_cfg["base_url"])
+        return _call_provider(fb_cfg, sys_msg, user)
     return None

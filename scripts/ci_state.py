@@ -25,6 +25,7 @@ import datetime
 import os
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent.parent
@@ -116,7 +117,14 @@ def _checkpoint_and_check_db(db_path: Path) -> bool:
     """Checkpoint WAL strict, quick_check et vérification non-vide avant push."""
     con = sqlite3.connect(str(db_path), timeout=30)
     try:
-        ck = con.execute("PRAGMA wal_checkpoint(TRUNCATE);").fetchone()
+        ck = None
+        for attempt in range(1, 6):
+            ck = con.execute("PRAGMA wal_checkpoint(TRUNCATE);").fetchone()
+            if ck is None or ck[0] == 0:
+                break
+            print(f"[ci_state] wal_checkpoint occupé (busy={ck[0]}, essai {attempt}/5)...", file=sys.stderr)
+            if attempt < 5:
+                time.sleep(min(attempt, 4))
         if ck is not None and ck[0] != 0:
             print(f"[ci_state] refus de push : wal_checkpoint occupé (busy={ck[0]}).", file=sys.stderr)
             return False

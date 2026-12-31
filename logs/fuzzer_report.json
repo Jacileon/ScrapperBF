@@ -1,13 +1,13 @@
 {
   "total_cases": 568,
-  "passed": 515,
-  "failures_found": 53,
-  "crashes": 15,
-  "timestamp_utc": "2026-12-31T16:45:06.370748+00:00",
+  "passed": 527,
+  "failures_found": 41,
+  "crashes": 13,
+  "timestamp_utc": "2026-12-31T18:16:57.082715+00:00",
   "seed": 20261231,
   "by_severity": {
-    "HIGH": 36,
-    "MEDIUM": 17
+    "HIGH": 25,
+    "MEDIUM": 16
   },
   "by_module": {
     "recuperer_nouveaux_pdf_quotidien": {
@@ -30,14 +30,14 @@
     },
     "resultats_md_splitter": {
       "total": 63,
-      "passed": 48,
-      "failures": 15,
-      "crashes": 2
+      "passed": 56,
+      "failures": 7,
+      "crashes": 0
     },
     "agent_extracteur_communiques": {
       "total": 99,
-      "passed": 83,
-      "failures": 16,
+      "passed": 87,
+      "failures": 12,
       "crashes": 6
     },
     "ingest_bulletin": {
@@ -134,28 +134,6 @@
       "category": "crash",
       "severity": "HIGH",
       "detail": "PdfminerException: No /Root object! - Is this really a PDF?",
-      "actual": null,
-      "expected": "Gestion propre sans exception non gérée"
-    },
-    {
-      "case_id": "rms_parse_invalid_utf8",
-      "module": "resultats_md_splitter",
-      "function": "parse_md_to_unit",
-      "input": "'invalid_utf8.md (30B)'",
-      "category": "crash",
-      "severity": "HIGH",
-      "detail": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
-      "actual": null,
-      "expected": "Gestion propre sans exception non gérée"
-    },
-    {
-      "case_id": "rms_cgi_none",
-      "module": "resultats_md_splitter",
-      "function": "_chunk_group_index",
-      "input": "None",
-      "category": "crash",
-      "severity": "HIGH",
-      "detail": "TypeError: expected string or bytes-like object, got 'NoneType'",
       "actual": null,
       "expected": "Gestion propre sans exception non gérée"
     },
@@ -308,7 +286,7 @@
       "case_id": "sca_meta_double_num_4565_4566",
       "module": "segment_and_crop_avis",
       "function": "extraire_metadonnees_pdf",
-      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_rfu4gc95\\\\pdfs\\\\Quotidien N°4565-4566.pdf'",
+      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_p5mi_cvs\\\\pdfs\\\\Quotidien N°4565-4566.pdf'",
       "category": "truncation",
       "severity": "HIGH",
       "detail": "Perd '-4566' dans le numéro de bulletin : ('Quotidien N°4565', 'Mercredi 13 janvier 2027')",
@@ -319,7 +297,7 @@
       "case_id": "sca_meta_bis_num_fallback",
       "module": "segment_and_crop_avis",
       "function": "extraire_metadonnees_pdf",
-      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_rfu4gc95\\\\pdfs\\\\Quotidien N°4552 (bis).pdf'",
+      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_p5mi_cvs\\\\pdfs\\\\Quotidien N°4552 (bis).pdf'",
       "category": "truncation",
       "severity": "MEDIUM",
       "detail": "Perd '(bis)' dans le numéro de bulletin : ('Quotidien N°4552', 'Date inconnue')",
@@ -330,7 +308,7 @@
       "case_id": "sca_meta_year_prefix_filename",
       "module": "segment_and_crop_avis",
       "function": "extraire_metadonnees_pdf",
-      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_rfu4gc95\\\\pdfs\\\\2026_Quotidien_4550.pdf'",
+      "input": "'C:\\\\Users\\\\DANIEL\\\\AppData\\\\Local\\\\Temp\\\\scrapperbf_fuzz_p5mi_cvs\\\\pdfs\\\\2026_Quotidien_4550.pdf'",
       "category": "false_positive",
       "severity": "HIGH",
       "detail": "Capture l'année '2026' du nom de fichier au lieu du numéro '4550' : ('Quotidien N°2026', 'Date inconnue')",
@@ -503,94 +481,6 @@
       "expected": ""
     },
     {
-      "case_id": "rms_parse_invalid_utf8",
-      "module": "resultats_md_splitter",
-      "function": "parse_md_to_unit",
-      "input": "'invalid_utf8.md (30B)'",
-      "category": "crash",
-      "severity": "HIGH",
-      "detail": "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
-      "actual": null,
-      "expected": "Gestion propre sans exception non gérée"
-    },
-    {
-      "case_id": "rms_parse_null_bytes_fm",
-      "module": "resultats_md_splitter",
-      "function": "parse_md_to_unit",
-      "input": "'null_bytes_fm.md (95B)'",
-      "category": "bad_output",
-      "severity": "MEDIUM",
-      "detail": "Octets nuls conservés dans emetteur/flat_text : 'MIN\\x00FIN'",
-      "actual": "{'emetteur': 'MIN\\x00FIN', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_con...(len=424)",
-      "expected": ""
-    },
-    {
-      "case_id": "rms_parse_broken_yaml_unquoted_false",
-      "module": "resultats_md_splitter",
-      "function": "parse_md_to_unit",
-      "input": "'broken_yaml_unquoted_false.md (92B)'",
-      "category": "bad_output",
-      "severity": "HIGH",
-      "detail": "YAML 'False' non-JSON converti en bool('False') == True !",
-      "actual": "{'emetteur': 'Inconnu', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_contin...(len=424)",
-      "expected": ""
-    },
-    {
-      "case_id": "rms_parse_bom_prefix",
-      "module": "resultats_md_splitter",
-      "function": "parse_md_to_unit",
-      "input": "'bom_prefix.md (93B)'",
-      "category": "bad_output",
-      "severity": "HIGH",
-      "detail": "BOM UTF-8 casse le parsing du frontmatter -> emetteur='Inconnu'",
-      "actual": "{'emetteur': 'Inconnu', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_contin...(len=409)",
-      "expected": ""
-    },
-    {
-      "case_id": "rms_parse_marker_inside_body_trunc",
-      "module": "resultats_md_splitter",
-      "function": "parse_md_to_unit",
-      "input": "'marker_inside_body_trunc.md (120B)'",
-      "category": "truncation",
-      "severity": "HIGH",
-      "detail": "Marqueur FIN dans le corps tronque silencieusement 'SUITE PERDUE' : 'deb'",
-      "actual": "{'emetteur': 'T', 'macro_section': 'MINISTERES', 'page_debut': None, 'page_fin': None, 'nb_lots_detectes': 1, 'lots': [], 'lots_inclus': ['1'], 'is_continuation...(len=415)",
-      "expected": ""
-    },
-    {
-      "case_id": "rms_cgi_aut_contains_p99",
-      "module": "resultats_md_splitter",
-      "function": "_chunk_group_index",
-      "input": "'N4552_RES_u001_d01_lot1_p02_DIR_p99_X.md'",
-      "category": "bad_output",
-      "severity": "HIGH",
-      "detail": "Regex greedy capture '_p99_' dans le nom d'autorité au lieu de '_p02_' : ('N4552_RES_u001_d01_lot1_p02_DIR', 99)",
-      "actual": "('N4552_RES_u001_d01_lot1_p02_DIR', 99)",
-      "expected": ""
-    },
-    {
-      "case_id": "rms_cgi_aut_contains_c05",
-      "module": "resultats_md_splitter",
-      "function": "_chunk_group_index",
-      "input": "'N4552_RES_u001_d01_lot1_c01_AG_c05_Y.md'",
-      "category": "bad_output",
-      "severity": "HIGH",
-      "detail": "Regex greedy capture '_c05_' au lieu de '_c01_' : ('N4552_RES_u001_d01_lot1_c01_AG', 5)",
-      "actual": "('N4552_RES_u001_d01_lot1_c01_AG', 5)",
-      "expected": ""
-    },
-    {
-      "case_id": "rms_cgi_none",
-      "module": "resultats_md_splitter",
-      "function": "_chunk_group_index",
-      "input": "None",
-      "category": "crash",
-      "severity": "HIGH",
-      "detail": "TypeError: expected string or bytes-like object, got 'NoneType'",
-      "actual": null,
-      "expected": "Gestion propre sans exception non gérée"
-    },
-    {
       "case_id": "aec_norm_novembre_strip_n",
       "module": "agent_extracteur_communiques",
       "function": "_normalize_bulletin_key",
@@ -622,50 +512,6 @@
       "detail": "TypeError: expected string or bytes-like object, got 'int'",
       "actual": null,
       "expected": "Gestion propre sans exception non gérée"
-    },
-    {
-      "case_id": "aec_seg_fp_non_communique_double_space",
-      "module": "agent_extracteur_communiques",
-      "function": "segment_text_communiques",
-      "input": "['Attributaire : SARL X | Montants : non  communiqués aux candidats lors de la séance publique.']",
-      "category": "false_positive",
-      "severity": "HIGH",
-      "detail": "Double espace + pluriel 'non  communiqués' contourne lookbehind (?<!non\\s) : ['Attributaire : SARL X | Montants : non  communiqués aux candidats lors de la séance publique.']",
-      "actual": "['Attributaire : SARL X | Montants : non  communiqués aux candidats lors de la séance publique.']",
-      "expected": ""
-    },
-    {
-      "case_id": "aec_seg_fp_ete_communique",
-      "module": "agent_extracteur_communiques",
-      "function": "segment_text_communiques",
-      "input": "[\"Le montant prévisionnel n'a pas été communiqué aux candidats lors de l'ouverture publique des plis.\"]",
-      "category": "false_positive",
-      "severity": "HIGH",
-      "detail": "Faux positif sur 'été communiqué aux candidats' : [\"Le montant prévisionnel n'a pas été communiqué aux candidats lors de l'ouverture publique des plis.\"]",
-      "actual": "[\"Le montant prévisionnel n'a pas été communiqué aux candidats lors de l'ouverture publique des plis.\"]",
-      "expected": ""
-    },
-    {
-      "case_id": "aec_seg_fp_montant_communique",
-      "module": "agent_extracteur_communiques",
-      "function": "segment_text_communiques",
-      "input": "['Montant communiqué : 15 000 000 FCFA TTC pour le lot unique de travaux de voirie urbaine.']",
-      "category": "false_positive",
-      "severity": "HIGH",
-      "detail": "Faux positif sur 'Montant communiqué' : ['Montant communiqué : 15 000 000 FCFA TTC pour le lot unique de travaux de voirie urbaine.']",
-      "actual": "['Montant communiqué : 15 000 000 FCFA TTC pour le lot unique de travaux de voirie urbaine.']",
-      "expected": ""
-    },
-    {
-      "case_id": "aec_seg_fp_dossier_communique",
-      "module": "agent_extracteur_communiques",
-      "function": "segment_text_communiques",
-      "input": "[\"Le dossier a été communiqué à la commission technique d'évaluation des offres pour examen approfondi.\"]",
-      "category": "false_positive",
-      "severity": "HIGH",
-      "detail": "Faux positif sur 'communiqué à la commission' : [\"Le dossier a été communiqué à la commission technique d'évaluation des offres pour examen approfondi.\"]",
-      "actual": "[\"Le dossier a été communiqué à la commission technique d'évaluation des offres pour examen approfondi.\"]",
-      "expected": ""
     },
     {
       "case_id": "aec_seg_two_short_close_triggers",

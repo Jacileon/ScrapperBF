@@ -25,10 +25,12 @@ from __future__ import annotations
 import logging
 import mimetypes
 import os
+import threading
 from pathlib import Path
 from typing import Optional
 
 _log = logging.getLogger(__name__)
+_CLIENT_LOCK = threading.Lock()
 
 try:  # import paresseux : le module reste importable même hors contexte backend
     from backend import config as _cfg
@@ -50,34 +52,37 @@ def available() -> bool:
 
 
 def _client():
-    """Renvoie (et mémoïse) le client S3 R2, ou None si indisponible."""
+    """Renvoie (et mémoïse de façon thread-safe) le client S3 R2, ou None si indisponible."""
     global _CLIENT
     if _CLIENT is not None:
         return _CLIENT
-    if not available():
-        return None
-    try:
-        import boto3  # noqa: WPS433
-        from botocore.config import Config
-    except Exception:  # noqa: BLE001
-        return None
-    try:
-        read_timeout = max(10, int(os.getenv("R2_READ_TIMEOUT", "120")))
-    except ValueError:
-        read_timeout = 120
-    _CLIENT = boto3.client(
-        "s3",
-        endpoint_url=f"https://{_cfg.R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
-        aws_access_key_id=_cfg.R2_ACCESS_KEY_ID,
-        aws_secret_access_key=_cfg.R2_SECRET_ACCESS_KEY,
-        region_name="auto",
-        config=Config(
-            connect_timeout=10,
-            read_timeout=read_timeout,
-            retries={"max_attempts": 3, "mode": "standard"},
-        ),
-    )
-    return _CLIENT
+    with _CLIENT_LOCK:
+        if _CLIENT is not None:
+            return _CLIENT
+        if not available():
+            return None
+        try:
+            import boto3  # noqa: WPS433
+            from botocore.config import Config
+        except Exception:  # noqa: BLE001
+            return None
+        try:
+            read_timeout = max(10, int(os.getenv("R2_READ_TIMEOUT", "120")))
+        except ValueError:
+            read_timeout = 120
+        _CLIENT = boto3.client(
+            "s3",
+            endpoint_url=f"https://{_cfg.R2_ACCOUNT_ID}.r2.cloudflarestorage.com",
+            aws_access_key_id=_cfg.R2_ACCESS_KEY_ID,
+            aws_secret_access_key=_cfg.R2_SECRET_ACCESS_KEY,
+            region_name="auto",
+            config=Config(
+                connect_timeout=10,
+                read_timeout=read_timeout,
+                retries={"max_attempts": 3, "mode": "standard"},
+            ),
+        )
+        return _CLIENT
 
 
 def object_status(key: str) -> str:
